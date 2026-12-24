@@ -10,6 +10,7 @@ import { cast, order } from './campaign.js'
 import { runeCodexHtml } from './runes.js'
 import { phase2Tip } from './phase2.js'
 import { mythicSource, targetFarm } from './lore.js'
+import { hunterLog } from './records.js'
 
 export const CODEX_TABS = [
   ['uniques', 'Mythic Uniques'],
@@ -39,7 +40,7 @@ export function dangerTells(enemy) {
 export function bestiaryEntries() {
   const climb = stops.flatMap((stop, s) =>
     stop.nodes.flatMap((node, n) =>
-      node.enemy ? [{ id: `climb:${s}:${n}`, group: stop.name, name: node.enemy.name ?? node.title, enemy: node.enemy, level: levelAt(s, n), boss: node.type === 'boss' }] : [],
+      node.enemy ? [{ id: `climb:${s}:${n}`, group: stop.name, name: node.enemy.name ?? node.title, enemy: node.enemy, level: levelAt(s, n), boss: node.type === 'boss', hunter: node.type === 'boss' || stop.key === 'sovereign' ? stop.key : null }] : [],
     ),
   )
   const journey = Object.entries(foes).map(([kind, foe]) => ({
@@ -49,6 +50,7 @@ export function bestiaryEntries() {
     enemy: { ...foe, kind },
     level: foe.level,
     boss: !!foe.boss,
+    hunter: foe.boss ? kind : null,
   }))
   return [...climb, ...journey]
 }
@@ -80,12 +82,13 @@ export function inspectHtml(enemy, depth = 0) {
     <p>${affixes}</p>
     ${enemy.phase2 ? '<p>Phase 2 at 50% HP: tighter danger-cast cadence and Ember Surge.</p>' : ''}`
 }
-export function bestiaryHtml(depth = 0) {
+export function bestiaryHtml(depth = 0, save = null) {
   const picks = DEPTHS.map((d) => `<button data-do="codexdepth" data-depth="${d}" aria-pressed="${d === depth}">Depth ${d}</button>`).join('')
   const rows = bestiaryEntries()
     .map((entry) => {
       const row = bestiaryPreview(entry, depth)
-      return `<div class="codex-row"><b>${row.name}</b><span>${entry.group} · HP ${row.hp} · Power ×${row.power.toFixed(2)} · Stagger ${row.threshold}% / ${row.stagger}s</span><span>Danger: ${row.tells.join(', ') || 'none'} · ${(row.affixes.map((a) => a.name).join(', ') || 'No affixes')}</span><span>Drop ${Math.round(row.drop * 100)}% · Mythic ${Math.round(row.mythic * 100)}% · Rewards ×${row.coins.toFixed(2)} coins / ×${row.xp.toFixed(2)} XP</span>${row.phase2 ? `<span>${row.phase2}</span>` : ''}</div>`
+      const hunt = entry.hunter ? `<span class="hunter-log">${hunterLog(save, entry.hunter).label}</span>` : ''
+      return `<div class="codex-row"><b>${row.name}</b><span>${entry.group} · HP ${row.hp} · Power ×${row.power.toFixed(2)} · Stagger ${row.threshold}% / ${row.stagger}s</span><span>Danger: ${row.tells.join(', ') || 'none'} · ${(row.affixes.map((a) => a.name).join(', ') || 'No affixes')}</span><span>Drop ${Math.round(row.drop * 100)}% · Mythic ${Math.round(row.mythic * 100)}% · Rewards ×${row.coins.toFixed(2)} coins / ×${row.xp.toFixed(2)} XP</span>${row.phase2 ? `<span>${row.phase2}</span>` : ''}${hunt}</div>`
     })
     .join('')
   return `<div class="choices">${picks}</div>${rows}`
@@ -147,7 +150,7 @@ export function codexHtml(save, tab = 'uniques', depth = 0) {
       .map((imprint) => `<div class="codex-row"><b>${imprint.name}</b><span>${imprint.tip} Available once a piece is tempered to +5.</span></div>`)
       .join('')
   }
-  if (tab === 'bestiary') return bestiaryHtml(depth)
+  if (tab === 'bestiary') return bestiaryHtml(depth, save)
   if (tab === 'capstones') {
     return order
       .map((id) => {

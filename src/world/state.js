@@ -13,7 +13,7 @@ import { validRuns } from '../analytics.js'
 import { validRecords } from '../gauntlet.js'
 import { validMastery, masteryBonus } from '../mastery.js'
 import { validRuneBag, normalizeRunes, rollRune, addRune, gildedBonus } from '../runes.js'
-import { validBossBests, validHall } from '../records.js'
+import { validBossBests, validBossClears, validHall } from '../records.js'
 import { validTrialLog } from '../trial.js'
 import { deckAfterSwap } from '../roster.js'
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from '../loadouts.js'
@@ -73,6 +73,7 @@ export const fresh = () => ({
   trialLog: {},
   mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false },
   bossBests: {},
+  bossClears: {},
   records: { dummyDps: 0, burst: 0, depth: 0, sovereignTime: null, gauntletWave: 0 },
   runes: {},
   grace: 12,
@@ -547,6 +548,7 @@ export function restore(text, maps = null) {
   save.trialLog = validTrialLog(raw.trialLog)
   save.mastery = validMastery(raw.mastery)
   save.bossBests = validBossBests(raw.bossBests)
+  save.bossClears = validBossClears(raw.bossClears)
   save.records = validHall(raw.records)
   save.runes = validRuneBag(raw.runes)
   for (const item of save.loot) normalizeRunes(item)

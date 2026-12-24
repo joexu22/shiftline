@@ -781,6 +781,8 @@
   display: block;
   margin-top: calc(var(--u) * 2);
 }
+.world .levelup-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.world .levelup-chip { padding: 3px 8px; border: 1px solid #ffcf65; background: #3a2a18; color: #ffe7a8; }
 .world .gain {
   display: grid;
   grid-template-columns: auto 1fr auto 8.5em;

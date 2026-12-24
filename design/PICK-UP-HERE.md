@@ -1,17 +1,17 @@
 # Shiftline: pick up here
 
-Written 2026-12-24. Story work is paused. The systems sprint through Milestone 37 is in `design/BUILD-SYSTEMS.md`.
+Written 2026-12-24. Story work is paused. The systems sprint through Milestone 38 is in `design/BUILD-SYSTEMS.md`.
 
 ## Morning briefing
 
 The climb and New journey share one RPG save. Depth 0 with empty gear and empty specs still matches the original fights. `src/combat.js` stays deterministic. Playtest writes only `shiftline-playtest-*` keys.
 
-Milestones 1–37, in short:
+Milestones 1–38, in short:
 
 1–10 specs, loot, unified save, deltas, showcases, Forge grades, decks, Codex, Gauntlet, dummy compare
 11–20 Mastery, Runes, dummy A/B, item power, batch Forge, bench XP, pause, trials, roster, Surge
 21–30 stash filters, comps, Sovereign, shootouts, pity, rematch, slots, forecasts, Phase 2, grades, jump, presets, build URLs
-31–37 contribution bars, keybind footer, Next Mastery, victory spacing, Phase 2 tick, power pills, profile drawer, stagger burst, Upgrades Only, climb bests, Personal Bests, Salvage Downgrades, dummy profiles, trial seeds, hotkey guards, slot Rename/Clone/Delete, danger-cast counter pill, battle-engine barrel, paradigm role pills, Saltfoot campaign pill
+31–38 contribution bars, keybind footer, Next Mastery, victory spacing, Phase 2 tick, power pills, profile drawer, stagger burst, Upgrades Only, climb bests, Personal Bests, Salvage Downgrades, dummy profiles, trial seeds, hotkey guards, slot Rename/Clone/Delete, danger-cast counter pill, battle-engine barrel, paradigm role pills, Saltfoot campaign pill, Victory level-up strip, Auto-Socket Best, Bestiary hunter log
 
 How to jump:
 
@@ -22,6 +22,9 @@ How to jump:
 - Title slots: Slot 1 / 2 / 3. Rename, Clone into an empty slot, Delete after Confirm Delete
 - Battle engine: import `src/battle-engine.js`. Drop-in notes are in `design/BATTLE-ENGINE.md`
 - Saltfoot: the campaign pill opens Mastery / Personal Bests
+- Victory: Level Up chips for active and bench fighters
+- Forge: Auto-Socket Best fills empty sockets from loose Runes
+- Codex Bestiary: boss rows show Clears, Best Grade, Fastest Clear, and Best Depth
 
 `npm test` and `npm run build`. Local preview is `npm run preview`.
 

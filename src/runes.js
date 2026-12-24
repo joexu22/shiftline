@@ -83,6 +83,48 @@ export function socketRune(save, itemId, slot, rune) {
   if (!save.runes[rune]) delete save.runes[rune]
   return true
 }
+const TIER_RANK = { radiant: 3, greater: 2, minor: 1 }
+
+function looseRunes(save) {
+  return Object.entries(save?.runes ?? {})
+    .filter(([id, n]) => parseRune(id) && n > 0)
+    .sort((a, b) => (TIER_RANK[parseRune(b[0]).tier] - TIER_RANK[parseRune(a[0]).tier]) || a[0].localeCompare(b[0]))
+}
+
+export function autoSocketPlan(save, who) {
+  const worn = Object.values(save?.wornLoot?.[who] ?? {})
+  const bag = Object.fromEntries(looseRunes(save).map(([id, n]) => [id, n]))
+  const fills = []
+  for (const itemId of worn) {
+    const item = (save.loot ?? []).find((piece) => piece.id === itemId)
+    if (!item || !socketCount(item)) continue
+    const sockets = Array.from({ length: socketCount(item) }, (_, slot) => item.runes?.[slot] ?? null)
+    for (let slot = 0; slot < sockets.length; slot++) {
+      if (sockets[slot]) continue
+      const pick = Object.entries(bag).find(([, n]) => n > 0)?.[0]
+      if (!pick) return fills
+      fills.push({ item: itemId, slot, rune: pick, name: runeName(pick) })
+      bag[pick]--
+    }
+  }
+  return fills
+}
+
+export function autoSocketPreview(save, who) {
+  const fills = autoSocketPlan(save, who)
+  if (!fills.length) return 'Auto-Socket Best · no empty sockets or loose Runes'
+  return `Auto-Socket Best · ${fills.length} socket${fills.length === 1 ? '' : 's'} · ${fills.map((row) => row.name).join(', ')}`
+}
+
+export function autoSocketBest(save, who) {
+  const fills = autoSocketPlan(save, who)
+  let filled = 0
+  for (const row of fills) {
+    if (socketRune(save, row.item, row.slot, row.rune)) filled++
+  }
+  return filled
+}
+
 export function unsocketRune(save, itemId, slot) {
   const item = (save.loot ?? []).find((piece) => piece.id === itemId)
   if (!item) return false

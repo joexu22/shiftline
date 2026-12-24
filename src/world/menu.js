@@ -29,7 +29,7 @@ import { applyOptimize, optimizeHtml, previewOptimize } from '../optimize.js'
 import { masteryHtml, noteMastery } from '../mastery.js'
 import { campHtml, markBanter, nextBanter } from '../camp.js'
 import { templateDeck } from '../paradigm.js'
-import { fuseRunes, runeName, socketCount, socketRune, unsocketRune } from '../runes.js'
+import { autoSocketBest, autoSocketPreview, fuseRunes, runeName, socketCount, socketRune, unsocketRune } from '../runes.js'
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from '../forge.js'
 import { IMPRINTS, imprintCost } from '../loot.js'
 import { guideHtml } from '../guide.js'
@@ -260,7 +260,7 @@ export function menu(el, ctx) {
       }).join('')
       return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards · ${save.setTokens ?? 0} set tokens. Compare against ${names[who]}’s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}<button data-do="salvagedown" data-k="salvage-down" ${salvageDowngradePlan(save, S.fighter).count ? '' : 'disabled'}>${salvageDowngradeLabel(salvageDowngradePlan(save, S.fighter))}</button></div>
-        <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join('')}${fuseReadyCount(save) ? `<button data-do="fuseall" data-k="fuse-all">Fuse All Ready · ${fuseReadyCount(save)}</button>` : ''}</p>
+        <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join('')}${fuseReadyCount(save) ? `<button data-do="fuseall" data-k="fuse-all">Fuse All Ready · ${fuseReadyCount(save)}</button>` : ''} <button data-do="autosocket" data-k="auto-socket">${autoSocketPreview(save, who)}</button></p>
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -688,6 +688,11 @@ export function menu(el, ctx) {
       },
       fuseall: () => {
         const n = fuseAllReady(save)
+        ctx.changed()
+        return n ? 'effect' : false
+      },
+      autosocket: () => {
+        const n = autoSocketBest(save, who)
         ctx.changed()
         return n ? 'effect' : false
       },

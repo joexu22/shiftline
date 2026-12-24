@@ -74,7 +74,8 @@ import { stashControls, stashView } from './stash.js'
 import { applyOptimize, optimizeHtml, previewOptimize } from './optimize.js'
 import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.js'
 import { templateDeck } from './paradigm.js'
-import { addRune, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
+import { addRune, autoSocketBest, autoSocketPreview, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
+import { levelUpStripHtml } from './levelup.js'
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from './forge.js'
 import { applyTrialMod, cleanSeed, noteTrial, noteTrialClear, randomSeed, rollTrial, trialLogHtml, trialScore } from './trial.js'
 import { typingInField } from './hotkeys.js'
@@ -1182,6 +1183,11 @@ function party(back, id = met(save)[0]) {
         if (socketRune(next, el.dataset.item, +el.dataset.slot, el.dataset.rune)) store(next)
         party(back, id)
       },
+      autosocket: () => {
+        const next = structuredClone(save)
+        if (autoSocketBest(next, id)) store(next)
+        party(back, id)
+      },
       unsocket: (el) => {
         const next = structuredClone(save)
         if (unsocketRune(next, el.dataset.item, +el.dataset.slot)) store(next)
@@ -1544,7 +1550,7 @@ function climbBuild(id) {
     <h3>Forge</h3>
     ${stashControls(stashFilter, stashSort, upgradesOnly)}
     <div class="choices">${bulk}<button data-do="salvagedown" ${salvageDowngradePlan(save, fighter).count ? '' : 'disabled'}>${salvageDowngradeLabel(salvageDowngradePlan(save, fighter))}</button></div>
-    <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${fuseHtml(save)}</p>
+    <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${fuseHtml(save)} <button data-do="autosocket">${autoSocketPreview(save, id)}</button></p>
     <h3>Auto-salvage</h3>
     <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
     <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -1561,6 +1567,7 @@ function spoils(gains, opened, done, haul = null) {
   show(
     'spoils',
     `<div class="sheet"><h2>${letter(opened ? 'A new slot opens' : rose.length ? 'Level up!' : 'Victory')}</h2>
+    ${levelUpStripHtml(gains, (id) => cast[id].name, (id) => save.ascend?.[id] ?? 0)}
     ${gains
       .map((g) => {
         const start = g.to > g.from ? 0 : part(g.before, g.from)

@@ -6,7 +6,7 @@ import { compactNumber } from './settings.js'
 import { emptyBurst, noteBurst } from './burst.js'
 
 const GRADE_RANK = { C: 1, B: 2, A: 3, S: 4 }
-export const BOSS_KEYS = ['pride', 'envy', 'wrath', 'sloth', 'avarice', 'gluttony', 'lust', 'warden', 'sovereign']
+export const BOSS_KEYS = ['pride', 'envy', 'wrath', 'sloth', 'avarice', 'gluttony', 'lust', 'warden', 'sovereign', 'matron', 'ram', 'hermit']
 
 export function emptyHall() {
   return { dummyDps: 0, burst: 0, depth: 0, sovereignTime: null, gauntletWave: 0 }
@@ -37,6 +37,16 @@ export function validHall(raw) {
   return out
 }
 
+export function validBossClears(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const key of BOSS_KEYS) {
+    const n = raw[key]
+    if (Number.isInteger(n) && n > 0) out[key] = Math.min(9999, n)
+  }
+  return out
+}
+
 export function noteBossClear(save, key, { grade = 'C', time = 0, depth = 0 } = {}) {
   if (!BOSS_KEYS.includes(key)) return save
   const bests = validBossBests(save.bossBests)
@@ -44,7 +54,21 @@ export function noteBossClear(save, key, { grade = 'C', time = 0, depth = 0 } = 
   const nextGrade = !prev || (GRADE_RANK[grade] ?? 0) > (GRADE_RANK[prev.grade] ?? 0) ? grade : prev.grade
   const nextTime = !prev?.time || (time > 0 && time < prev.time) ? Math.round(time * 10) / 10 : prev.time
   const nextDepth = Math.max(prev?.depth ?? 0, depth | 0)
-  return { ...save, bossBests: { ...bests, [key]: { grade: nextGrade, time: nextTime, depth: nextDepth } } }
+  const clears = validBossClears(save.bossClears)
+  clears[key] = (clears[key] ?? 0) + 1
+  return { ...save, bossBests: { ...bests, [key]: { grade: nextGrade, time: nextTime, depth: nextDepth } }, bossClears: clears }
+}
+
+export function hunterLog(save, key) {
+  const best = validBossBests(save?.bossBests)[key]
+  const clears = validBossClears(save?.bossClears)[key] ?? 0
+  return {
+    clears,
+    grade: best?.grade ?? '—',
+    time: best?.time != null ? `${best.time}s` : '—',
+    depth: best?.depth ?? 0,
+    label: `Clears ${clears} · Best Grade ${best?.grade ?? '—'} · Fastest Clear ${best?.time != null ? best.time + 's' : '—'} · Best Depth ${best?.depth ?? 0}`,
+  }
 }
 
 export function noteHall(save, patch = {}) {

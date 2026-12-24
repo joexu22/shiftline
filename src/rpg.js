@@ -102,6 +102,7 @@ export function fromClimb(rpg, climb) {
     trialLog: climb.trialLog ?? rpg.trialLog,
     mastery: climb.mastery ?? rpg.mastery,
     bossBests: climb.bossBests ?? rpg.bossBests,
+    bossClears: climb.bossClears ?? rpg.bossClears,
     records: climb.records ?? rpg.records,
     runes: climb.runes ?? rpg.runes,
     level: climb.level ?? rpg.level,

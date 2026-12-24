@@ -1701,6 +1701,10 @@ body:has(#screen.party .bounty-sheet) {
   text-align: right;
   color: var(--deep);
 }
+.levelup-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.levelup-chip { padding: 3px 8px; border: 1px solid #ffcf65; background: #3a2a18; color: #ffe7a8; font-weight: 700; }
+.levelup-chip.bench { border-color: #9ad7ff; color: #d7f1ff; }
+.levelup-chip.ready { border-color: #62e7aa; color: #d8ffe9; }
 .gain.rose strong {
   color: var(--gold);
 }

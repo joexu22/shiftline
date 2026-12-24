@@ -19,6 +19,9 @@ import { noteFight, rolesOf } from '../bounties.js'
 import { cast } from '../campaign.js'
 import { breakdownHtml, recordRun, summarizeFight } from '../analytics.js'
 import { noteMastery, masteryToast } from '../mastery.js'
+import { levelUpStripHtml } from '../levelup.js'
+import { noteBossClear } from '../records.js'
+import { tacticalGrade } from '../grade.js'
 import { noteSession } from '../session.js'
 import { lootCardHtml } from '../quickloot.js'
 let masteryBanner = ''
@@ -465,6 +468,11 @@ export function journey(host) {
             const unlocked = noteMastery(save, { win: true, depth: save.depth ?? 0, staggers: s.stats?.staggers ?? 0, boss: !!foes[kind]?.boss, ids: save.party })
             if (unlocked.length) masteryBanner = masteryToast(unlocked)
             const levels = Object.fromEntries(save.party.map((id) => [id, S.levelIn(save, id)]))
+            if (foes[kind]?.boss) {
+              const noted = noteBossClear(save, kind, { grade: tacticalGrade(s, { boss: true }).grade, time: s.time, depth: save.depth ?? 0 })
+              save.bossBests = noted.bossBests
+              save.bossClears = noted.bossClears
+            }
             const won = S.spoils(save, kind, s.team)
             const filtered = applyAutoSalvage(save, won.loot, settings.autoSalvage)
             won.loot = filtered.kept
@@ -510,7 +518,7 @@ export function journey(host) {
     const vow = save.party.filter((id) => S.openVows(save, id) && [3, 6, 9].some((n) => was[id] < n && S.levelIn(save, id) >= n))
     sheet.hidden = false
     sheet.className = 'sheet tally'
-    sheet.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
+    sheet.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${levelUpStripHtml(won.gains, (id) => names[id], (id) => save.ascend?.[id] ?? 0)}${rows}
       <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.rune ? ` · ${won.rune}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
       ${won.gains.some((g) => g.fought === false) ? `<p class="fine">Bench XP · ${won.gains.filter((g) => g.fought === false).map((g) => `${names[g.id]} +${g.after - g.before}`).join(' · ')}</p>` : ''}
       ${lootCardHtml(save, won.loot, S.fighter, (id) => names[id])}

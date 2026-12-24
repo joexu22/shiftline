@@ -250,8 +250,9 @@
 
 #playtest-bar {
   position: fixed;
-  left: 10px;
-  top: 10px;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
   z-index: 40;
   display: flex;
   gap: 8px;

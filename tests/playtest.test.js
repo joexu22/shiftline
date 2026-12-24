@@ -83,11 +83,12 @@ test('every journey checkpoint makes a playable room with the right roster and p
         assert.deepEqual(back.party, ['ash', 'io'])
         assert.equal(back.flags.key, true)
       }
-      if (point.stage === 'cal' || point.stage === 'shrine') {
+      if (point.stage === 'cal' || point.stage === 'shrine' || point.stage === 'stair') {
         assert.deepEqual(back.party, ['ash', 'io', 'cal'])
         assert.equal(back.flags.cal, true)
       }
-      if (point.stage === 'shrine') assert.equal(back.flags.shrine, true)
+      if (point.stage === 'shrine' || point.stage === 'stair') assert.equal(back.flags.shrine, true)
+      if (point.stage === 'stair') assert.equal(back.flags.stair, true)
       if (point.id === 'journey:matron') assert.ok(room.things.some((t) => t.kind === 'matron' || t.id === 'matron' || t.type === 'foe'))
       if (point.id === 'journey:hermit') assert.ok(!back.flags.bell)
       const fight = battle(back, point.id === 'journey:ram' ? 'ram' : point.id === 'journey:hermit' ? 'hermit' : 'mite')

@@ -9,8 +9,10 @@ import { TREES, canTake, emptySpecs, emptySockets, specPoints, takeNode } from '
 
 export const REAL_CLIMB_KEY = 'shiftline-climb-v1'
 export const REAL_WORLD_KEY = 'shiftline-world-v1'
+export const REAL_RPG_KEY = 'shiftline-rpg-v1'
 export const PLAYTEST_CLIMB_KEY = 'shiftline-playtest-climb-v1'
 export const PLAYTEST_WORLD_KEY = 'shiftline-playtest-world-v1'
+export const PLAYTEST_RPG_KEY = 'shiftline-playtest-rpg-v1'
 export const PLAYTEST_DECK_KEY = 'shiftline-playtest-deck-v1'
 export const REAL_DECK_KEY = 'shiftline-deck-v1'
 export const PRESETS = {
@@ -30,6 +32,7 @@ export function endPlaytest() {
 }
 export const climbSaveKey = () => (playtestOn ? PLAYTEST_CLIMB_KEY : REAL_CLIMB_KEY)
 export const worldSaveKey = () => (playtestOn ? PLAYTEST_WORLD_KEY : REAL_WORLD_KEY)
+export const rpgSaveKey = () => (playtestOn ? PLAYTEST_RPG_KEY : REAL_RPG_KEY)
 export const deckSaveKey = () => (playtestOn ? PLAYTEST_DECK_KEY : REAL_DECK_KEY)
 
 const clampLevel = (n) => Math.max(1, Math.min(CAP, Math.round(Number(n) || 1)))
@@ -76,6 +79,7 @@ export function journeyCheckpoints() {
     { id: 'journey:stairwell', mode: 'journey', group: 'Cistern', label: 'The Bell Stair', ...journeySpot('stairwell', 'south'), level: 7, stage: 'shrine' },
     { id: 'journey:ram', mode: 'journey', group: 'Boss', label: 'The Old Ram', ...journeySpot('road', 'west'), level: foes.ram.level, stage: 'cal' },
     { id: 'journey:hermit', mode: 'journey', group: 'Boss', label: 'Tolling Hermit', ...journeySpot('bell', 'south'), level: foes.hermit.level, stage: 'shrine' },
+    { id: 'journey:stair', mode: 'journey', group: 'Climb', label: 'The open stair', ...journeySpot('town', 'plaza'), level: 8, stage: 'stair' },
   ]
 }
 
@@ -169,7 +173,22 @@ const journeyFlags = {
   town: { arrived: true, 'met-dov': true, pushed: true, 'met-odile': true },
   io: { arrived: true, 'met-dov': true, pushed: true, 'met-odile': true, io: true, 'heard-odile': true, key: true },
   cal: { arrived: true, 'met-dov': true, pushed: true, 'met-odile': true, io: true, 'heard-odile': true, key: true, cal: true },
-  shrine: {
+    stair: {
+      arrived: true,
+      'met-dov': true,
+      pushed: true,
+      'met-odile': true,
+      io: true,
+      'heard-odile': true,
+      key: true,
+      cal: true,
+      matron: true,
+      shrine: true,
+      bell: true,
+      stair: true,
+      finished: true,
+    },
+    shrine: {
     arrived: true,
     'met-dov': true,
     pushed: true,
@@ -203,7 +222,7 @@ function journeyGear(save, stage, preset) {
     wear('ash', 'coat', 'sail')
     if (save.party.includes('io')) wear('io', 'hand', 'blank')
   }
-  if (stage === 'cal' || stage === 'shrine') {
+  if (stage === 'cal' || stage === 'shrine' || stage === 'stair') {
     wear('ash', 'hand', 'door')
     wear('io', 'hand', 'hymnal')
     wear('cal', 'hand', 'falchion')
@@ -215,11 +234,11 @@ function journeyEmbers(save, stage, preset) {
   if (preset === 'baseline' || stage === 'shore') return
   save.embers.cinder = 'ash'
   if (save.party.includes('io')) save.embers.dew = 'io'
-  if (stage === 'cal' || stage === 'shrine') {
+  if (stage === 'cal' || stage === 'shrine' || stage === 'stair') {
     save.embers.rime = 'cal'
     save.embers.toll = 'ash'
   }
-  if (stage === 'shrine') {
+  if (stage === 'shrine' || stage === 'stair') {
     save.embers.thistle = 'io'
     save.embers.horn = 'cal'
   }
@@ -244,7 +263,7 @@ export function makeJourneySave(checkpoint, opts = {}) {
     save.xp[id] = total(level)
     save.hp[id] = 1
   }
-  if (stage === 'shrine') save.grace = 18
+  if (stage === 'shrine' || stage === 'stair') save.grace = 18
   journeyGear(save, stage, opts.preset ?? 'baseline')
   journeyEmbers(save, stage, opts.preset ?? 'baseline')
   applyPreset(save, people, opts.preset ?? 'baseline', level, 2000 + point.level * 11)
@@ -293,12 +312,13 @@ export function realSaves(storage) {
   return {
     climb: readStore(storage, REAL_CLIMB_KEY),
     world: readStore(storage, REAL_WORLD_KEY),
+    rpg: readStore(storage, REAL_RPG_KEY),
     deck: readStore(storage, REAL_DECK_KEY),
   }
 }
 export function realSavesUntouched(storage, before) {
   const now = realSaves(storage)
-  return now.climb === before.climb && now.world === before.world && now.deck === before.deck
+  return now.climb === before.climb && now.world === before.world && now.rpg === before.rpg && now.deck === before.deck
 }
 
 export const expectedClimbLevel = (s, n) => (stops[s]?.nodes[n]?.type === 'gate' ? 1 : levelAt(s, n))

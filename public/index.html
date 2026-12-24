@@ -1543,8 +1543,9 @@ select {
 
 #playtest-bar {
   position: fixed;
-  left: 10px;
-  top: 10px;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
   z-index: 40;
   display: flex;
   gap: 8px;
@@ -5876,6 +5877,205 @@ main.retro #tip {
     return Object.fromEntries(ids.map((id) => [id, 0]));
   }
 
+  // src/world/data.js
+  var items = {
+    broth: { name: "Broth", price: 18, tip: "Everyone recovers half their HP." },
+    candle: { name: "Votive candle", price: 45, tip: "One person recovers fully." },
+    tonic: { name: "Rain tonic", price: 30, tip: "Refills Grace." },
+    samphire: { name: "Salt samphire", tip: "A sour green that grows where the sea reaches.", quest: true },
+    key: { name: "Cistern key", tip: "It smells of soil and flowerpot.", quest: true },
+    ring: { name: "Plain ring", tip: "The inside is worn smooth. The outside is not.", quest: true }
+  };
+  var gear = {
+    worn: { name: "Salt-worn shield", slot: "hand", who: "ash", atk: 0 },
+    door: { name: "Harbor door", slot: "hand", who: "ash", price: 110, hp: 140, atk: 10, tip: "Still has its hinges." },
+    bronze: { name: "Bell-bronze shield", slot: "hand", who: "ash", hp: 260, atk: 16, begin: { protect: 12 }, tip: "Hums when struck." },
+    wardbook: { name: "Ward book", slot: "hand", who: "io", atk: 0 },
+    blank: { name: "Blank ledger", slot: "hand", who: "io", price: 110, hp: 40, atk: 12, tip: "Nobody is in it yet." },
+    hymnal: { name: "Drowned hymnal", slot: "hand", who: "io", hp: 80, atk: 20, begin: { faith: 14 }, tip: "The low parts are missing." },
+    watch: { name: "Watch sword", slot: "hand", who: "cal", atk: 0 },
+    spark: { name: "Letter knife", slot: "hand", who: "vex", atk: 0 },
+    kit: { name: "House kit", slot: "hand", who: "nia", atk: 0 },
+    ringkeys: { name: "Ring of keys", slot: "hand", who: "rue", atk: 0 },
+    foil: { name: "Practice foil", slot: "hand", who: "len", atk: 0 },
+    falchion: { name: "Market falchion", slot: "hand", who: "cal", price: 150, atk: 12, tip: "Good for rope." },
+    order: { name: "Unsigned order", slot: "hand", who: "cal", atk: 24, chg: -4, tip: "A heavy blade with a blank tag." },
+    sail: { name: "Sailcloth coat", slot: "coat", price: 80, hp: 130, tip: "Three layers and a patch." },
+    quilt: { name: "Quilted coat", slot: "coat", price: 190, hp: 230, tip: "Somebody stayed up for this." },
+    mail: { name: "Salt mail", slot: "coat", hp: 380, chg: -5, tip: "Grew in the cistern over years." },
+    glass: { name: "Sea glass", slot: "charm", price: 90, hp: 40, calm: true, tip: "The wearer cannot be Jammed." },
+    clock: { name: "Tide clock", slot: "charm", chg: 9, tip: "Always eleven minutes early." },
+    penny: { name: "Waiting penny", slot: "charm", atk: 4, purse: 0.5, tip: "Half again as many coins." },
+    rambell: { name: "Ram's bell", slot: "charm", atk: 10, begin: { bravery: 14 }, tip: "He kept it polished." },
+    thread: { name: "Wenna's thread", slot: "charm", hp: 90, mend: 8, tip: "Heals the wearer a little every second." }
+  };
+  var slots = { hand: "Hand", coat: "Coat", charm: "Charm" };
+  var embers = {
+    cinder: { name: "Cinder", color: "#ff9a5a", atk: 5, hp: 0, act: "Flare", tip: "A burst of fire that ignores armor." },
+    thistle: { name: "Thistle", color: "#8fe07a", chg: 4, act: "Spur", tip: "Everyone\u2019s ATB fills at once." },
+    dew: { name: "Dew", color: "#8fd8ff", hp: 90, act: "Mercy", tip: "Heals everyone by 40% and raises the fallen." },
+    toll: { name: "Toll", color: "#ffd76a", atk: 4, act: "Peal", tip: "Adds 60% chain and holds it for six seconds." },
+    rime: { name: "Rime", color: "#c6f1ff", hp: 60, act: "Hush", tip: "Pushes the enemy\u2019s attack back four seconds." },
+    horn: { name: "Old Horn", color: "#ffb7a0", hp: 120, act: "Rampart", tip: "Protect and Shell for the whole party." }
+  };
+  var vowLevels = [3, 6, 9];
+  var vows2 = {
+    ash: [
+      [
+        { name: "Stand", tip: "+12% HP.", hp: 12 },
+        { name: "Step", tip: "+7% speed.", chg: 7 }
+      ],
+      [
+        { name: "Cover", tip: "Sentinel is 20% stronger.", fit: ["SEN", 0.2] },
+        { name: "Hands", tip: "Medic is 25% stronger.", fit: ["MED", 0.25] }
+      ],
+      [
+        { name: "Bulwark", tip: "Fights open with Protect.", begin: { protect: 15 } },
+        { name: "Edge", tip: "+16% power.", atk: 16 }
+      ]
+    ],
+    io: [
+      [
+        { name: "Attend", tip: "Medic is 20% stronger.", fit: ["MED", 0.2] },
+        { name: "Insist", tip: "+10% power.", atk: 10 }
+      ],
+      [
+        { name: "Quicken", tip: "+9% speed.", chg: 9 },
+        { name: "Endure", tip: "+16% HP.", hp: 16 }
+      ],
+      [
+        { name: "Good company", tip: "Fights open with Haste.", begin: { haste: 12 } },
+        { name: "Plain speech", tip: "Ravager is 25% stronger.", fit: ["RAV", 0.25] }
+      ]
+    ],
+    cal: [
+      [
+        { name: "Now", tip: "+7% speed.", chg: 7 },
+        { name: "Certain", tip: "+10% power.", atk: 10 }
+      ],
+      [
+        { name: "Order", tip: "Commando is 18% stronger.", fit: ["COM", 0.18] },
+        { name: "Shield arm", tip: "+16% HP.", hp: 16 }
+      ],
+      [
+        { name: "Loud", tip: "Fights open with Bravery.", begin: { bravery: 14 } },
+        { name: "Doubt", tip: "Saboteur is 30% stronger.", fit: ["SAB", 0.3] }
+      ]
+    ]
+  };
+  var powers = {
+    bear: { name: "Bear", who: "ash", cost: 1, color: "#ffcf65", tip: "Drag a stone one step toward you. Walk into one to push it." },
+    listen: { name: "Listen", who: "io", cost: 1, color: "#f2a6d8", tip: "Hear what someone is not saying." },
+    still: { name: "Still", who: "cal", cost: 1, color: "#9fe3ff", tip: "Freeze a spout, or hold a creature where it stands. Two spouts at a time." },
+    tend: { name: "Tend", who: "io", cost: 2, color: "#9be88a", tip: "Ask a dry sprout to grow." }
+  };
+  var move = (name, kind, time, power2, extra = {}) => ({ name, kind, time, power: power2, all: false, ...extra });
+  var marked = { all: true, danger: true };
+  var foe = (name, sprite, level, max, threshold, moves, patterns, extra = {}) => ({
+    name,
+    sprite,
+    level,
+    max,
+    threshold,
+    limit: 240,
+    stagger: 7,
+    chainResistance: 0,
+    resist: {},
+    moves,
+    phases: patterns.map((p, i) => Array.isArray(p) ? { at: i ? 0.5 : 1, pattern: p } : p),
+    coins: 8,
+    ...extra
+  });
+  var foes = {
+    mite: foe("Salt mite", "mite", 1, 1e3, 999, {
+      nip: move("Nip", "physical", 4, 150),
+      spit: move("Brine spit", "magic", 5, 190)
+    }, [["nip", "nip", "spit"]], { coins: 9, note: "Too small to have made any decisions." }),
+    crab: foe("Salt crab", "crab", 2, 2400, 170, {
+      pinch: move("Pinch", "physical", 4, 220),
+      slam: move("Shell slam", "physical", 6, 760, marked)
+    }, [["pinch", "pinch", "slam"]], {
+      ward: { physical: 0.45, magic: 1.5 },
+      coins: 14,
+      note: "Steel slides off the shell. Sparks do not."
+    }),
+    thief: foe("Lantern thief", "thief", 2, 2500, 170, {
+      snuff: move("Snuff", "magic", 4, 210, { jam: 7 }),
+      flash: move("Stolen light", "magic", 5, 170, { all: true })
+    }, [["snuff", "snuff", "flash"]], {
+      coins: 34,
+      drop: ["tonic", 0.4],
+      note: "Takes light. Has no use for it."
+    }),
+    pup: foe("Cinder pup", "pup", 3, 3300, 175, {
+      bite: move("Hot bite", "physical", 3.6, 230),
+      pounce: move("Pounce", "physical", 6, 780, marked)
+    }, [["bite", "bite", "pounce", "bite"]], { ward: { magic: 0.6, physical: 1.2 }, coins: 16, note: "Sparks only make it happier. Hit it." }),
+    jelly: foe("Silt jelly", "jelly", 4, 5e3, 180, {
+      sting: move("Sting", "magic", 4, 260, { jam: 6 }),
+      swell: move("Swell", "magic", 5, 230, { all: true })
+    }, [["sting", "swell"]], {
+      ward: { physical: 0.35, magic: 1.6 },
+      coins: 20,
+      drop: ["broth", 0.4],
+      note: "A blade goes in and comes out clean. Use sparks."
+    }),
+    snail: foe("Post snail", "snail", 5, 17500, 190, {
+      ram: move("Slow ram", "physical", 5.5, 420),
+      crush: move("Undelivered", "physical", 7, 1050, marked)
+    }, [["ram", "crush"]], {
+      armor: 0.4,
+      coins: 34,
+      drop: ["candle", 0.3],
+      note: "Hard as a wall until it staggers. Then soft all through."
+    }),
+    husk: foe("Drowned watchman", "watch", 6, 21e3, 200, {
+      jab: move("Halberd jab", "physical", 4, 300),
+      toll: move("Wet bell", "magic", 5, 240, { all: true }),
+      fall: move("Gate fall", "physical", 6.5, 1050, marked)
+    }, [["jab", "toll", "jab", "fall"]], { coins: 30, drop: ["broth", 0.35], note: "Kept its post after the water came." }),
+    jar: foe("Hungry jar", "jar", 5, 21e3, 190, {
+      gulp: move("Gulp", "physical", 4, 340),
+      lid: move("Lid", "physical", 6, 980, marked)
+    }, [["gulp", "gulp", "lid"]], { coins: 80, note: "Not a jar." }),
+    matron: foe("The Silt Matron", "jelly", 6, 31e3, 220, {
+      sting: move("Long sting", "magic", 4, 300, { jam: 6 }),
+      swell: move("Swell", "magic", 5, 250, { all: true }),
+      burst: move("High water", "magic", 6.5, 1050, marked)
+    }, [["sting", "swell", "burst"], { at: 0.5, barrier: 10, pattern: ["swell", "sting", "burst", "sting"] }], {
+      ward: { physical: 0.45, magic: 1.3 },
+      grown: true,
+      boss: true,
+      coins: 120,
+      note: "Everything that ever settled to the bottom."
+    }),
+    ram: foe("The Old Ram", "ram", 8, 84e3, 240, {
+      butt: move("Butt", "physical", 3.6, 460),
+      stamp: move("Stamp", "physical", 5, 350, { all: true }),
+      charge: move("Down the hill", "physical", 6, 1300, marked)
+    }, [["butt", "stamp", "charge"], { at: 0.5, pattern: ["butt", "charge", "butt", "stamp", "charge"] }], {
+      grown: true,
+      boss: true,
+      coins: 160,
+      stagger: 8,
+      note: "Has never once been moved."
+    }),
+    hermit: foe("The Tolling Hermit", "hermit", 8, 65e3, 240, {
+      claw: move("Claw", "physical", 4, 450),
+      ring: move("It rings", "magic", 5, 340, { all: true, jam: 6 }),
+      drop: move("The bell comes down", "physical", 6.5, 1250, marked),
+      lash: move("Bare claws", "physical", 3.4, 480),
+      crush: move("Nothing left to hide in", "physical", 5.5, 1350, marked)
+    }, [
+      { at: 1, pattern: ["claw", "ring", "drop"], ward: { physical: 0.4, magic: 1.35 }, shut: true },
+      { at: 0.55, pattern: ["lash", "crush", "lash", "ring"], ward: { physical: 1.35, magic: 0.55 }, say: "The bell cracks loose. Steel works now." }
+    ], { grown: true, boss: true, coins: 200, stagger: 8, note: "It was small when it moved in." })
+  };
+  var shop = {
+    items: ["broth", "candle", "tonic"],
+    gear: ["door", "blank", "falchion", "sail", "quilt", "glass"]
+  };
+
   // src/build.js
   var ROLES2 = {
     ash: { home: "SEN", second: "MED" },
@@ -5961,6 +6161,29 @@ main.retro #tip {
     const worn = save2.wornLoot?.[id] ?? {};
     return ["weapon", "armor", "relic"].map((slot) => save2.loot?.find((item) => item.id === worn[slot])).filter(Boolean);
   }
+  function journeyGearMods(save2, id) {
+    const mods = emptyMods();
+    const worn = save2.worn?.[id];
+    if (!worn) return mods;
+    for (const key2 of Object.values(worn)) {
+      const g = gear[key2];
+      if (!g) continue;
+      addMods(mods, { hp: g.hp, atk: g.atk, chg: g.chg, mend: g.mend, calm: g.calm, purse: g.purse, begin: g.begin });
+    }
+    for (const [ember, who] of Object.entries(save2.embers ?? {})) {
+      if (who !== id || !embers[ember]) continue;
+      addMods(mods, { hp: embers[ember].hp, atk: embers[ember].atk, chg: embers[ember].chg });
+    }
+    const sworn = save2.vows?.[id];
+    if (sworn && vows2[id] && Object.values(sworn).every((n) => Number.isInteger(n))) {
+      for (const [n, pick2] of Object.entries(sworn)) {
+        const vow = vows2[id][n]?.[pick2];
+        if (!vow) continue;
+        addMods(mods, { hpPct: vow.hp, atk: vow.atk, chg: vow.chg, begin: vow.begin, fit: vow.fit });
+      }
+    }
+    return mods;
+  }
   function buildMods(save2, id) {
     const mods = emptyMods();
     addMods(mods, specMods(id, save2.specs?.[id] ?? []));
@@ -6040,7 +6263,7 @@ main.retro #tip {
     })
   };
   var order = Object.keys(cast);
-  var move = (name, kind, time, power2, extra = {}) => ({
+  var move2 = (name, kind, time, power2, extra = {}) => ({
     name,
     kind,
     time,
@@ -6048,8 +6271,8 @@ main.retro #tip {
     all: false,
     ...extra
   });
-  var marked = { all: true, danger: true };
-  var foe = (name, sprite, max, threshold, moves, patterns, extra = {}) => ({
+  var marked2 = { all: true, danger: true };
+  var foe2 = (name, sprite, max, threshold, moves, patterns, extra = {}) => ({
     name,
     sprite,
     max,
@@ -6097,14 +6320,14 @@ main.retro #tip {
         fight(
           "The watchman",
           "Ash alone, three jobs. Strike to hurt it, Wall when it swings, Hands to mend. Idle jobs charge faster.",
-          foe(
+          foe2(
             "Hollow Watchman",
             "watch",
             2500,
             999,
             {
-              jab: move("Halberd jab", "physical", 5, 230),
-              toll: move("Bell strike", "magic", 6, 330)
+              jab: move2("Halberd jab", "physical", 5, 230),
+              toll: move2("Bell strike", "magic", 6, 330)
             },
             [["jab", "jab", "toll"]]
           )
@@ -6112,14 +6335,14 @@ main.retro #tip {
         fight(
           "The second hour",
           "It winds up a marked blow now. Be on Wall for it, press G, and stay there until it lands.",
-          foe(
+          foe2(
             "Second Watchman",
             "watch",
             2900,
             999,
             {
-              jab: move("Halberd jab", "physical", 4.5, 250),
-              fall: move("Gate fall", "physical", 6.5, 1150, marked)
+              jab: move2("Halberd jab", "physical", 4.5, 250),
+              fall: move2("Gate fall", "physical", 6.5, 1150, marked2)
             },
             [["jab", "jab", "fall"]],
             { grown: true }
@@ -6128,15 +6351,15 @@ main.retro #tip {
         trial(
           "The Unfallen Arch",
           "Io has come up the stair. There are two of you now.",
-          foe(
+          foe2(
             "The Unfallen Arch",
             "arch",
             7800,
             200,
             {
-              stone: move("Falling stone", "physical", 4.5, 330),
-              sweep: move("Chain sweep", "physical", 5, 230, { all: true }),
-              gate: move("The gate comes down", "physical", 7, 1e3, marked)
+              stone: move2("Falling stone", "physical", 4.5, 330),
+              sweep: move2("Chain sweep", "physical", 5, 230, { all: true }),
+              gate: move2("The gate comes down", "physical", 7, 1e3, marked2)
             },
             [
               ["stone", "sweep", "gate"],
@@ -6176,14 +6399,14 @@ main.retro #tip {
         fight(
           "The understudy",
           "New verb: Focus. Tap a party card, or press F, to choose who a Synergist gives Favor. Favor is 50% more damage for twelve seconds.",
-          foe(
+          foe2(
             "Understudy",
             "moth",
             6200,
             190,
             {
-              dust: move("Wing dust", "magic", 4.5, 250, { jam: 6 }),
-              note: move("Flat note", "magic", 5, 190, { all: true })
+              dust: move2("Wing dust", "magic", 4.5, 250, { jam: 6 }),
+              note: move2("Flat note", "magic", 5, 190, { all: true })
             },
             [["dust", "note"]]
           )
@@ -6191,15 +6414,15 @@ main.retro #tip {
         fight(
           "The full chorus",
           "More of them, singing louder. The marked note needs a Sentinel. Keep Favor on whoever is doing the work.",
-          foe(
+          foe2(
             "The Chorus",
             "moth",
             7800,
             200,
             {
-              dust: move("Wing dust", "magic", 4, 270, { jam: 6 }),
-              note: move("Flat note", "magic", 5, 220, { all: true }),
-              high: move("The high note", "magic", 6.5, 900, marked)
+              dust: move2("Wing dust", "magic", 4, 270, { jam: 6 }),
+              note: move2("Flat note", "magic", 5, 220, { all: true }),
+              high: move2("The high note", "magic", 6.5, 900, marked2)
             },
             [["dust", "note", "high"]],
             { grown: true }
@@ -6208,15 +6431,15 @@ main.retro #tip {
         trial(
           "The Ledger",
           "It has a line for every slight. It is waiting for Io to add another.",
-          foe(
+          foe2(
             "The Ledger",
             "ledger",
             10500,
             210,
             {
-              strike: move("Struck from the page", "magic", 4.5, 340, { jam: 6 }),
-              sum: move("Running total", "magic", 5, 240, { all: true }),
-              close: move("The book closes", "magic", 6.5, 950, marked)
+              strike: move2("Struck from the page", "magic", 4.5, 340, { jam: 6 }),
+              sum: move2("Running total", "magic", 5, 240, { all: true }),
+              close: move2("The book closes", "magic", 6.5, 950, marked2)
             },
             [
               ["strike", "sum", "close"],
@@ -6256,14 +6479,14 @@ main.retro #tip {
         fight(
           "Crows on the hall",
           "New verb: Break. Press E to spend an unfinished chain as one heavy blow. You need a living Commando. Chains fade fast up here.",
-          foe(
+          foe2(
             "Hall Crow",
             "crow",
             25e3,
             280,
             {
-              peck: move("Peck", "physical", 4, 330),
-              wings: move("Black wings", "physical", 5, 250, { all: true })
+              peck: move2("Peck", "physical", 4, 330),
+              wings: move2("Black wings", "physical", 5, 250, { all: true })
             },
             [["peck", "peck", "wings"]],
             { drain: 1.6 }
@@ -6272,15 +6495,15 @@ main.retro #tip {
         fight(
           "The sergeants\u2019 crow",
           "It cuts harder and the chain is worse. Save what you can with Break before it drops.",
-          foe(
+          foe2(
             "Sergeant Crow",
             "crow",
             31e3,
             300,
             {
-              peck: move("Peck", "physical", 4, 360),
-              wings: move("Black wings", "physical", 5, 280, { all: true }),
-              volley: move("Late volley", "physical", 6, 1e3, marked)
+              peck: move2("Peck", "physical", 4, 360),
+              wings: move2("Black wings", "physical", 5, 280, { all: true }),
+              volley: move2("Late volley", "physical", 6, 1e3, marked2)
             },
             [["peck", "wings", "volley"]],
             { drain: 1.6, grown: true }
@@ -6289,15 +6512,15 @@ main.retro #tip {
         trial(
           "The Clean Volley",
           "A rank of crossbows that has never once fired early.",
-          foe(
+          foe2(
             "The Clean Volley",
             "volley",
             48e3,
             300,
             {
-              bolt: move("Clean bolt", "physical", 4, 420),
-              rank: move("First rank", "physical", 5, 310, { all: true }),
-              order: move("The perfect order", "physical", 6, 1100, marked)
+              bolt: move2("Clean bolt", "physical", 4, 420),
+              rank: move2("First rank", "physical", 5, 310, { all: true }),
+              order: move2("The perfect order", "physical", 6, 1100, marked2)
             },
             [
               ["bolt", "rank", "bolt", "order"],
@@ -6338,14 +6561,14 @@ main.retro #tip {
         fight(
           "Post on the road",
           "It marks you often. Leave for a Sentinel the moment the cast turns red. Unspent slots come with you.",
-          foe(
+          foe2(
             "Post Snail",
             "snail",
             33e3,
             240,
             {
-              spit: move("Wet ink", "magic", 4, 330, { jam: 6 }),
-              roll: move("Rockfall", "physical", 5, 850, marked)
+              spit: move2("Wet ink", "magic", 4, 330, { jam: 6 }),
+              roll: move2("Rockfall", "physical", 5, 850, marked2)
             },
             [["spit", "roll"]]
           )
@@ -6353,15 +6576,15 @@ main.retro #tip {
         fight(
           "The storm road",
           "Faster marks, thicker shell. Bring a Saboteur to soften it.",
-          foe(
+          foe2(
             "Storm Snail",
             "snail",
             38e3,
             250,
             {
-              spit: move("Wet ink", "magic", 3.5, 350, { jam: 6 }),
-              hail: move("Hail", "magic", 4.5, 270, { all: true }),
-              roll: move("Rockfall", "physical", 5, 950, marked)
+              spit: move2("Wet ink", "magic", 3.5, 350, { jam: 6 }),
+              hail: move2("Hail", "magic", 4.5, 270, { all: true }),
+              roll: move2("Rockfall", "physical", 5, 950, marked2)
             },
             [["spit", "roll", "hail", "roll"]],
             { grown: true }
@@ -6370,15 +6593,15 @@ main.retro #tip {
         trial(
           "The Dry Seal",
           "It checks the wax. It checks the wax again.",
-          foe(
+          foe2(
             "The Dry Seal",
             "seal",
             55e3,
             250,
             {
-              wax: move("Hot wax", "magic", 4, 430, { jam: 8 }),
-              reword: move("Reworded", "magic", 5, 300, { all: true }),
-              seam: move("The seam blows", "magic", 6, 1150, marked)
+              wax: move2("Hot wax", "magic", 4, 430, { jam: 8 }),
+              reword: move2("Reworded", "magic", 5, 300, { all: true }),
+              seam: move2("The seam blows", "magic", 6, 1150, marked2)
             },
             [
               ["wax", "reword", "seam"],
@@ -6418,14 +6641,14 @@ main.retro #tip {
         fight(
           "Jars that count",
           "These hit one person very hard. A Medic raises the fallen, and the fight goes on while they do.",
-          foe(
+          foe2(
             "Tithe Jar",
             "jar",
             35e3,
             240,
             {
-              pay: move("Payment due", "magic", 4.5, 760),
-              spill: move("Spill", "magic", 5, 270, { all: true })
+              pay: move2("Payment due", "magic", 4.5, 760),
+              spill: move2("Spill", "magic", 5, 270, { all: true })
             },
             [["spill", "pay"]]
           )
@@ -6433,15 +6656,15 @@ main.retro #tip {
         fight(
           "The poorer beds",
           "It collects faster now. Decide who can afford to be hit.",
-          foe(
+          foe2(
             "Alms Jar",
             "jar",
             38e3,
             250,
             {
-              pay: move("Payment due", "magic", 4, 820),
-              spill: move("Spill", "magic", 4.5, 290, { all: true }),
-              flood: move("River comes up", "magic", 6, 1050, marked)
+              pay: move2("Payment due", "magic", 4, 820),
+              spill: move2("Spill", "magic", 4.5, 290, { all: true }),
+              flood: move2("River comes up", "magic", 6, 1050, marked2)
             },
             [["pay", "spill", "flood"]],
             { grown: true }
@@ -6450,16 +6673,16 @@ main.retro #tip {
         trial(
           "The Keeper of Keys",
           "It takes one person outright. Everything in Nia will want to spend the turn on them.",
-          foe(
+          foe2(
             "The Keeper of Keys",
             "keeper",
             52e3,
             250,
             {
-              turn: move("Turn of the key", "magic", 4.5, 380),
-              ward: move("Empty ward", "magic", 5, 270, { all: true }),
-              collect: move("Collect", "magic", 6, 380, { toll: true }),
-              last: move("The last vial", "magic", 6.5, 1050, marked)
+              turn: move2("Turn of the key", "magic", 4.5, 380),
+              ward: move2("Empty ward", "magic", 5, 270, { all: true }),
+              collect: move2("Collect", "magic", 6, 380, { toll: true }),
+              last: move2("The last vial", "magic", 6.5, 1050, marked2)
             },
             [
               ["turn", "collect", "ward", "turn", "last"],
@@ -6499,14 +6722,14 @@ main.retro #tip {
         fight(
           "Kitchen fire",
           "Iron skin. Almost nothing hurts it until it staggers, so build the chain and then eat well.",
-          foe(
+          foe2(
             "Stove Imp",
             "stove",
             27e3,
             220,
             {
-              spark: move("Grease fire", "magic", 4, 360),
-              smoke: move("Smoke", "magic", 5, 280, { all: true })
+              spark: move2("Grease fire", "magic", 4, 360),
+              smoke: move2("Smoke", "magic", 5, 280, { all: true })
             },
             [["spark", "spark", "smoke"]],
             { armor: 0.45 }
@@ -6515,15 +6738,15 @@ main.retro #tip {
         fight(
           "The cold larder",
           "Same iron, worse temper. Do not leave the window early.",
-          foe(
+          foe2(
             "Larder Imp",
             "stove",
             32e3,
             230,
             {
-              spark: move("Grease fire", "magic", 4, 390),
-              smoke: move("Smoke", "magic", 5, 300, { all: true }),
-              door: move("Oven door", "physical", 6, 1050, marked)
+              spark: move2("Grease fire", "magic", 4, 390),
+              smoke: move2("Smoke", "magic", 5, 300, { all: true }),
+              door: move2("Oven door", "physical", 6, 1050, marked2)
             },
             [["spark", "smoke", "door"]],
             { armor: 0.45, grown: true }
@@ -6532,15 +6755,15 @@ main.retro #tip {
         trial(
           "The Locked Pantry",
           "The table is set behind the padlock. Rue already wants to leave it.",
-          foe(
+          foe2(
             "The Locked Pantry",
             "pantry",
             46e3,
             235,
             {
-              broth: move("Thin broth", "magic", 4, 400, { jam: 6 }),
-              slam: move("Iron door", "physical", 5, 320, { all: true }),
-              bolt: move("Bolt and key", "physical", 6, 1150, marked)
+              broth: move2("Thin broth", "magic", 4, 400, { jam: 6 }),
+              slam: move2("Iron door", "physical", 5, 320, { all: true }),
+              bolt: move2("Bolt and key", "physical", 6, 1150, marked2)
             },
             [
               ["broth", "slam", "broth", "bolt"],
@@ -6581,14 +6804,14 @@ main.retro #tip {
         fight(
           "The first mirror",
           "It parries any full volley. Fire early with Q, before the last slot fills, and the blow gets through. A stagger drops its guard.",
-          foe(
+          foe2(
             "Mirror Duelist",
             "mirror",
             33e3,
             330,
             {
-              thrust: move("Answering thrust", "physical", 4, 380),
-              glare: move("Glare", "magic", 5, 280, { all: true })
+              thrust: move2("Answering thrust", "physical", 4, 380),
+              glare: move2("Glare", "magic", 5, 280, { all: true })
             },
             [["thrust", "glare", "thrust"]],
             { mirror: true }
@@ -6597,15 +6820,15 @@ main.retro #tip {
         fight(
           "The second mirror",
           "Quicker, and it has learned one marked blow of its own.",
-          foe(
+          foe2(
             "Mirror Master",
             "mirror",
             38e3,
             340,
             {
-              thrust: move("Answering thrust", "physical", 3.6, 400),
-              glare: move("Glare", "magic", 5, 300, { all: true }),
-              form: move("Perfect form", "physical", 6, 1100, marked)
+              thrust: move2("Answering thrust", "physical", 3.6, 400),
+              glare: move2("Glare", "magic", 5, 300, { all: true }),
+              form: move2("Perfect form", "physical", 6, 1100, marked2)
             },
             [["thrust", "glare", "form"]],
             { mirror: true, grown: true }
@@ -6614,16 +6837,16 @@ main.retro #tip {
         trial(
           "The Perfect Fourth",
           "It has been holding this pose since the alley. It is waiting for Len to be ready.",
-          foe(
+          foe2(
             "The Perfect Fourth",
             "fourth",
             54e3,
             330,
             {
-              back: move("A back", "physical", 4, 420),
-              knee: move("A knee", "physical", 4, 420),
-              collar: move("A hand on a collar", "physical", 5, 320, { all: true }),
-              fourth: move("The beautiful one", "physical", 6, 1200, marked)
+              back: move2("A back", "physical", 4, 420),
+              knee: move2("A knee", "physical", 4, 420),
+              collar: move2("A hand on a collar", "physical", 5, 320, { all: true }),
+              fourth: move2("The beautiful one", "physical", 6, 1200, marked2)
             },
             [
               ["back", "knee", "collar", "fourth"],
@@ -6710,6 +6933,17 @@ main.retro #tip {
     return cleared(save2, s2, stops[s2].nodes.length - 1);
   };
   function met(save2) {
+    if (save2.unified) {
+      const known = new Set(save2.met ?? save2.party ?? ["ash"]);
+      known.add("ash");
+      if (save2.party?.includes("io") || save2.flags?.io) known.add("io");
+      if (save2.party?.includes("cal") || save2.flags?.cal) known.add("cal");
+      for (const id of order) {
+        const s2 = stops.findIndex((t) => t.who === id);
+        if (s2 >= 0 && cleared(save2, s2, 0)) known.add(id);
+      }
+      return order.filter((id) => known.has(id));
+    }
     return order.filter((id) => {
       if (id === "ash") return true;
       if (id === "io") return open(save2, 1, 3);
@@ -6773,23 +7007,39 @@ main.retro #tip {
   }
   function fighter(save2, id) {
     const p = cast[id], level = levelOf(xpOf(save2, id)), stacks = save2.ascend?.[id] ?? 0, grown = ascendGrowth(stacks);
+    const fit3 = {
+      [p.home]: has("home", level) ? 1.25 : 1.15,
+      [p.second]: has("second", level) ? 1.15 : 1,
+      ...has("third", level) ? { [p.third]: 1 } : {}
+    };
+    let max = Math.round(p.max * vigor(level) * grown);
+    let attack = p.attack * force(level) * grown;
+    let charge = p.charge;
+    let begin2 = {};
+    if (save2.unified) {
+      const gearMods = journeyGearMods(save2, id);
+      max = Math.round((max + gearMods.hp) * (1 + gearMods.hpPct / 100));
+      attack *= 1 + gearMods.atk / 100;
+      charge *= 1 + gearMods.chg / 100;
+      begin2 = gearMods.begin;
+      for (const [role3, n] of Object.entries(gearMods.fit)) fit3[role3] = (fit3[role3] ?? 0.75) + n;
+    }
     return applyBuild(
       {
         ...p,
         id,
         level,
         ascend: stacks,
-        max: Math.round(p.max * vigor(level) * grown),
-        attack: p.attack * force(level) * grown,
-        charge: p.charge,
+        max,
+        attack,
+        charge,
         mend: vigor(level),
+        begin: begin2,
+        calm: false,
+        regen: 0,
         // Two slots at the gate, a third with the mark, and a fourth for climbing your own terrace.
-        slots: climbed(save2, id) ? 4 : 3,
-        fit: {
-          [p.home]: has("home", level) ? 1.25 : 1.15,
-          [p.second]: has("second", level) ? 1.15 : 1,
-          ...has("third", level) ? { [p.third]: 1 } : {}
-        }
+        slots: climbed(save2, id) ? 4 : save2.flags?.shrine ? 3 : save2.unified ? 3 : 3,
+        fit: fit3
       },
       buildMods(save2, id)
     );
@@ -7019,7 +7269,7 @@ main.retro #tip {
   // src/foes.js
   var bobbing = (t, v = 3, r = 2) => Math.round(Math.sin(t * v) * r);
   var eye = ({ danger, down: down2 }) => down2 ? "#ffdb62" : danger ? "#ff4b3a" : "#7ecbff";
-  var foes = {
+  var foes2 = {
     watch(t, s2) {
       const y = bobbing(t, 2, 1) + (s2.down ? 5 : 0);
       for (const x of [-13, 4]) {
@@ -8005,7 +8255,7 @@ main.retro #tip {
         const swing = attacking ? Math.sin((t - attacking.start) * 10) : 0;
         c.save();
         const kind = isFoe && s2.enemy.sprite;
-        const small = kind && !foes[kind];
+        const small = kind && !foes2[kind];
         c.translate(x + Math.round(swing * 12), y);
         box(
           small ? -22 : isFoe ? -78 : -16,
@@ -8016,11 +8266,11 @@ main.retro #tip {
         );
         if (hit2) c.translate(isFoe ? 2 : -3, 0);
         if (isFoe) {
-          if (foes[kind]) {
+          if (foes2[kind]) {
             const big = s2.enemy.grown ? 1.2 : 1;
             c.translate(0, 38 - Math.round(38 * big));
             c.scale(big, big);
-            foes[kind](t, { hit: hit2, danger: f.move.danger, down: !!f.stagger, foe: f, road: s2.road });
+            foes2[kind](t, { hit: hit2, danger: f.move.danger, down: !!f.stagger, foe: f, road: s2.road });
           } else if (kind) mob(kind, t, f.move.danger);
           else warden(t, hit2, f.move.danger, !!f.stagger);
           if (f.barrier) {
@@ -8565,218 +8815,31 @@ main.retro #tip {
     else play(e.type);
   }
 
-  // src/world/data.js
-  var items = {
-    broth: { name: "Broth", price: 18, tip: "Everyone recovers half their HP." },
-    candle: { name: "Votive candle", price: 45, tip: "One person recovers fully." },
-    tonic: { name: "Rain tonic", price: 30, tip: "Refills Grace." },
-    samphire: { name: "Salt samphire", tip: "A sour green that grows where the sea reaches.", quest: true },
-    key: { name: "Cistern key", tip: "It smells of soil and flowerpot.", quest: true },
-    ring: { name: "Plain ring", tip: "The inside is worn smooth. The outside is not.", quest: true }
-  };
-  var gear = {
-    worn: { name: "Salt-worn shield", slot: "hand", who: "ash", atk: 0 },
-    door: { name: "Harbor door", slot: "hand", who: "ash", price: 110, hp: 140, atk: 10, tip: "Still has its hinges." },
-    bronze: { name: "Bell-bronze shield", slot: "hand", who: "ash", hp: 260, atk: 16, begin: { protect: 12 }, tip: "Hums when struck." },
-    wardbook: { name: "Ward book", slot: "hand", who: "io", atk: 0 },
-    blank: { name: "Blank ledger", slot: "hand", who: "io", price: 110, hp: 40, atk: 12, tip: "Nobody is in it yet." },
-    hymnal: { name: "Drowned hymnal", slot: "hand", who: "io", hp: 80, atk: 20, begin: { faith: 14 }, tip: "The low parts are missing." },
-    watch: { name: "Watch sword", slot: "hand", who: "cal", atk: 0 },
-    falchion: { name: "Market falchion", slot: "hand", who: "cal", price: 150, atk: 12, tip: "Good for rope." },
-    order: { name: "Unsigned order", slot: "hand", who: "cal", atk: 24, chg: -4, tip: "A heavy blade with a blank tag." },
-    sail: { name: "Sailcloth coat", slot: "coat", price: 80, hp: 130, tip: "Three layers and a patch." },
-    quilt: { name: "Quilted coat", slot: "coat", price: 190, hp: 230, tip: "Somebody stayed up for this." },
-    mail: { name: "Salt mail", slot: "coat", hp: 380, chg: -5, tip: "Grew in the cistern over years." },
-    glass: { name: "Sea glass", slot: "charm", price: 90, hp: 40, calm: true, tip: "The wearer cannot be Jammed." },
-    clock: { name: "Tide clock", slot: "charm", chg: 9, tip: "Always eleven minutes early." },
-    penny: { name: "Waiting penny", slot: "charm", atk: 4, purse: 0.5, tip: "Half again as many coins." },
-    rambell: { name: "Ram's bell", slot: "charm", atk: 10, begin: { bravery: 14 }, tip: "He kept it polished." },
-    thread: { name: "Wenna's thread", slot: "charm", hp: 90, mend: 8, tip: "Heals the wearer a little every second." }
-  };
-  var slots = { hand: "Hand", coat: "Coat", charm: "Charm" };
-  var embers = {
-    cinder: { name: "Cinder", color: "#ff9a5a", atk: 5, hp: 0, act: "Flare", tip: "A burst of fire that ignores armor." },
-    thistle: { name: "Thistle", color: "#8fe07a", chg: 4, act: "Spur", tip: "Everyone\u2019s ATB fills at once." },
-    dew: { name: "Dew", color: "#8fd8ff", hp: 90, act: "Mercy", tip: "Heals everyone by 40% and raises the fallen." },
-    toll: { name: "Toll", color: "#ffd76a", atk: 4, act: "Peal", tip: "Adds 60% chain and holds it for six seconds." },
-    rime: { name: "Rime", color: "#c6f1ff", hp: 60, act: "Hush", tip: "Pushes the enemy\u2019s attack back four seconds." },
-    horn: { name: "Old Horn", color: "#ffb7a0", hp: 120, act: "Rampart", tip: "Protect and Shell for the whole party." }
-  };
-  var vowLevels = [3, 6, 9];
-  var vows2 = {
-    ash: [
-      [
-        { name: "Stand", tip: "+12% HP.", hp: 12 },
-        { name: "Step", tip: "+7% speed.", chg: 7 }
-      ],
-      [
-        { name: "Cover", tip: "Sentinel is 20% stronger.", fit: ["SEN", 0.2] },
-        { name: "Hands", tip: "Medic is 25% stronger.", fit: ["MED", 0.25] }
-      ],
-      [
-        { name: "Bulwark", tip: "Fights open with Protect.", begin: { protect: 15 } },
-        { name: "Edge", tip: "+16% power.", atk: 16 }
-      ]
-    ],
-    io: [
-      [
-        { name: "Attend", tip: "Medic is 20% stronger.", fit: ["MED", 0.2] },
-        { name: "Insist", tip: "+10% power.", atk: 10 }
-      ],
-      [
-        { name: "Quicken", tip: "+9% speed.", chg: 9 },
-        { name: "Endure", tip: "+16% HP.", hp: 16 }
-      ],
-      [
-        { name: "Good company", tip: "Fights open with Haste.", begin: { haste: 12 } },
-        { name: "Plain speech", tip: "Ravager is 25% stronger.", fit: ["RAV", 0.25] }
-      ]
-    ],
-    cal: [
-      [
-        { name: "Now", tip: "+7% speed.", chg: 7 },
-        { name: "Certain", tip: "+10% power.", atk: 10 }
-      ],
-      [
-        { name: "Order", tip: "Commando is 18% stronger.", fit: ["COM", 0.18] },
-        { name: "Shield arm", tip: "+16% HP.", hp: 16 }
-      ],
-      [
-        { name: "Loud", tip: "Fights open with Bravery.", begin: { bravery: 14 } },
-        { name: "Doubt", tip: "Saboteur is 30% stronger.", fit: ["SAB", 0.3] }
-      ]
-    ]
-  };
-  var powers = {
-    bear: { name: "Bear", who: "ash", cost: 1, color: "#ffcf65", tip: "Drag a stone one step toward you. Walk into one to push it." },
-    listen: { name: "Listen", who: "io", cost: 1, color: "#f2a6d8", tip: "Hear what someone is not saying." },
-    still: { name: "Still", who: "cal", cost: 1, color: "#9fe3ff", tip: "Freeze a spout, or hold a creature where it stands. Two spouts at a time." },
-    tend: { name: "Tend", who: "io", cost: 2, color: "#9be88a", tip: "Ask a dry sprout to grow." }
-  };
-  var move2 = (name, kind, time, power2, extra = {}) => ({ name, kind, time, power: power2, all: false, ...extra });
-  var marked2 = { all: true, danger: true };
-  var foe2 = (name, sprite, level, max, threshold, moves, patterns, extra = {}) => ({
-    name,
-    sprite,
-    level,
-    max,
-    threshold,
-    limit: 240,
-    stagger: 7,
-    chainResistance: 0,
-    resist: {},
-    moves,
-    phases: patterns.map((p, i) => Array.isArray(p) ? { at: i ? 0.5 : 1, pattern: p } : p),
-    coins: 8,
-    ...extra
-  });
-  var foes2 = {
-    mite: foe2("Salt mite", "mite", 1, 1e3, 999, {
-      nip: move2("Nip", "physical", 4, 150),
-      spit: move2("Brine spit", "magic", 5, 190)
-    }, [["nip", "nip", "spit"]], { coins: 9, note: "Too small to have made any decisions." }),
-    crab: foe2("Salt crab", "crab", 2, 2400, 170, {
-      pinch: move2("Pinch", "physical", 4, 220),
-      slam: move2("Shell slam", "physical", 6, 760, marked2)
-    }, [["pinch", "pinch", "slam"]], {
-      ward: { physical: 0.45, magic: 1.5 },
-      coins: 14,
-      note: "Steel slides off the shell. Sparks do not."
-    }),
-    thief: foe2("Lantern thief", "thief", 2, 2500, 170, {
-      snuff: move2("Snuff", "magic", 4, 210, { jam: 7 }),
-      flash: move2("Stolen light", "magic", 5, 170, { all: true })
-    }, [["snuff", "snuff", "flash"]], {
-      coins: 34,
-      drop: ["tonic", 0.4],
-      note: "Takes light. Has no use for it."
-    }),
-    pup: foe2("Cinder pup", "pup", 3, 3300, 175, {
-      bite: move2("Hot bite", "physical", 3.6, 230),
-      pounce: move2("Pounce", "physical", 6, 780, marked2)
-    }, [["bite", "bite", "pounce", "bite"]], { ward: { magic: 0.6, physical: 1.2 }, coins: 16, note: "Sparks only make it happier. Hit it." }),
-    jelly: foe2("Silt jelly", "jelly", 4, 5e3, 180, {
-      sting: move2("Sting", "magic", 4, 260, { jam: 6 }),
-      swell: move2("Swell", "magic", 5, 230, { all: true })
-    }, [["sting", "swell"]], {
-      ward: { physical: 0.35, magic: 1.6 },
-      coins: 20,
-      drop: ["broth", 0.4],
-      note: "A blade goes in and comes out clean. Use sparks."
-    }),
-    snail: foe2("Post snail", "snail", 5, 17500, 190, {
-      ram: move2("Slow ram", "physical", 5.5, 420),
-      crush: move2("Undelivered", "physical", 7, 1050, marked2)
-    }, [["ram", "crush"]], {
-      armor: 0.4,
-      coins: 34,
-      drop: ["candle", 0.3],
-      note: "Hard as a wall until it staggers. Then soft all through."
-    }),
-    husk: foe2("Drowned watchman", "watch", 6, 21e3, 200, {
-      jab: move2("Halberd jab", "physical", 4, 300),
-      toll: move2("Wet bell", "magic", 5, 240, { all: true }),
-      fall: move2("Gate fall", "physical", 6.5, 1050, marked2)
-    }, [["jab", "toll", "jab", "fall"]], { coins: 30, drop: ["broth", 0.35], note: "Kept its post after the water came." }),
-    jar: foe2("Hungry jar", "jar", 5, 21e3, 190, {
-      gulp: move2("Gulp", "physical", 4, 340),
-      lid: move2("Lid", "physical", 6, 980, marked2)
-    }, [["gulp", "gulp", "lid"]], { coins: 80, note: "Not a jar." }),
-    matron: foe2("The Silt Matron", "jelly", 6, 31e3, 220, {
-      sting: move2("Long sting", "magic", 4, 300, { jam: 6 }),
-      swell: move2("Swell", "magic", 5, 250, { all: true }),
-      burst: move2("High water", "magic", 6.5, 1050, marked2)
-    }, [["sting", "swell", "burst"], { at: 0.5, barrier: 10, pattern: ["swell", "sting", "burst", "sting"] }], {
-      ward: { physical: 0.45, magic: 1.3 },
-      grown: true,
-      boss: true,
-      coins: 120,
-      note: "Everything that ever settled to the bottom."
-    }),
-    ram: foe2("The Old Ram", "ram", 8, 84e3, 240, {
-      butt: move2("Butt", "physical", 3.6, 460),
-      stamp: move2("Stamp", "physical", 5, 350, { all: true }),
-      charge: move2("Down the hill", "physical", 6, 1300, marked2)
-    }, [["butt", "stamp", "charge"], { at: 0.5, pattern: ["butt", "charge", "butt", "stamp", "charge"] }], {
-      grown: true,
-      boss: true,
-      coins: 160,
-      stagger: 8,
-      note: "Has never once been moved."
-    }),
-    hermit: foe2("The Tolling Hermit", "hermit", 8, 65e3, 240, {
-      claw: move2("Claw", "physical", 4, 450),
-      ring: move2("It rings", "magic", 5, 340, { all: true, jam: 6 }),
-      drop: move2("The bell comes down", "physical", 6.5, 1250, marked2),
-      lash: move2("Bare claws", "physical", 3.4, 480),
-      crush: move2("Nothing left to hide in", "physical", 5.5, 1350, marked2)
-    }, [
-      { at: 1, pattern: ["claw", "ring", "drop"], ward: { physical: 0.4, magic: 1.35 }, shut: true },
-      { at: 0.55, pattern: ["lash", "crush", "lash", "ring"], ward: { physical: 1.35, magic: 0.55 }, say: "The bell cracks loose. Steel works now." }
-    ], { grown: true, boss: true, coins: 200, stagger: 8, note: "It was small when it moved in." })
-  };
-  var shop = {
-    items: ["broth", "candle", "tonic"],
-    gear: ["door", "blank", "falchion", "sail", "quilt", "glass"]
-  };
-
   // src/world/state.js
-  var people = ["ash", "io", "cal"];
+  var people = ["ash", "io", "cal", "vex", "nia", "rue", "len"];
   var plain = (hand) => ({ hand, coat: null, charm: null });
   var fresh2 = () => ({
-    v: 1,
+    v: 2,
     map: "shore",
     at: [14, 17],
     face: "up",
     party: ["ash"],
     xp: {},
     hp: {},
-    worn: { ash: plain("worn"), io: plain("wardbook"), cal: plain("watch") },
+    worn: {
+      ash: plain("worn"),
+      io: plain("wardbook"),
+      cal: plain("watch"),
+      vex: plain("spark"),
+      nia: plain("kit"),
+      rue: plain("ringkeys"),
+      len: plain("foil")
+    },
     bag: { broth: 1 },
     // Gear owned but not worn, as counts.
     trunk: {},
     embers: {},
-    vows: { ash: {}, io: {}, cal: {} },
+    vows: { ash: {}, io: {}, cal: {}, vex: {}, nia: {}, rue: {}, len: {} },
     decks: {},
     flags: {},
     beaten: {},
@@ -8793,7 +8856,15 @@ main.retro #tip {
     grace: 12,
     lamp: null,
     level: "standard",
-    time: 0
+    time: 0,
+    climbAt: [0, 0],
+    climbDone: false,
+    climbParty: ["ash", "io", "cal"],
+    climbVows: {},
+    best: {},
+    told: {},
+    met: ["ash"],
+    place: "world"
   });
   var graceMax = (save2) => 12 + (save2.flags.shrine ? 6 : 0);
   var xpOf2 = (save2, id) => save2.xp[id] ?? 0;
@@ -8855,7 +8926,7 @@ main.retro #tip {
     save2.decks[deckKey2(save2.party)] = structuredClone(d);
   }
   function battle(save2, kind, { edge: edge2 = false } = {}) {
-    const base = foes2[kind];
+    const base = foes[kind];
     const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
     const enemy = scaleEnemy({ ...base, max: Math.round(base.max * force(base.level)), kind }, depth);
     const roster = save2.party.map((id) => fighter2(save2, id));
@@ -8876,11 +8947,11 @@ main.retro #tip {
     return s2;
   }
   var prize = (kind) => {
-    const f = foes2[kind];
+    const f = foes[kind];
     return Math.round(need(f.level) * (f.boss ? 1.4 : 0.5));
   };
   function spoils(save2, kind, team, luck = Math.random()) {
-    const f = foes2[kind];
+    const f = foes[kind];
     const gains = save2.party.map((id) => {
       const before2 = xpOf2(save2, id), from = levelOf(before2);
       const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18));
@@ -9072,7 +9143,7 @@ main.retro #tip {
       raw = JSON.parse(text);
     } catch {
     }
-    if (!raw || raw.v !== 1) return null;
+    if (!raw || raw.v !== 1 && raw.v !== 2) return null;
     const save2 = fresh2();
     const obj = (x) => x && typeof x === "object" && !Array.isArray(x) ? x : {};
     const num2 = (x, a, b2) => Number.isFinite(x) ? Math.max(a, Math.min(b2, x)) : null;
@@ -9092,7 +9163,7 @@ main.retro #tip {
     const counts = (from, table) => Object.fromEntries(Object.entries(obj(from)).filter(([k, n]) => Object.hasOwn(table, k) && Number.isInteger(n) && n > 0 && n < 1e3));
     if (raw.bag) save2.bag = counts(raw.bag, items);
     save2.trunk = counts(raw.trunk, gear);
-    save2.seen = counts(raw.seen, foes2);
+    save2.seen = counts(raw.seen, foes);
     for (const k of Object.keys(embers)) if (save2.party.includes(raw.embers?.[k])) save2.embers[k] = raw.embers[k];
     for (const [k, v] of Object.entries(obj(raw.flags))) if (v === true || Number.isFinite(v)) save2.flags[k] = v;
     for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save2.beaten[k] = true;
@@ -9126,6 +9197,18 @@ main.retro #tip {
       const hp = num2(raw.hp?.[id], 1, 1e6);
       if (hp != null) save2.hp[id] = Math.min(fighter2(save2, id).max, Math.round(hp));
     }
+    if (Array.isArray(raw.climbAt) && raw.climbAt.length === 2 && raw.climbAt.every(Number.isInteger)) save2.climbAt = raw.climbAt;
+    save2.climbDone = raw.climbDone === true;
+    if (Array.isArray(raw.climbParty)) {
+      const climbParty2 = [...new Set(raw.climbParty)].filter((id) => people.includes(id));
+      if (climbParty2.length === 3) save2.climbParty = climbParty2;
+    }
+    if (raw.climbVows && typeof raw.climbVows === "object") save2.climbVows = raw.climbVows;
+    if (raw.best && typeof raw.best === "object") save2.best = raw.best;
+    if (raw.told && typeof raw.told === "object") save2.told = raw.told;
+    if (Array.isArray(raw.met)) save2.met = people.filter((id) => raw.met.includes(id) || id === "ash");
+    if (raw.place === "climb" || raw.place === "world") save2.place = raw.place;
+    save2.v = 2;
     return save2;
   }
 
@@ -9780,9 +9863,9 @@ main.retro #tip {
 
   // src/playtest.js
   var REAL_CLIMB_KEY = "shiftline-climb-v1";
-  var REAL_WORLD_KEY = "shiftline-world-v1";
+  var REAL_RPG_KEY = "shiftline-rpg-v1";
   var PLAYTEST_CLIMB_KEY = "shiftline-playtest-climb-v1";
-  var PLAYTEST_WORLD_KEY = "shiftline-playtest-world-v1";
+  var PLAYTEST_RPG_KEY = "shiftline-playtest-rpg-v1";
   var PLAYTEST_DECK_KEY = "shiftline-playtest-deck-v1";
   var REAL_DECK_KEY = "shiftline-deck-v1";
   var PRESETS = {
@@ -9800,7 +9883,7 @@ main.retro #tip {
     playtestOn = false;
   }
   var climbSaveKey = () => playtestOn ? PLAYTEST_CLIMB_KEY : REAL_CLIMB_KEY;
-  var worldSaveKey = () => playtestOn ? PLAYTEST_WORLD_KEY : REAL_WORLD_KEY;
+  var rpgSaveKey = () => playtestOn ? PLAYTEST_RPG_KEY : REAL_RPG_KEY;
   var deckSaveKey = () => playtestOn ? PLAYTEST_DECK_KEY : REAL_DECK_KEY;
   var clampLevel = (n) => Math.max(1, Math.min(CAP, Math.round(Number(n) || 1)));
   var clampDepth = (n) => DEPTHS.includes(+n) ? +n : 0;
@@ -9839,10 +9922,11 @@ main.retro #tip {
       { id: "journey:cell", mode: "journey", group: "Cistern", label: "The Long Cell", ...journeySpot("cell", "south"), level: 5, stage: "cal" },
       { id: "journey:breath", mode: "journey", group: "Cistern", label: "The Breathing Floor", ...journeySpot("breath", "south"), level: 5, stage: "cal" },
       { id: "journey:garden", mode: "journey", group: "Cistern", label: "The Root Garden", ...journeySpot("garden", "south"), level: 6, stage: "cal" },
-      { id: "journey:matron", mode: "journey", group: "Boss", label: "Silt Matron", ...journeySpot("garden", "south"), level: foes2.matron.level, stage: "cal" },
+      { id: "journey:matron", mode: "journey", group: "Boss", label: "Silt Matron", ...journeySpot("garden", "south"), level: foes.matron.level, stage: "cal" },
       { id: "journey:stairwell", mode: "journey", group: "Cistern", label: "The Bell Stair", ...journeySpot("stairwell", "south"), level: 7, stage: "shrine" },
-      { id: "journey:ram", mode: "journey", group: "Boss", label: "The Old Ram", ...journeySpot("road", "west"), level: foes2.ram.level, stage: "cal" },
-      { id: "journey:hermit", mode: "journey", group: "Boss", label: "Tolling Hermit", ...journeySpot("bell", "south"), level: foes2.hermit.level, stage: "shrine" }
+      { id: "journey:ram", mode: "journey", group: "Boss", label: "The Old Ram", ...journeySpot("road", "west"), level: foes.ram.level, stage: "cal" },
+      { id: "journey:hermit", mode: "journey", group: "Boss", label: "Tolling Hermit", ...journeySpot("bell", "south"), level: foes.hermit.level, stage: "shrine" },
+      { id: "journey:stair", mode: "journey", group: "Climb", label: "The open stair", ...journeySpot("town", "plaza"), level: 8, stage: "stair" }
     ];
   }
   var checkpoints = () => [...climbCheckpoints(), ...journeyCheckpoints()];
@@ -9929,6 +10013,21 @@ main.retro #tip {
     town: { arrived: true, "met-dov": true, pushed: true, "met-odile": true },
     io: { arrived: true, "met-dov": true, pushed: true, "met-odile": true, io: true, "heard-odile": true, key: true },
     cal: { arrived: true, "met-dov": true, pushed: true, "met-odile": true, io: true, "heard-odile": true, key: true, cal: true },
+    stair: {
+      arrived: true,
+      "met-dov": true,
+      pushed: true,
+      "met-odile": true,
+      io: true,
+      "heard-odile": true,
+      key: true,
+      cal: true,
+      matron: true,
+      shrine: true,
+      bell: true,
+      stair: true,
+      finished: true
+    },
     shrine: {
       arrived: true,
       "met-dov": true,
@@ -9961,7 +10060,7 @@ main.retro #tip {
       wear2("ash", "coat", "sail");
       if (save2.party.includes("io")) wear2("io", "hand", "blank");
     }
-    if (stage === "cal" || stage === "shrine") {
+    if (stage === "cal" || stage === "shrine" || stage === "stair") {
       wear2("ash", "hand", "door");
       wear2("io", "hand", "hymnal");
       wear2("cal", "hand", "falchion");
@@ -9972,11 +10071,11 @@ main.retro #tip {
     if (preset === "baseline" || stage === "shore") return;
     save2.embers.cinder = "ash";
     if (save2.party.includes("io")) save2.embers.dew = "io";
-    if (stage === "cal" || stage === "shrine") {
+    if (stage === "cal" || stage === "shrine" || stage === "stair") {
       save2.embers.rime = "cal";
       save2.embers.toll = "ash";
     }
-    if (stage === "shrine") {
+    if (stage === "shrine" || stage === "stair") {
       save2.embers.thistle = "io";
       save2.embers.horn = "cal";
     }
@@ -10000,7 +10099,7 @@ main.retro #tip {
       save2.xp[id] = total(level);
       save2.hp[id] = 1;
     }
-    if (stage === "shrine") save2.grace = 18;
+    if (stage === "shrine" || stage === "stair") save2.grace = 18;
     journeyGear(save2, stage, opts.preset ?? "baseline");
     journeyEmbers(save2, stage, opts.preset ?? "baseline");
     applyPreset(save2, people, opts.preset ?? "baseline", level, 2e3 + point.level * 11);
@@ -12632,13 +12731,13 @@ main.retro #tip {
       },
       journal() {
         const [head, text] = ctx2.goal;
-        const known = Object.keys(foes2).filter((k) => save2.seen[k]);
+        const known = Object.keys(foes).filter((k) => save2.seen[k]);
         return `<div class="split"><section><h3>Now</h3><div class="row now"><b>${head}</b><span>${text}</span></div>
         <h3>Errands</h3>${ctx2.errands.map(([name, done, hint2, end]) => `<div class="row ${done ? "done" : ""}"><b>${done ? "\u2713 " : ""}${name}</b><span>${done ? end : hint2}</span></div>`).join("") || '<p class="fine">Nobody has asked you for anything. Try listening.</p>'}</section>
         <section><h3>Creatures</h3>${known.map((k) => {
-          const w = foes2[k].phases[0].ward ?? foes2[k].ward ?? {};
+          const w = foes[k].phases[0].ward ?? foes[k].ward ?? {};
           const tag2 = (n, v) => v > 1 ? `<em class="up">weak to ${n}</em>` : v < 1 ? `<em class="down">shrugs off ${n}</em>` : "";
-          return `<div class="row"><b>${foes2[k].name} <small>Lv ${foes2[k].level} \xB7 beaten ${save2.seen[k]}</small></b><span>${foes2[k].note}</span>${tag2("steel", w.physical ?? 1)}${tag2("sparks", w.magic ?? 1)}</div>`;
+          return `<div class="row"><b>${foes[k].name} <small>Lv ${foes[k].level} \xB7 beaten ${save2.seen[k]}</small></b><span>${foes[k].note}</span>${tag2("steel", w.physical ?? 1)}${tag2("sparks", w.magic ?? 1)}</div>`;
         }).join("") || '<p class="fine">Nothing beaten yet.</p>'}</section></div>`;
       },
       system: () => `<div class="list"><button data-do="close" data-k="close2" data-first>Back to the game</button>
@@ -12799,6 +12898,129 @@ main.retro #tip {
     );
   }
 
+  // src/rpg.js
+  var RPG_KEY = "shiftline-rpg-v1";
+  var LEGACY_WORLD_KEY = "shiftline-world-v1";
+  var LEGACY_CLIMB_KEY = "shiftline-climb-v1";
+  function freshRpg() {
+    return fresh2();
+  }
+  function restoreRpg(text, mapTable = maps) {
+    if (!text) return null;
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    if (!raw || typeof raw !== "object") return null;
+    if (raw.v === 1 && raw.map) return restore2(text, mapTable);
+    if (raw.v === 2) return restore2(text, mapTable);
+    return null;
+  }
+  function migrateLegacy({ world = null, climb = null } = {}, mapTable = maps) {
+    const rpg2 = world ? restore2(typeof world === "string" ? world : JSON.stringify(world), mapTable) : freshRpg();
+    if (!rpg2) return null;
+    if (climb) {
+      const old = restore(typeof climb === "string" ? climb : JSON.stringify(climb));
+      if (old) {
+        rpg2.climbAt = old.at;
+        rpg2.climbDone = old.done;
+        rpg2.best = old.best ?? {};
+        rpg2.told = old.told ?? {};
+        rpg2.climbVows = old.vows ?? {};
+        rpg2.climbParty = old.party ?? rpg2.climbParty;
+        if (!world) {
+          rpg2.flags.stair = true;
+          rpg2.flags.bell = true;
+          rpg2.flags.arrived = true;
+          rpg2.party = ["ash", "io", "cal"];
+          rpg2.met = [...order];
+          rpg2.place = "climb";
+          for (const id of order) {
+            if (old.xp?.[id] != null) rpg2.xp[id] = old.xp[id];
+            if (old.specs?.[id]) rpg2.specs[id] = old.specs[id];
+            if (old.ascend?.[id] != null) rpg2.ascend[id] = old.ascend[id];
+          }
+          rpg2.coins = old.coins ?? rpg2.coins;
+          rpg2.shards = old.shards ?? rpg2.shards;
+          rpg2.depth = old.depth ?? 0;
+          rpg2.loot = old.loot ?? [];
+          rpg2.wornLoot = old.wornLoot ?? rpg2.wornLoot;
+          rpg2.lootSeq = old.lootSeq ?? 1;
+          rpg2.level = old.level ?? rpg2.level;
+        }
+      }
+    }
+    if (rpg2.flags?.stair) {
+      rpg2.met = people.filter((id) => rpg2.party.includes(id) || (rpg2.met ?? []).includes(id) || ["ash", "io", "cal"].includes(id));
+    }
+    rpg2.v = 2;
+    return rpg2;
+  }
+  function asClimb(rpg2) {
+    return {
+      ...rpg2,
+      at: rpg2.climbAt ?? [0, 0],
+      done: !!rpg2.climbDone,
+      vows: rpg2.climbVows ?? {},
+      party: rpg2.climbParty ?? ["ash", "io", "cal"],
+      unified: true
+    };
+  }
+  function fromClimb(rpg2, climb) {
+    const next = {
+      ...rpg2,
+      xp: { ...rpg2.xp, ...climb.xp },
+      specs: { ...rpg2.specs, ...climb.specs },
+      ascend: { ...rpg2.ascend, ...climb.ascend },
+      wornLoot: climb.wornLoot ?? rpg2.wornLoot,
+      loot: climb.loot ?? rpg2.loot,
+      lootSeq: climb.lootSeq ?? rpg2.lootSeq,
+      coins: climb.coins ?? rpg2.coins,
+      shards: climb.shards ?? rpg2.shards,
+      depth: climb.depth ?? rpg2.depth,
+      level: climb.level ?? rpg2.level,
+      decks: { ...rpg2.decks, ...climb.decks },
+      climbAt: climb.at ?? rpg2.climbAt,
+      climbDone: !!climb.done,
+      climbParty: climb.party ?? rpg2.climbParty,
+      climbVows: climb.vows ?? rpg2.climbVows,
+      best: climb.best ?? rpg2.best,
+      told: climb.told ?? rpg2.told,
+      place: "climb"
+    };
+    const met2 = new Set(next.met ?? next.party);
+    for (const id of order) {
+      const s2 = stops.findIndex((t) => t.who === id);
+      if (id === "ash" || next.party.includes(id)) met2.add(id);
+      if (s2 >= 0 && (next.climbDone || next.climbAt[0] > s2 || next.climbAt[0] === s2 && next.climbAt[1] > 0)) met2.add(id);
+    }
+    next.met = people.filter((id) => met2.has(id));
+    return next;
+  }
+  function openStair(rpg2) {
+    const next = { ...rpg2, flags: { ...rpg2.flags, stair: true, bell: true }, place: "climb" };
+    next.met = people.filter((id) => next.party.includes(id) || ["ash", "io", "cal"].includes(id) || (next.met ?? []).includes(id));
+    if (!next.climbAt) next.climbAt = [0, 0];
+    return next;
+  }
+  function loadCampaign(storage, mapTable = maps) {
+    const read2 = (key2) => {
+      try {
+        return storage.getItem(key2);
+      } catch {
+        return null;
+      }
+    };
+    const current = restoreRpg(read2(RPG_KEY), mapTable);
+    if (current) return current;
+    const world = read2(LEGACY_WORLD_KEY);
+    const climb = read2(LEGACY_CLIMB_KEY);
+    if (!world && !climb) return null;
+    return migrateLegacy({ world, climb }, mapTable);
+  }
+
   // src/world/world.js
   var STEP_TIME = 0.17;
   var RUN_TIME = 0.115;
@@ -12810,13 +13032,13 @@ main.retro #tip {
   addEventListener("touchstart", touched, { once: true, passive: true });
   function readSave() {
     try {
-      return restore2(localStorage.getItem(worldSaveKey()), maps);
+      return restoreRpg(localStorage.getItem(rpgSaveKey()), maps) ?? restore2(localStorage.getItem(rpgSaveKey()), maps);
     } catch {
       return null;
     }
   }
   function journey(host) {
-    const { screen: screen2, save: save2, hum: hum2, fightOn: fightOn2, fightOff, art: art2, onTitle, options: options2, kept } = host;
+    const { screen: screen2, save: save2, hum: hum2, fightOn: fightOn2, fightOff, art: art2, onTitle, onClimb, options: options2, kept } = host;
     let room, baked, cam = [0, 0], view = [320, 180], unit = 4, alive = true, busy = 0, now = 0, last3 = 0, moving = null, walkFrame = 0, fx = [], jolt = 0, held = [], buffer = null, lead = 0, invincible = 0, grace = 0, idleTalk = null;
     const actors = /* @__PURE__ */ new Map();
     const f = () => save2.flags;
@@ -12839,7 +13061,7 @@ main.retro #tip {
     function keep2() {
       const kept2 = { ...save2, map: room.id, at: room.entry.at, face: room.entry.face };
       try {
-        localStorage.setItem(worldSaveKey(), JSON.stringify(kept2));
+        localStorage.setItem(rpgSaveKey(), JSON.stringify(kept2));
       } catch {
       }
     }
@@ -13124,7 +13346,7 @@ main.retro #tip {
           await dark2(true, 420);
           screen2.classList.remove("swirl");
           if (!alive) return;
-          const foe4 = foes2[kind];
+          const foe4 = foes[kind];
           const first = !save2.seen[kind];
           const config = {
             kind: "climb",
@@ -13171,9 +13393,9 @@ main.retro #tip {
       });
     }
     function adviceFor(kind) {
-      const w = foes2[kind].phases[0].ward ?? foes2[kind].ward;
+      const w = foes[kind].phases[0].ward ?? foes[kind].ward;
       if (save2.party.length === 1) return "Three jobs, one at a time. Strike to hurt it, Wall when a blow is coming, Hands to mend. Idle jobs charge faster.";
-      if (foes2[kind].armor) return "Hard all over until it staggers. Build the chain with Ravagers and hold it with a Commando, or Break it.";
+      if (foes[kind].armor) return "Hard all over until it staggers. Build the chain with Ravagers and hold it with a Commando, or Break it.";
       if (!w) return "Nothing strange about it. Build the chain, stagger it, then hit hard.";
       return (w.magic ?? 1) > (w.physical ?? 1) ? "Steel slides off it. Lean on Ravagers." : "Sparks do nothing to it. Lean on Commandos.";
     }
@@ -13381,7 +13603,7 @@ main.retro #tip {
       const r = step2(room, face2);
       const time = held.run ? RUN_TIME : STEP_TIME;
       if (r.kind === "warp") {
-        if (r.to === "end") return finale();
+        if (r.to === "end") return f().stair && onClimb ? onClimb(save2) : finale();
         busy++;
         if (r.thing?.door) play("door");
         await dark2(true, 200);
@@ -13533,7 +13755,7 @@ main.retro #tip {
       <p>Behind you, a town is arguing about who goes first. Ahead there are seven terraces, and four people you have not met.</p>
       <dl><dt>Time</dt><dd>${mins} min</dd><dt>Level</dt><dd>${levelIn(save2, "ash")}</dd><dt>Embers</dt><dd>${found(save2).length} of ${Object.keys(embers).length}</dd><dt>Errands</dt><dd>${done} of 4</dd></dl>
       <p class="fine">This is the end of the first area. Thank you for playing.</p>
-      <div class="ends"><button class="done" data-go="back">Back to Saltfoot</button><button data-go="title">Title</button></div></div>`;
+      <div class="ends"><button class="done" data-go="climb">Climb the stair</button><button data-go="back">Back to Saltfoot</button><button data-go="title">Title</button></div></div>`;
       veil.classList.remove("on");
       hum2("opening");
       sheet2.querySelector(".done").focus({ preventScroll: true });
@@ -13543,6 +13765,10 @@ main.retro #tip {
       if (pick2 === "title") {
         leave();
         return onTitle();
+      }
+      if (pick2 === "climb" && onClimb) {
+        leave();
+        return onClimb(save2);
       }
       go("town", [19, 5], "down");
       busy--;
@@ -13827,14 +14053,30 @@ main.retro #tip {
   var clock = (n) => Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
   var role2 = (r) => `<span class="role" style="color:${roles[r].color}" title="${roles[r].name}">${r}</span>`;
   var save = null;
+  var rpg = null;
+  var unified = false;
   try {
     save = restore(localStorage.getItem(climbSaveKey()));
+  } catch {
+  }
+  try {
+    rpg = loadCampaign(localStorage, maps);
   } catch {
   }
   function store(next) {
     save = next;
     try {
-      localStorage.setItem(climbSaveKey(), JSON.stringify(save));
+      if (unified && rpg) {
+        rpg = fromClimb(rpg, next);
+        localStorage.setItem(rpgSaveKey(), JSON.stringify(rpg));
+      } else localStorage.setItem(climbSaveKey(), JSON.stringify(save));
+    } catch {
+    }
+  }
+  function storeRpg(next) {
+    rpg = next;
+    try {
+      localStorage.setItem(rpgSaveKey(), JSON.stringify(rpg));
     } catch {
     }
   }
@@ -13844,6 +14086,12 @@ main.retro #tip {
     } catch {
       save = null;
     }
+    try {
+      rpg = loadCampaign(localStorage, maps);
+    } catch {
+      rpg = null;
+    }
+    unified = false;
   }
   var escape = null;
   var acting = null;
@@ -13877,8 +14125,9 @@ main.retro #tip {
   }
   var started = false;
   function title() {
-    const place = save && (save.done ? "Finished" : stops[save.at[0]].name);
-    const walked = readSave();
+    unified = false;
+    const place = save && (save.done ? "Finished" : stops[save.at[0]]?.name);
+    const walked = rpg ?? readSave();
     hum("opening");
     show(
       "title" + (started ? "" : " boot"),
@@ -13886,9 +14135,9 @@ main.retro #tip {
     <div class="scan"></div>
     <div class="logo"><h1>SHIFT<span>LINE</span></h1><p>The Climb Out</p></div>
     ${started ? `<div class="menu">
-      ${walked ? `<button data-do="walk" data-first>Continue<small>${maps[walked.map].name}</small></button>` : ""}
+      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === "climb" ? "The climb" : maps[walked.map]?.name ?? "Journey"}</small></button>` : ""}
       <button data-do="arrive" ${walked ? "" : "data-first"}>New journey</button>
-      <button data-do="arena">Battle climb${save ? `<small>${place}</small>` : ""}</button>
+      <button data-do="arena">Quick climb${save ? `<small>${place}</small>` : "<small>Sandbox</small>"}</button>
       <button data-do="playtest">Playtest</button>
       <button data-do="settings">Settings</button></div>` : '<button class="press" data-do="press" data-first>Press start</button>'}`,
       {
@@ -13898,8 +14147,8 @@ main.retro #tip {
           if (jump) return startPlaytest(jump);
           title();
         },
-        walk: () => travel(walked),
-        arrive: () => walked ? confirmArrive() : travel(fresh2()),
+        walk: () => continueRpg(walked),
+        arrive: () => walked ? confirmArrive() : startRpg(),
         arena: climbMenu,
         playtest: () => playtestMenu(),
         settings: () => options(title)
@@ -13920,7 +14169,47 @@ main.retro #tip {
     acting = null;
     escape = null;
     document.title = "Shiftline";
-    walking = journey({ screen, save: from, hum, art, fightOn, fightOff: closeBattle, onTitle: title, options: (back) => options(back, null, from) });
+    walking = journey({
+      screen,
+      save: from,
+      hum,
+      art,
+      fightOn,
+      fightOff: closeBattle,
+      onTitle: title,
+      onClimb: (world) => enterClimb(world),
+      options: (back) => options(back, null, from)
+    });
+  }
+  function startRpg() {
+    unified = false;
+    const next = fresh2();
+    storeRpg(next);
+    travel(next);
+  }
+  function continueRpg(from) {
+    rpg = from;
+    if (from.place === "climb" && from.flags?.stair) return enterClimb(from);
+    travel(from);
+  }
+  function enterClimb(world) {
+    stopWalk();
+    rpg = openStair(world);
+    storeRpg(rpg);
+    unified = true;
+    save = asClimb(rpg);
+    map();
+  }
+  function leaveClimbToTown() {
+    if (!unified || !rpg) return map();
+    rpg = fromClimb(rpg, save);
+    rpg.place = "world";
+    rpg.map = "town";
+    rpg.at = [19, 5];
+    rpg.face = "down";
+    storeRpg(rpg);
+    unified = false;
+    travel(rpg);
   }
   var playtestPick = { mode: "climb", id: "climb:gate", preset: "baseline", level: 1, depth: 0, difficulty: "standard" };
   function playtestBar(showBar) {
@@ -13954,9 +14243,10 @@ main.retro #tip {
     playtestBar(true);
     const made = makeSave(point, playtestPick);
     if (point.mode === "journey") {
-      writeStore(localStorage, worldSaveKey(), JSON.stringify(made));
+      writeStore(localStorage, rpgSaveKey(), JSON.stringify(made));
       return travel(made);
     }
+    unified = false;
     store(made);
     if (point.trial) return fight3(point.s, point.n, field(made, point.s, point.n).ids);
     enter(point.s, point.n);
@@ -14002,17 +14292,17 @@ main.retro #tip {
     show(
       "plain bit",
       `<div class="sheet"><h2>Start over?</h2>
-    <p>Your journey through Saltfoot will be erased. The battle climb is separate and stays as it is.</p>
+    <p>Your journey and climb progress will be erased. Quick climb stays as it is.</p>
     <div class="row"><button data-do="no" data-first>Keep my journey</button><button class="warn" data-do="yes">Erase and start over</button></div></div>`,
-      { no: title, yes: () => travel(fresh2()) },
+      { no: title, yes: startRpg },
       title
     );
   }
   function climbMenu() {
     show(
       "plain bit",
-      `<div class="sheet"><h2>Battle climb</h2>
-    <p>The fights of all seven terraces, one after another, with a map in place of a world. It has its own save.</p>
+      `<div class="sheet"><h2>Quick climb</h2>
+    <p>A combat sandbox of the seven terraces. The main RPG journey is separate and keeps its own save.</p>
     <div class="row">${save ? '<button class="main" data-do="go" data-first>Continue</button>' : ""}<button data-do="new" ${save ? "" : "data-first"}>New climb</button><button data-do="trial">Warden trial</button><button data-do="back">Back</button></div></div>`,
       { go: () => map(), new: () => save ? confirmNew() : begin(), trial: trial2, back: title },
       title
@@ -14091,7 +14381,7 @@ main.retro #tip {
     show(
       "map",
       `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? "up" : ""}">
@@ -14109,6 +14399,7 @@ main.retro #tip {
         tale: (el) => act(el.dataset.id, () => map(at2), () => map(at2)),
         settings: () => options(() => map(at2)),
         party: () => party2(() => map(at2)),
+        town: () => leaveClimbToTown(),
         depth: (el) => {
           store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
           map(at2);

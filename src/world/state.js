@@ -9,22 +9,30 @@ import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, va
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from '../sets.js'
 
 export const key = 'shiftline-world-v1'
-export const people = ['ash', 'io', 'cal']
+export const people = ['ash', 'io', 'cal', 'vex', 'nia', 'rue', 'len']
 const plain = (hand) => ({ hand, coat: null, charm: null })
 export const fresh = () => ({
-  v: 1,
+  v: 2,
   map: 'shore',
   at: [14, 17],
   face: 'up',
   party: ['ash'],
   xp: {},
   hp: {},
-  worn: { ash: plain('worn'), io: plain('wardbook'), cal: plain('watch') },
+  worn: {
+    ash: plain('worn'),
+    io: plain('wardbook'),
+    cal: plain('watch'),
+    vex: plain('spark'),
+    nia: plain('kit'),
+    rue: plain('ringkeys'),
+    len: plain('foil'),
+  },
   bag: { broth: 1 },
   // Gear owned but not worn, as counts.
   trunk: {},
   embers: {},
-  vows: { ash: {}, io: {}, cal: {} },
+  vows: { ash: {}, io: {}, cal: {}, vex: {}, nia: {}, rue: {}, len: {} },
   decks: {},
   flags: {},
   beaten: {},
@@ -42,6 +50,14 @@ export const fresh = () => ({
   lamp: null,
   level: 'standard',
   time: 0,
+  climbAt: [0, 0],
+  climbDone: false,
+  climbParty: ['ash', 'io', 'cal'],
+  climbVows: {},
+  best: {},
+  told: {},
+  met: ['ash'],
+  place: 'world',
 })
 export const graceMax = (save) => 12 + (save.flags.shrine ? 6 : 0)
 export const xpOf = (save, id) => save.xp[id] ?? 0
@@ -330,7 +346,7 @@ export function restore(text, maps = null) {
   try {
     raw = JSON.parse(text)
   } catch {}
-  if (!raw || raw.v !== 1) return null
+  if (!raw || (raw.v !== 1 && raw.v !== 2)) return null
   const save = fresh()
   const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {})
   const num = (x, a, b) => (Number.isFinite(x) ? Math.max(a, Math.min(b, x)) : null)
@@ -385,5 +401,17 @@ export function restore(text, maps = null) {
     const hp = num(raw.hp?.[id], 1, 1e6)
     if (hp != null) save.hp[id] = Math.min(fighter(save, id).max, Math.round(hp))
   }
+  if (Array.isArray(raw.climbAt) && raw.climbAt.length === 2 && raw.climbAt.every(Number.isInteger)) save.climbAt = raw.climbAt
+  save.climbDone = raw.climbDone === true
+  if (Array.isArray(raw.climbParty)) {
+    const climbParty = [...new Set(raw.climbParty)].filter((id) => people.includes(id))
+    if (climbParty.length === 3) save.climbParty = climbParty
+  }
+  if (raw.climbVows && typeof raw.climbVows === 'object') save.climbVows = raw.climbVows
+  if (raw.best && typeof raw.best === 'object') save.best = raw.best
+  if (raw.told && typeof raw.told === 'object') save.told = raw.told
+  if (Array.isArray(raw.met)) save.met = people.filter((id) => raw.met.includes(id) || id === 'ash')
+  if (raw.place === 'climb' || raw.place === 'world') save.place = raw.place
+  save.v = 2
   return save
 }

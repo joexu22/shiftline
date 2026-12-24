@@ -3,7 +3,7 @@ import { roles, deck, boss } from './content.js'
 import { createBattle } from './combat.js'
 import { vows } from './tales.js'
 import { vigor, force, total, levelOf, pace, foeLevel, worth, has, BENCH, CAP } from './growth.js'
-import { applyBuild, buildMods } from './build.js'
+import { applyBuild, buildMods, journeyGearMods } from './build.js'
 import {
   BAG,
   DEPTHS,
@@ -747,6 +747,17 @@ export const climbed = (save, id) => {
   return cleared(save, s, stops[s].nodes.length - 1)
 }
 export function met(save) {
+  if (save.unified) {
+    const known = new Set(save.met ?? save.party ?? ['ash'])
+    known.add('ash')
+    if (save.party?.includes('io') || save.flags?.io) known.add('io')
+    if (save.party?.includes('cal') || save.flags?.cal) known.add('cal')
+    for (const id of order) {
+      const s = stops.findIndex((t) => t.who === id)
+      if (s >= 0 && cleared(save, s, 0)) known.add(id)
+    }
+    return order.filter((id) => known.has(id))
+  }
   return order.filter((id) => {
     if (id === 'ash') return true
     if (id === 'io') return open(save, 1, 3)
@@ -820,23 +831,39 @@ export function fighter(save, id) {
     level = levelOf(xpOf(save, id)),
     stacks = save.ascend?.[id] ?? 0,
     grown = ascendGrowth(stacks)
+  const fit = {
+    [p.home]: has('home', level) ? 1.25 : 1.15,
+    [p.second]: has('second', level) ? 1.15 : 1,
+    ...(has('third', level) ? { [p.third]: 1 } : {}),
+  }
+  let max = Math.round(p.max * vigor(level) * grown)
+  let attack = p.attack * force(level) * grown
+  let charge = p.charge
+  let begin = {}
+  if (save.unified) {
+    const gearMods = journeyGearMods(save, id)
+    max = Math.round((max + gearMods.hp) * (1 + gearMods.hpPct / 100))
+    attack *= 1 + gearMods.atk / 100
+    charge *= 1 + gearMods.chg / 100
+    begin = gearMods.begin
+    for (const [role, n] of Object.entries(gearMods.fit)) fit[role] = (fit[role] ?? 0.75) + n
+  }
   return applyBuild(
     {
       ...p,
       id,
       level,
       ascend: stacks,
-      max: Math.round(p.max * vigor(level) * grown),
-      attack: p.attack * force(level) * grown,
-      charge: p.charge,
+      max,
+      attack,
+      charge,
       mend: vigor(level),
+      begin,
+      calm: false,
+      regen: 0,
       // Two slots at the gate, a third with the mark, and a fourth for climbing your own terrace.
-      slots: climbed(save, id) ? 4 : 3,
-      fit: {
-        [p.home]: has('home', level) ? 1.25 : 1.15,
-        [p.second]: has('second', level) ? 1.15 : 1,
-        ...(has('third', level) ? { [p.third]: 1 } : {}),
-      },
+      slots: climbed(save, id) ? 4 : save.flags?.shrine ? 3 : save.unified ? 3 : 3,
+      fit,
     },
     buildMods(save, id),
   )

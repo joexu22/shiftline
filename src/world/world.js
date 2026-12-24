@@ -8,7 +8,8 @@ import { bake, paint, T } from './draw.js'
 import { figure, looks } from './people.js'
 import { menu, shopMenu } from './menu.js'
 import { play } from '../sfx.js'
-import { worldSaveKey } from '../playtest.js'
+import { rpgSaveKey } from '../playtest.js'
+import { restoreRpg } from '../rpg.js'
 
 const STEP_TIME = 0.17
 const RUN_TIME = 0.115
@@ -22,13 +23,13 @@ addEventListener('touchstart', touched, { once: true, passive: true })
 
 export function readSave() {
   try {
-    return S.restore(localStorage.getItem(worldSaveKey()), maps)
+    return restoreRpg(localStorage.getItem(rpgSaveKey()), maps) ?? S.restore(localStorage.getItem(rpgSaveKey()), maps)
   } catch {
     return null
   }
 }
 export function journey(host) {
-  const { screen, save, hum, fightOn, fightOff, art, onTitle, options, kept } = host
+  const { screen, save, hum, fightOn, fightOff, art, onTitle, onClimb, options, kept } = host
   let room,
     baked,
     cam = [0, 0],
@@ -76,7 +77,7 @@ export function journey(host) {
     // A reload puts everyone back at the door of the room, so no puzzle can be saved half pushed.
     const kept = { ...save, map: room.id, at: room.entry.at, face: room.entry.face }
     try {
-      localStorage.setItem(worldSaveKey(), JSON.stringify(kept))
+      localStorage.setItem(rpgSaveKey(), JSON.stringify(kept))
     } catch {}
   }
   function resize() {
@@ -647,7 +648,7 @@ export function journey(host) {
     const r = step(room, face)
     const time = held.run ? RUN_TIME : STEP_TIME
     if (r.kind === 'warp') {
-      if (r.to === 'end') return finale()
+      if (r.to === 'end') return f().stair && onClimb ? onClimb(save) : finale()
       busy++
       if (r.thing?.door) play('door')
       await dark(true, 200)
@@ -798,7 +799,7 @@ export function journey(host) {
       <p>Behind you, a town is arguing about who goes first. Ahead there are seven terraces, and four people you have not met.</p>
       <dl><dt>Time</dt><dd>${mins} min</dd><dt>Level</dt><dd>${S.levelIn(save, 'ash')}</dd><dt>Embers</dt><dd>${S.found(save).length} of ${Object.keys(embers).length}</dd><dt>Errands</dt><dd>${done} of 4</dd></dl>
       <p class="fine">This is the end of the first area. Thank you for playing.</p>
-      <div class="ends"><button class="done" data-go="back">Back to Saltfoot</button><button data-go="title">Title</button></div></div>`
+      <div class="ends"><button class="done" data-go="climb">Climb the stair</button><button data-go="back">Back to Saltfoot</button><button data-go="title">Title</button></div></div>`
     veil.classList.remove('on')
     hum('opening')
     sheet.querySelector('.done').focus({ preventScroll: true })
@@ -808,6 +809,10 @@ export function journey(host) {
     if (pick === 'title') {
       leave()
       return onTitle()
+    }
+    if (pick === 'climb' && onClimb) {
+      leave()
+      return onClimb(save)
     }
     go('town', [19, 5], 'down')
     busy--

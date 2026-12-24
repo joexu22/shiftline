@@ -64,8 +64,10 @@ import {
   makeSave,
   parsePlaytestQuery,
   worldSaveKey,
+  rpgSaveKey,
   writeStore,
 } from './playtest.js'
+import { asClimb, fromClimb, loadCampaign, openStair, RPG_KEY } from './rpg.js'
 
 // The acted tales are still a draft. Set this to false for the original prose prologues.
 const ACTED = true
@@ -79,13 +81,27 @@ const clock = (n) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padSt
 const role = (r) => `<span class="role" style="color:${roles[r].color}" title="${roles[r].name}">${r}</span>`
 
 let save = null
+let rpg = null
+let unified = false
 try {
   save = restore(localStorage.getItem(climbSaveKey()))
+} catch {}
+try {
+  rpg = loadCampaign(localStorage, maps)
 } catch {}
 function store(next) {
   save = next
   try {
-    localStorage.setItem(climbSaveKey(), JSON.stringify(save))
+    if (unified && rpg) {
+      rpg = fromClimb(rpg, next)
+      localStorage.setItem(rpgSaveKey(), JSON.stringify(rpg))
+    } else localStorage.setItem(climbSaveKey(), JSON.stringify(save))
+  } catch {}
+}
+function storeRpg(next) {
+  rpg = next
+  try {
+    localStorage.setItem(rpgSaveKey(), JSON.stringify(rpg))
   } catch {}
 }
 function reloadRealClimb() {
@@ -94,6 +110,12 @@ function reloadRealClimb() {
   } catch {
     save = null
   }
+  try {
+    rpg = loadCampaign(localStorage, maps)
+  } catch {
+    rpg = null
+  }
+  unified = false
 }
 let escape = null
 let acting = null
@@ -131,8 +153,9 @@ function fightOn(config) {
 // first key or click anywhere starts it, and also counts as pressing start.
 let started = false
 function title() {
-  const place = save && (save.done ? 'Finished' : stops[save.at[0]].name)
-  const walked = readSave()
+  unified = false
+  const place = save && (save.done ? 'Finished' : stops[save.at[0]]?.name)
+  const walked = rpg ?? readSave()
   hum('opening')
   show(
     'title' + (started ? '' : ' boot'),
@@ -142,9 +165,9 @@ function title() {
     ${
       started
         ? `<div class="menu">
-      ${walked ? `<button data-do="walk" data-first>Continue<small>${maps[walked.map].name}</small></button>` : ''}
+      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === 'climb' ? 'The climb' : maps[walked.map]?.name ?? 'Journey'}</small></button>` : ''}
       <button data-do="arrive" ${walked ? '' : 'data-first'}>New journey</button>
-      <button data-do="arena">Battle climb${save ? `<small>${place}</small>` : ''}</button>
+      <button data-do="arena">Quick climb${save ? `<small>${place}</small>` : '<small>Sandbox</small>'}</button>
       <button data-do="playtest">Playtest</button>
       <button data-do="settings">Settings</button></div>`
         : '<button class="press" data-do="press" data-first>Press start</button>'
@@ -156,8 +179,8 @@ function title() {
         if (jump) return startPlaytest(jump)
         title()
       },
-      walk: () => travel(walked),
-      arrive: () => (walked ? confirmArrive() : travel(freshJourney())),
+      walk: () => continueRpg(walked),
+      arrive: () => (walked ? confirmArrive() : startRpg()),
       arena: climbMenu,
       playtest: () => playtestMenu(),
       settings: () => options(title),
@@ -179,7 +202,47 @@ function travel(from) {
   acting = null
   escape = null
   document.title = 'Shiftline'
-  walking = journey({ screen, save: from, hum, art, fightOn, fightOff: closeBattle, onTitle: title, options: (back) => options(back, null, from) })
+  walking = journey({
+    screen,
+    save: from,
+    hum,
+    art,
+    fightOn,
+    fightOff: closeBattle,
+    onTitle: title,
+    onClimb: (world) => enterClimb(world),
+    options: (back) => options(back, null, from),
+  })
+}
+function startRpg() {
+  unified = false
+  const next = freshJourney()
+  storeRpg(next)
+  travel(next)
+}
+function continueRpg(from) {
+  rpg = from
+  if (from.place === 'climb' && from.flags?.stair) return enterClimb(from)
+  travel(from)
+}
+function enterClimb(world) {
+  stopWalk()
+  rpg = openStair(world)
+  storeRpg(rpg)
+  unified = true
+  save = asClimb(rpg)
+  map()
+}
+function leaveClimbToTown() {
+  if (!unified || !rpg) return map()
+  rpg = fromClimb(rpg, save)
+  rpg.place = 'world'
+  rpg.map = 'town'
+  rpg.at = [19, 5]
+  rpg.face = 'down'
+  storeRpg(rpg)
+  unified = false
+  travel(rpg)
 }
 let playtestPick = { mode: 'climb', id: 'climb:gate', preset: 'baseline', level: 1, depth: 0, difficulty: 'standard' }
 function playtestBar(showBar) {
@@ -213,9 +276,10 @@ function startPlaytest(opts) {
   playtestBar(true)
   const made = makeSave(point, playtestPick)
   if (point.mode === 'journey') {
-    writeStore(localStorage, worldSaveKey(), JSON.stringify(made))
+    writeStore(localStorage, rpgSaveKey(), JSON.stringify(made))
     return travel(made)
   }
+  unified = false
   store(made)
   if (point.trial) return fight(point.s, point.n, field(made, point.s, point.n).ids)
   enter(point.s, point.n)
@@ -261,9 +325,9 @@ function confirmArrive() {
   show(
     'plain bit',
     `<div class="sheet"><h2>Start over?</h2>
-    <p>Your journey through Saltfoot will be erased. The battle climb is separate and stays as it is.</p>
+    <p>Your journey and climb progress will be erased. Quick climb stays as it is.</p>
     <div class="row"><button data-do="no" data-first>Keep my journey</button><button class="warn" data-do="yes">Erase and start over</button></div></div>`,
-    { no: title, yes: () => travel(freshJourney()) },
+    { no: title, yes: startRpg },
     title,
   )
 }
@@ -271,8 +335,8 @@ function confirmArrive() {
 function climbMenu() {
   show(
     'plain bit',
-    `<div class="sheet"><h2>Battle climb</h2>
-    <p>The fights of all seven terraces, one after another, with a map in place of a world. It has its own save.</p>
+    `<div class="sheet"><h2>Quick climb</h2>
+    <p>A combat sandbox of the seven terraces. The main RPG journey is separate and keeps its own save.</p>
     <div class="row">${save ? '<button class="main" data-do="go" data-first>Continue</button>' : ''}<button data-do="new" ${save ? '' : 'data-first'}>New climb</button><button data-do="trial">Warden trial</button><button data-do="back">Back</button></div></div>`,
     { go: () => map(), new: () => (save ? confirmNew() : begin()), trial, back: title },
     title,
@@ -364,7 +428,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
   show(
     'map',
     `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? 'up' : ''}">
@@ -382,6 +446,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       tale: (el) => act(el.dataset.id, () => map(at), () => map(at)),
       settings: () => options(() => map(at)),
       party: () => party(() => map(at)),
+      town: () => leaveClimbToTown(),
       depth: (el) => {
         store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
         map(at)

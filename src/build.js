@@ -2,6 +2,7 @@
 import { addMods, emptyMods, itemMods } from './loot.js'
 import { keystoneMods, specMods } from './specs.js'
 import { resonanceMods, setMods } from './sets.js'
+import { gear, embers, vows as journeyVows } from './world/data.js'
 
 const ROLES = {
   ash: { home: 'SEN', second: 'MED' },
@@ -99,6 +100,30 @@ function mergeShift(a, b) {
 export function wornLootOf(save, id) {
   const worn = save.wornLoot?.[id] ?? {}
   return ['weapon', 'armor', 'relic'].map((slot) => save.loot?.find((item) => item.id === worn[slot])).filter(Boolean)
+}
+
+export function journeyGearMods(save, id) {
+  const mods = emptyMods()
+  const worn = save.worn?.[id]
+  if (!worn) return mods
+  for (const key of Object.values(worn)) {
+    const g = gear[key]
+    if (!g) continue
+    addMods(mods, { hp: g.hp, atk: g.atk, chg: g.chg, mend: g.mend, calm: g.calm, purse: g.purse, begin: g.begin })
+  }
+  for (const [ember, who] of Object.entries(save.embers ?? {})) {
+    if (who !== id || !embers[ember]) continue
+    addMods(mods, { hp: embers[ember].hp, atk: embers[ember].atk, chg: embers[ember].chg })
+  }
+  const sworn = save.vows?.[id]
+  if (sworn && journeyVows[id] && Object.values(sworn).every((n) => Number.isInteger(n))) {
+    for (const [n, pick] of Object.entries(sworn)) {
+      const vow = journeyVows[id][n]?.[pick]
+      if (!vow) continue
+      addMods(mods, { hpPct: vow.hp, atk: vow.atk, chg: vow.chg, begin: vow.begin, fit: vow.fit })
+    }
+  }
+  return mods
 }
 
 export function buildMods(save, id) {

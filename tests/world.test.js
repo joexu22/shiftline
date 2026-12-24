@@ -236,7 +236,7 @@ test('a save survives being written, read and damaged', () => {
   const back = restore(JSON.stringify(save), maps)
   assert.deepEqual(back, JSON.parse(JSON.stringify(save)))
   assert.equal(restore('nonsense'), null)
-  assert.equal(restore('{"v":2}'), null)
+  assert.equal(restore('{"v":3}'), null)
   const odd = restore(JSON.stringify({ v: 1, map: 'nowhere', at: ['a'], party: ['cal', 'zed'], xp: { ash: -5 }, worn: { ash: { hand: 'hymnal', coat: 'constructor' } }, bag: { broth: -2, zed: 4 }, coins: 'lots', flags: { a: 'x' }, embers: { dew: 'zed' } }), maps)
   assert.equal(odd.map, 'shore')
   assert.deepEqual(odd.party, ['ash'])

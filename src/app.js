@@ -64,6 +64,9 @@ import { applyAutoSalvage, SALVAGE_FILTERS } from './farm.js'
 import { unlockAudio } from './sfx.js'
 import { breakdownHtml, recordRun, runsHtml, summarizeFight } from './analytics.js'
 import { codexHtml, codexTabs, inspectHtml } from './codex.js'
+import { briefingHtml, nodeBriefing } from './briefing.js'
+import { claimRequest, requestsHtml } from './requests.js'
+import { stashControls, stashView } from './stash.js'
 import { applyOptimize, optimizeHtml, previewOptimize } from './optimize.js'
 import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.js'
 import { templateDeck } from './paradigm.js'
@@ -125,6 +128,8 @@ let dummyDepth = 0
 let dummyDepthPicked = false
 let dummySurge = false
 let dummyReport = null
+let stashFilter = 'all'
+let stashSort = 'newest'
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 let dummyBaseline = null
 let dummyShootout = null
@@ -518,6 +523,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       <img src="${picture}" alt="${t.who ? cast[t.who].name : 'The seven'}" class="${t.who ? '' : 'broad'}">
       <div class="about"><small class="kicker">${at && t.who ? 'Terrace ' + ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][at - 1] + ' · ' + t.virtue : t.place}</small>
       <h2>${t.name}</h2><p>${t.line}</p>
+      ${briefingHtml(nodeBriefing(at, save.at?.[0] === at ? save.at[1] : Math.max(0, stops[at].nodes.findIndex((node) => node.enemy || node.type === 'boss')), save.depth ?? 0))}
       ${road ? `<p class="roadline"><b>${isUp ? 'The road taken' : 'The road out'}</b> ${road.text}.</p>` : ''}
       <div class="nodes">${nodes}</div>
       ${ACTED && t.who && save.told[t.who] ? `<div class="again"><small>Watch again</small><button data-do="tale" data-id="${t.who}2">The Shade</button>${isUp ? `<button data-do="tale" data-id="${t.who}3">The Return</button>` : ''}</div>` : ''}
@@ -530,7 +536,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
         const node = stops[at].nodes[n]
         const depth = save.depth ?? 0
         const enemy = scaleEnemy({ ...node.enemy, level: levelAt(at, n), max: Math.round(node.enemy.max * force(levelAt(at, n))) }, depth)
-        show('party', `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet"><h2>Inspect</h2>${inspectHtml(enemy, depth)}</div>`, { back: () => map(at) }, () => map(at))
+        show('party', `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet"><h2>Inspect</h2>${briefingHtml(nodeBriefing(at, n, depth))}${inspectHtml(enemy, depth)}</div>`, { back: () => map(at) }, () => map(at))
       },
       node: (el) => enter(at, +el.dataset.n),
       tale: (el) => act(el.dataset.id, () => map(at), () => map(at)),
@@ -832,6 +838,7 @@ function bounties(back) {
     <div class="sheet bounty-sheet">
     <h2>Bounties</h2>
     <p class="fine">${save.coins ?? 0} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them.</p>
+    ${requestsHtml(save)}
     ${BOUNTIES.map((bounty) => {
       const have = save.bounties?.progress?.[bounty.id] ?? 0
       const ready = bountyReady(save, bounty.id)
@@ -842,6 +849,11 @@ function bounties(back) {
     </div>`,
     {
       back,
+      claimrequest: (el) => {
+        const next = structuredClone(save)
+        if (claimRequest(next, el.dataset.request)) store(next)
+        bounties(back)
+      },
       claim: (el) => {
         const before = save
         store(claimContract(save, el.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0)))
@@ -886,9 +898,8 @@ function party(back, id = met(save)[0]) {
         <span class="face ${seen ? '' : 'unmet'}" style="${likeness(k, climbed(save, k))}"></span><b>${seen ? cast[k].name : '· · ·'}</b>${seen ? badgesFor(save, k, cast).html : ''}      <small>${seen ? (save.party.includes(k) ? 'In party' : 'Bench') + ' · Lv ' + fighter(save, k).level : ''}</small></button>`
       })
       .join('')}</nav>
-    ${known.includes(id) && met(save).length >= 3 ? `<p class="fine">${save.party.includes(id) ? `<button data-do="bench" data-id="${id}">Bench ${cast[id].name}</button>` : `<button data-do="field" data-id="${id}">Field ${cast[id].name}</button>`}</p>` : ''}
     <figure><img src="${art(id + (up ? '-bright' : '-dark'))}" alt="${p.name}"><figcaption><small>${up ? t.virtue : t.name}</small>${p.name}</figcaption></figure>
-    <section><div class="rank"><strong>${p.level}</strong><div><small class="kicker">Level</small>
+    <section>${known.includes(id) && met(save).length >= 3 ? `<p class="fine">${save.party.includes(id) ? `<button data-do="bench" data-id="${id}">Bench ${cast[id].name}</button>` : `<button data-do="field" data-id="${id}">Field ${cast[id].name}</button>`}</p>` : ''}<div class="rank"><strong>${p.level}</strong><div><small class="kicker">Level</small>
       <div class="xp"><u style="width:${part(xp, p.level) * 100}%"></u></div>
       <small>${top ? 'As high as the stair goes' : total(p.level + 1) - xp + ' to level ' + (p.level + 1)}</small></div></div>
       ${stat('HP', p.max, Math.round(cast[id].max * vigor(p.level + 1)), p.max / (1480 * vigor(CAP) * 1.4))}
@@ -901,6 +912,14 @@ function party(back, id = met(save)[0]) {
     </section></div>`,
     {
       back,
+      stashfilter: (el) => {
+        stashFilter = el.dataset.filter
+        party(back, id)
+      },
+      stashsort: (el) => {
+        stashSort = el.dataset.sort
+        party(back, id)
+      },
       who: (el) => party(back, el.dataset.id),
       field: (el) => {
         const id = el.dataset.id
@@ -1177,7 +1196,7 @@ function climbBuild(id) {
   const lootRows = Object.entries(SLOTS)
     .map(([slot, name]) => {
       const item = (save.loot ?? []).find((x) => x.id === worn[slot])
-      const spare = (save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot])
+      const spare = stashView((save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]), stashFilter, stashSort)
       return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? '★ ' : '') + item.name + ' · ' + RARITY[item.rarity].name : 'Nothing'}
         ${spare
           .map(
@@ -1191,7 +1210,7 @@ function climbBuild(id) {
         ${item ? `<button data-do="wearloot" data-slot="${slot}">Take off</button>` : ''}</div>`
     })
     .join('')
-  const forge = (save.loot ?? [])
+  const forge = stashView(save.loot ?? [], stashFilter, stashSort)
     .map((item) => {
       const reroll = rerollPrice(item)
       const up = upgradeCost(item)
@@ -1260,9 +1279,10 @@ function climbBuild(id) {
     <h3>Specs · ${left} of ${specCap(save, id)} left · ${tree.virtue} / ${tree.sin}</h3>
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
-    <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
+    <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
     ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
+    ${stashControls(stashFilter, stashSort)}
     <div class="choices">${bulk}</div>
     <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${fuseHtml(save)}</p>
     <h3>Auto-salvage</h3>

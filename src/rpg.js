@@ -91,6 +91,7 @@ export function fromClimb(rpg, climb) {
     depth: climb.depth ?? rpg.depth,
     loadouts: climb.loadouts ?? rpg.loadouts,
     bounties: climb.bounties ?? rpg.bounties,
+    requests: climb.requests ?? rpg.requests,
     setTokens: climb.setTokens ?? rpg.setTokens,
     runs: climb.runs ?? rpg.runs,
     gauntletRecords: climb.gauntletRecords ?? rpg.gauntletRecords,

@@ -2803,6 +2803,23 @@ body:has(#screen.party .bounty-sheet) {
   gap: 6px;
   margin: 8px 0;
 }
+.briefing {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid #c9b48a;
+  background: #fff8ea;
+}
+.briefing p {
+  margin: 0 0 6px;
+}
+#screen.map .briefing .fine,
+.briefing .fine {
+  color: var(--ink);
+}
+.stash-filters,
+.stash-sorts {
+  margin: 6px 0;
+}
 #screen .choices button[aria-pressed='true'] {
   background: var(--gold);
   border-color: #7e3412;
@@ -4257,6 +4274,11 @@ main.retro #cast.danger {
 #screen.world .panel .choices button[aria-pressed='true'] {
   background: #ffcf65;
   color: #1a132e;
+}
+#screen.world .briefing {
+  margin: calc(var(--u) * 2) 0;
+  padding: calc(var(--u) * 2);
+  border: calc(var(--u) * 0.5) solid #4a3a72;
 }
 #screen.world .matrix-row small {
   grid-column: 1 / -1;
@@ -7649,6 +7671,66 @@ main.retro #tip {
     return { save: save2, drop, reward: bounty.reward };
   }
 
+  // src/requests.js
+  var REQUESTS = [
+    { id: "temper", who: "Bram", name: "A warmer edge", tip: "Temper any piece of gear.", thanks: "Bram turns the piece in the light. \u201CIt will hold. Come back if the stair asks more of it.\u201D", reward: { shards: 6, coins: 30 } },
+    { id: "socket", who: "Odile", name: "A small fire", tip: "Socket an Ember Rune.", thanks: "Odile closes the clasp. \u201CThe rune is awake. Do not spend it on a fight that does not need it.\u201D", reward: { rune: "ashfire:minor" } },
+    { id: "dummy", who: "Wenna", name: "The practice yard", tip: "Run the Target Dummy.", thanks: "Wenna nods at the numbers. \u201CNow you know what the build does before the stair does.\u201D", reward: { coins: 40, shards: 3 } },
+    { id: "terrace", who: "Dov", name: "The first terrace", tip: "Clear the Gate or Terrace 1.", thanks: "Dov looks up the stair. \u201CYou came back. The village can spare a token for the next door.\u201D", reward: { token: 1, coins: 50 } }
+  ];
+  var emptyRequests = () => ({ done: {}, claimed: {}, thanks: "" });
+  function validRequests(raw) {
+    const out2 = emptyRequests();
+    if (!raw || typeof raw !== "object") return out2;
+    for (const request of REQUESTS) {
+      if (raw.done?.[request.id] === true) out2.done[request.id] = true;
+      if (raw.claimed?.[request.id] === true) out2.claimed[request.id] = true;
+    }
+    if (typeof raw.thanks === "string") out2.thanks = raw.thanks.slice(0, 240);
+    return out2;
+  }
+  function requestProgress(save2) {
+    const loot = save2.loot ?? [];
+    const tempered = loot.some((item) => (item.temper | 0) > 0);
+    const socketed = loot.some((item) => (item.runes ?? []).some(Boolean));
+    const dummy = (save2.bounties?.progress?.dummy ?? 0) > 0 || (save2.mastery?.dummyDps ?? 0) > 0;
+    const climbAt = save2.climbAt ?? save2.at ?? [0, 0];
+    const terrace = !!save2.climbDone || !!save2.done || Array.isArray(climbAt) && climbAt[0] >= 1 || !!save2.best?.["0.0"];
+    return { temper: tempered, socket: socketed, dummy, terrace };
+  }
+  function refreshRequests(save2) {
+    save2.requests = validRequests(save2.requests);
+    const progress = requestProgress(save2);
+    for (const request of REQUESTS) if (progress[request.id]) save2.requests.done[request.id] = true;
+    return save2.requests;
+  }
+  function requestReady(save2, id) {
+    const requests = refreshRequests(save2);
+    return !!requests.done[id] && !requests.claimed[id];
+  }
+  function claimRequest(save2, id) {
+    const request = REQUESTS.find((row) => row.id === id);
+    if (!request || !requestReady(save2, id)) return false;
+    save2.requests.claimed[id] = true;
+    save2.requests.thanks = request.thanks;
+    save2.coins = (save2.coins ?? 0) + (request.reward.coins ?? 0);
+    save2.shards = (save2.shards ?? 0) + (request.reward.shards ?? 0);
+    save2.setTokens = (save2.setTokens ?? 0) + (request.reward.token ?? 0);
+    if (request.reward.rune) addRune(save2, request.reward.rune);
+    return true;
+  }
+  function requestsHtml(save2) {
+    const requests = refreshRequests(save2);
+    const rows2 = REQUESTS.map((request) => {
+      const ready2 = requestReady(save2, request.id);
+      const claimed = !!requests.claimed[request.id];
+      const pay2 = [request.reward.shards ? request.reward.shards + " shards" : "", request.reward.coins ? request.reward.coins + " coins" : "", request.reward.token ? "1 set token" : "", request.reward.rune ? "a starter rune" : ""].filter(Boolean).join(" \xB7 ");
+      return `<div class="row"><b>${request.name}</b><span>${request.who}: ${request.tip} Reward: ${pay2}.</span>
+      <button data-do="claimrequest" data-request="${request.id}" data-k="request-${request.id}" ${ready2 ? "" : "disabled"}>${claimed ? "Claimed" : ready2 ? "Claim" : "Open"}</button></div>`;
+    }).join("");
+    return `<h3>Village requests</h3><p class="fine">Four one-time asks from Saltfoot. They stay on this save.</p>${requests.thanks ? `<p class="fine">${requests.thanks}</p>` : ""}${rows2}`;
+  }
+
   // src/analytics.js
   var RUN_CAP = 10;
   function summarizeFight(state, { title: title2 = "Fight", depth = 0, win = false } = {}) {
@@ -8473,6 +8555,7 @@ main.retro #tip {
     ascend: emptyAscend(order),
     loadouts: emptyLoadouts(order),
     bounties: emptyBounties(),
+    requests: { done: {}, claimed: {}, thanks: "" },
     setTokens: 0
   });
   var before = (a, b2) => a[0] < b2[0] || a[0] === b2[0] && a[1] < b2[1];
@@ -8719,6 +8802,7 @@ main.retro #tip {
     }
     save2.loadouts = validLoadouts(raw.loadouts, order);
     save2.bounties = validBounties(raw.bounties);
+    save2.requests = validRequests(raw.requests);
     save2.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0;
     save2.runs = validRuns(raw.runs);
     save2.gauntletRecords = validRecords(raw.gauntletRecords);
@@ -9003,6 +9087,7 @@ main.retro #tip {
     ascend: emptyAscend(people),
     loadouts: emptyLoadouts(people),
     bounties: emptyBounties(),
+    requests: { done: {}, claimed: {}, thanks: "" },
     setTokens: 0,
     runs: [],
     gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
@@ -9458,6 +9543,7 @@ main.retro #tip {
     }
     save2.loadouts = validLoadouts(raw.loadouts, people);
     save2.bounties = validBounties(raw.bounties);
+    save2.requests = validRequests(raw.requests);
     save2.setTokens = Math.round(num2(raw.setTokens, 0, 999) ?? 0);
     save2.runs = validRuns(raw.runs);
     save2.gauntletRecords = validRecords(raw.gauntletRecords);
@@ -10057,6 +10143,118 @@ main.retro #tip {
   }
   function codexTabs(tab) {
     return CODEX_TABS.map(([id, label]) => `<button data-do="codextab" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join("");
+  }
+
+  // src/briefing.js
+  var LORE = {
+    gate: "The salt stair is still a lesson. Ash learns the fight before the mountain asks for a life.",
+    pride: "Ash held the arch and called the posture humility. The terrace asks someone else to take the hit.",
+    envy: "Io rewrote the infirmary line and called it fairness. The terrace asks the help to land on the one already winning.",
+    wrath: "Cal waited for a clean order and called the delay patience. The terrace asks the chain to be spent while it is still ugly.",
+    sloth: "Vex kept the letter dry and called the wait care. The terrace asks one leave with a full slot unspent.",
+    greed: "Nia closed the second room and called it mercy. The terrace asks one person to stay down long enough for the others to leave.",
+    gluttony: "Rue locked the kitchen and called it temperance. The terrace asks the party to stay at the table while the window is open.",
+    lust: "Len saved the perfect opening and called it honor. The terrace asks a flawed hit to be spent on purpose.",
+    warden: "The Warden keeps the stair. The seven roads meet here, and the climb is only finished if the party can spend what each of them saved."
+  };
+  var COUNTER = {
+    gate: "Learn one verb at a time. Strike, wall, and mend before the ram.",
+    pride: "Keep a Sentinel ready when the watchman marks a cast.",
+    envy: "Put Favor on the fighter who is already dealing the damage.",
+    wrath: "Spend the chain with Break while the window is still ugly.",
+    sloth: "Leave once with a full slot unspent.",
+    greed: "Let one ally stay down until the road is taken.",
+    gluttony: "Stay on offense while the stagger window is open.",
+    lust: "Spend a flawed hit on purpose instead of waiting for the perfect one.",
+    warden: "Bring Commando, Ravager, and Sentinel, and brace for the marked cast."
+  };
+  function nodeBriefing(stopIndex, nodeIndex, depth = 0) {
+    const stop = stops[stopIndex];
+    const node = stop?.nodes?.[nodeIndex];
+    if (!stop || !node) return null;
+    const lore = LORE[stop.key] ?? stop.line;
+    if (!node.enemy) {
+      return {
+        title: node.title,
+        lore,
+        tell: "No danger cast on this lesson.",
+        affixes: "No enemy affixes.",
+        tip: COUNTER[stop.key] ?? "Learn the verb this node teaches."
+      };
+    }
+    const level = levelAt(stopIndex, nodeIndex);
+    const enemy = scaleEnemy({ ...node.enemy, level, max: Math.round(node.enemy.max * force(level)) }, depth);
+    const tells = dangerTells(enemy);
+    const affixes = (enemy.affixes ?? []).map((affix) => affix.name).join(", ") || "No enemy affixes";
+    const road = node.enemy.road?.how || node.enemy.road?.text;
+    return {
+      title: node.title,
+      lore,
+      tell: tells.length ? `Danger cast: ${tells.join(", ")}.` : "No marked danger cast.",
+      affixes: depth >= 2 ? `Depth affixes: ${affixes}.` : "Depth 0 has no enemy affixes.",
+      tip: road || COUNTER[stop.key] || "Build the chain, then spend the stagger."
+    };
+  }
+  function briefingHtml(brief) {
+    if (!brief) return "";
+    return `<div class="briefing"><p>${brief.lore}</p><p class="fine"><b>Tactical briefing.</b> ${brief.tell} ${brief.affixes} ${brief.tip}</p></div>`;
+  }
+
+  // src/stash.js
+  var STASH_FILTERS = [
+    ["all", "All"],
+    ["weapon", "Weapons"],
+    ["armor", "Armor"],
+    ["relic", "Charms"],
+    ["set", "Sets"],
+    ["mythic", "Mythics"],
+    ["locked", "Locked"]
+  ];
+  var STASH_SORTS = [
+    ["power", "Power"],
+    ["grade", "Grade"],
+    ["rarity", "Rarity"],
+    ["newest", "Newest"]
+  ];
+  var RARITY_RANK = { common: 1, uncommon: 2, rare: 3, mythic: 4 };
+  var GRADE_RANK = { C: 1, B: 2, A: 3, S: 4 };
+  function itemPower(item) {
+    if (!item) return 0;
+    const base = slotBase(item);
+    const scale = temperScale(item);
+    return Math.round(((base.atk ?? 0) + (base.hp ?? 0) / 20 + (base.chg ?? 0)) * scale);
+  }
+  function itemGrade(item) {
+    const grades = (item?.affixes ?? []).map((affix) => rollGrade(affix, item).grade);
+    return ["S", "A", "B", "C"].find((grade) => grades.includes(grade)) ?? "C";
+  }
+  function matchesStash(item, filter = "all") {
+    if (!item) return false;
+    if (filter === "all") return true;
+    if (filter === "weapon" || filter === "armor" || filter === "relic") return item.slot === filter;
+    if (filter === "set") return !!item.set;
+    if (filter === "mythic") return item.rarity === "mythic";
+    if (filter === "locked") return !!item.locked;
+    return true;
+  }
+  function sortStash(items2, sort = "newest") {
+    const list = [...items2 ?? []];
+    const index = new Map(list.map((item, i) => [item.id, i]));
+    list.sort((a, b2) => {
+      if (sort === "power") return itemPower(b2) - itemPower(a) || a.id.localeCompare(b2.id);
+      if (sort === "grade") return (GRADE_RANK[itemGrade(b2)] ?? 0) - (GRADE_RANK[itemGrade(a)] ?? 0) || a.id.localeCompare(b2.id);
+      if (sort === "rarity") return (RARITY_RANK[b2.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) || a.id.localeCompare(b2.id);
+      return (index.get(b2.id) ?? 0) - (index.get(a.id) ?? 0);
+    });
+    return list;
+  }
+  function stashView(items2, filter = "all", sort = "newest") {
+    return sortStash((items2 ?? []).filter((item) => matchesStash(item, filter)), sort);
+  }
+  function stashControls(filter = "all", sort = "newest") {
+    const pills = STASH_FILTERS.map(([key2, label]) => `<button data-do="stashfilter" data-filter="${key2}" data-k="stash-${key2}" aria-pressed="${filter === key2}">${label}</button>`).join("");
+    const sorts = STASH_SORTS.map(([key2, label]) => `<button data-do="stashsort" data-sort="${key2}" data-k="sort-${key2}" aria-pressed="${sort === key2}">${label}</button>`).join("");
+    return `<div class="choices stash-filters">${pills}</div><div class="choices stash-sorts">${sorts}</div>`;
   }
 
   // src/optimize.js
@@ -15723,6 +15921,7 @@ main.retro #tip {
       depth: climb.depth ?? rpg2.depth,
       loadouts: climb.loadouts ?? rpg2.loadouts,
       bounties: climb.bounties ?? rpg2.bounties,
+      requests: climb.requests ?? rpg2.requests,
       setTokens: climb.setTokens ?? rpg2.setTokens,
       runs: climb.runs ?? rpg2.runs,
       gauntletRecords: climb.gauntletRecords ?? rpg2.gauntletRecords,
@@ -15912,6 +16111,8 @@ main.retro #tip {
     let slot = null;
     let note = "";
     let inspect = null;
+    let stashFilter2 = "all";
+    let stashSort2 = "newest";
     let dummySec2 = 15;
     let dummyDepth2 = save2.depth ?? 0;
     let dummySurge2 = false;
@@ -15953,11 +16154,11 @@ main.retro #tip {
         }).join("");
         const can2 = slot && !String(slot).startsWith("loot-") ? Object.keys(save2.trunk).filter((k) => gear[k].slot === slot && canWear(who, k)) : [];
         const lootSlot = String(slot ?? "").startsWith("loot-") ? slot.slice(5) : null;
-        const spare = lootSlot ? save2.loot.filter((item) => item.slot === lootSlot && item.id !== save2.wornLoot[who]?.[lootSlot]) : [];
+        const spare = lootSlot ? stashView(save2.loot.filter((item) => item.slot === lootSlot && item.id !== save2.wornLoot[who]?.[lootSlot]), stashFilter2, stashSort2) : [];
         const diff = (k) => deltaHtml(sheetDelta(now, fighter2(save2, who, { ...worn, [slot]: k })));
         return `${people2()}<div class="split"><section><h3>${names3[who]}</h3>${rows2}${lootRows}${optimizeHtml(optimizePreview2, deltaHtml)}
         <p class="fine">HP ${now.max} \xB7 Power ${Math.round(now.attack * 100)} \xB7 Speed ${Math.round(now.charge * 100)}</p></section>
-        <section><h3>${slot ? "In the pack" : "Pick a slot"}</h3>${lootSlot ? spare.map((item) => {
+        <section><h3>${slot ? "In the pack" : "Pick a slot"}</h3>${lootSlot ? stashControls(stashFilter2, stashSort2) : ""}${lootSlot ? spare.map((item) => {
           const wearer = Object.keys(save2.wornLoot ?? {}).find((id) => Object.values(save2.wornLoot[id] ?? {}).includes(item.id));
           return `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${lootLine(item)}${wearer ? `<em>Worn by ${names3[wearer] ?? cast[wearer]?.name ?? wearer}</em>` : ""}${deltaHtml(compareLoot(save2, who, lootSlot, item.id, fighter2))}</button>`;
         }).join("") + (save2.wornLoot[who]?.[lootSlot] ? '<button data-do="wearloot" data-k="loot-off" class="row"><b>Take it off</b></button>' : "") + (!spare.length ? '<p class="fine">No rolled gear for this slot yet. Win fights, then visit the Forge.</p>' : "") : slot ? can2.map((k) => `<button data-do="wear" data-item="${k}" data-k="wear-${k}" class="row"><b>${gear[k].name}${save2.trunk[k] > 1 ? " \xD7" + save2.trunk[k] : ""}</b><span>${boon(gear[k])}</span>${diff(k)}</button>`).join("") + (worn[slot] && slot !== "hand" ? '<button data-do="wear" data-k="off" class="row"><b>Take it off</b></button>' : "") + (!can2.length ? '<p class="fine">Nothing else that fits here.</p>' : "") : ""}</section></div>`;
@@ -15982,7 +16183,7 @@ main.retro #tip {
         </section></div>`;
       },
       forge() {
-        const bag = save2.loot ?? [];
+        const bag = stashView(save2.loot ?? [], stashFilter2, stashSort2);
         const looking2 = bag.find((item) => item.id === inspect);
         const bulk = BULK_RARITIES.map((rarity) => {
           const plan = bulkSalvagePlan(save2, rarity);
@@ -15994,6 +16195,7 @@ main.retro #tip {
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
+        ${stashControls(stashFilter2, stashSort2)}
         ${looking2 ? `<p class="fine">If ${names3[who]} wears ${looking2.name}: ${deltaHtml(compareLoot(save2, who, looking2.slot, looking2.id, fighter2)) || "no change"}</p>` : ""}
         ${bag.map((item) => {
           const reroll = rerollPrice(item);
@@ -16051,7 +16253,7 @@ main.retro #tip {
         return sessionHtml() + runsHtml(save2.runs);
       },
       bounties() {
-        return `<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} shards \xB7 ${save2.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
+        return `${requestsHtml(save2)}<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} shards \xB7 ${save2.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
         ${BOUNTIES.map((bounty) => {
           const have = save2.bounties?.progress?.[bounty.id] ?? 0;
           const ready2 = bountyReady(save2, bounty.id);
@@ -16169,6 +16371,12 @@ main.retro #tip {
           tab = lastTab = b2.dataset.tab;
           slot = null;
           note = "";
+        },
+        stashfilter: (b2) => {
+          stashFilter2 = b2.dataset.filter;
+        },
+        stashsort: (b2) => {
+          stashSort2 = b2.dataset.sort;
         },
         who: (b2) => {
           who = b2.dataset.id;
@@ -16315,6 +16523,12 @@ main.retro #tip {
           relicNote2 = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") : bought.reason;
           ctx2.changed();
           return bought.ok ? "coin" : false;
+        },
+        claimrequest: (b2) => {
+          const ok = claimRequest(save2, b2.dataset.request);
+          note = ok ? save2.requests.thanks : "That request is not finished.";
+          ctx2.changed();
+          return ok ? "coin" : false;
         },
         claim: (b2) => {
           const ok = claimContract2(save2, b2.dataset.bounty, (save2.lootSeq ?? 1) * 13 + (save2.coins ?? 0));
@@ -17665,6 +17879,8 @@ main.retro #tip {
   var dummyDepthPicked = false;
   var dummySurge = false;
   var dummyReport = null;
+  var stashFilter = "all";
+  var stashSort = "newest";
   var esc3 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
   var dummyBaseline2 = null;
   var dummyShootout2 = null;
@@ -18036,6 +18252,7 @@ main.retro #tip {
       <img src="${picture}" alt="${t.who ? cast[t.who].name : "The seven"}" class="${t.who ? "" : "broad"}">
       <div class="about"><small class="kicker">${at2 && t.who ? "Terrace " + ["I", "II", "III", "IV", "V", "VI", "VII"][at2 - 1] + " \xB7 " + t.virtue : t.place}</small>
       <h2>${t.name}</h2><p>${t.line}</p>
+      ${briefingHtml(nodeBriefing(at2, save.at?.[0] === at2 ? save.at[1] : Math.max(0, stops[at2].nodes.findIndex((node) => node.enemy || node.type === "boss")), save.depth ?? 0))}
       ${road ? `<p class="roadline"><b>${isUp ? "The road taken" : "The road out"}</b> ${road.text}.</p>` : ""}
       <div class="nodes">${nodes}</div>
       ${ACTED && t.who && save.told[t.who] ? `<div class="again"><small>Watch again</small><button data-do="tale" data-id="${t.who}2">The Shade</button>${isUp ? `<button data-do="tale" data-id="${t.who}3">The Return</button>` : ""}</div>` : ""}
@@ -18048,7 +18265,7 @@ main.retro #tip {
           const node = stops[at2].nodes[n];
           const depth = save.depth ?? 0;
           const enemy = scaleEnemy({ ...node.enemy, level: levelAt(at2, n), max: Math.round(node.enemy.max * force(levelAt(at2, n))) }, depth);
-          show("party", `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet"><h2>Inspect</h2>${inspectHtml(enemy, depth)}</div>`, { back: () => map(at2) }, () => map(at2));
+          show("party", `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet"><h2>Inspect</h2>${briefingHtml(nodeBriefing(at2, n, depth))}${inspectHtml(enemy, depth)}</div>`, { back: () => map(at2) }, () => map(at2));
         },
         node: (el) => enter(at2, +el.dataset.n),
         tale: (el) => act(el.dataset.id, () => map(at2), () => map(at2)),
@@ -18347,6 +18564,7 @@ main.retro #tip {
     <div class="sheet bounty-sheet">
     <h2>Bounties</h2>
     <p class="fine">${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards \xB7 ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them.</p>
+    ${requestsHtml(save)}
     ${BOUNTIES.map((bounty) => {
         const have = save.bounties?.progress?.[bounty.id] ?? 0;
         const ready2 = bountyReady(save, bounty.id);
@@ -18357,6 +18575,11 @@ main.retro #tip {
     </div>`,
       {
         back,
+        claimrequest: (el) => {
+          const next = structuredClone(save);
+          if (claimRequest(next, el.dataset.request)) store(next);
+          bounties(back);
+        },
         claim: (el) => {
           const before2 = save;
           store(claimContract(save, el.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0)));
@@ -18391,9 +18614,8 @@ main.retro #tip {
         return `<button data-do="who" data-id="${k}" class="${k === id ? "on" : ""}" ${seen2 ? "" : "disabled"} ${k === id ? 'data-first aria-current="true"' : ""}>
         <span class="face ${seen2 ? "" : "unmet"}" style="${likeness(k, climbed(save, k))}"></span><b>${seen2 ? cast[k].name : "\xB7 \xB7 \xB7"}</b>${seen2 ? badgesFor(save, k, cast).html : ""}      <small>${seen2 ? (save.party.includes(k) ? "In party" : "Bench") + " \xB7 Lv " + fighter(save, k).level : ""}</small></button>`;
       }).join("")}</nav>
-    ${known.includes(id) && met(save).length >= 3 ? `<p class="fine">${save.party.includes(id) ? `<button data-do="bench" data-id="${id}">Bench ${cast[id].name}</button>` : `<button data-do="field" data-id="${id}">Field ${cast[id].name}</button>`}</p>` : ""}
     <figure><img src="${art(id + (up ? "-bright" : "-dark"))}" alt="${p.name}"><figcaption><small>${up ? t.virtue : t.name}</small>${p.name}</figcaption></figure>
-    <section><div class="rank"><strong>${p.level}</strong><div><small class="kicker">Level</small>
+    <section>${known.includes(id) && met(save).length >= 3 ? `<p class="fine">${save.party.includes(id) ? `<button data-do="bench" data-id="${id}">Bench ${cast[id].name}</button>` : `<button data-do="field" data-id="${id}">Field ${cast[id].name}</button>`}</p>` : ""}<div class="rank"><strong>${p.level}</strong><div><small class="kicker">Level</small>
       <div class="xp"><u style="width:${part2(xp, p.level) * 100}%"></u></div>
       <small>${top ? "As high as the stair goes" : total(p.level + 1) - xp + " to level " + (p.level + 1)}</small></div></div>
       ${stat("HP", p.max, Math.round(cast[id].max * vigor(p.level + 1)), p.max / (1480 * vigor(CAP) * 1.4))}
@@ -18406,6 +18628,14 @@ main.retro #tip {
     </section></div>`,
       {
         back,
+        stashfilter: (el) => {
+          stashFilter = el.dataset.filter;
+          party2(back, id);
+        },
+        stashsort: (el) => {
+          stashSort = el.dataset.sort;
+          party2(back, id);
+        },
         who: (el) => party2(back, el.dataset.id),
         field: (el) => {
           const id2 = el.dataset.id;
@@ -18679,7 +18909,7 @@ main.retro #tip {
     const worn = save.wornLoot?.[id] ?? {};
     const lootRows = Object.entries(SLOTS).map(([slot, name]) => {
       const item = (save.loot ?? []).find((x) => x.id === worn[slot]);
-      const spare = (save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]);
+      const spare = stashView((save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]), stashFilter, stashSort);
       return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? "\u2605 " : "") + item.name + " \xB7 " + RARITY[item.rarity].name : "Nothing"}
         ${spare.map(
         (x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.locked ? "\u2605 " : ""}${x.name}${(() => {
@@ -18689,7 +18919,7 @@ main.retro #tip {
       ).join("")}
         ${item ? `<button data-do="wearloot" data-slot="${slot}">Take off</button>` : ""}</div>`;
     }).join("");
-    const forge = (save.loot ?? []).map((item) => {
+    const forge = stashView(save.loot ?? [], stashFilter, stashSort).map((item) => {
       const reroll = rerollPrice(item);
       const up = upgradeCost(item);
       const temper = temperCost(item);
@@ -18759,9 +18989,10 @@ main.retro #tip {
     <h3>Specs \xB7 ${left} of ${specCap(save, id)} left \xB7 ${tree2.virtue} / ${tree2.sin}</h3>
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
-    <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
+    <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
     ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
+    ${stashControls(stashFilter, stashSort)}
     <div class="choices">${bulk}</div>
     <p class="fine">${Object.entries(save.runes ?? {}).map(([id2, n]) => `${runeName(id2)} \xD7${n}`).join(" \xB7 ") || "No loose Runes."} ${fuseHtml(save)}</p>
     <h3>Auto-salvage</h3>

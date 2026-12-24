@@ -18,6 +18,8 @@ import { cleanDeckName, deckEditorHtml, paradigmName } from '../paradigm.js'
 import { matrixHtml, partyMatrix } from '../matrix.js'
 import { runsHtml } from '../analytics.js'
 import { codexHtml, codexTabs } from '../codex.js'
+import { claimRequest, requestsHtml } from '../requests.js'
+import { stashControls, stashView } from '../stash.js'
 import { SHOP, buyShop, oddsTip, shopCost } from '../shop.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from '../codes.js'
 import { restoreRpg } from '../rpg.js'
@@ -123,6 +125,8 @@ export function menu(el, ctx) {
   let slot = null
   let note = ''
   let inspect = null
+  let stashFilter = 'all'
+  let stashSort = 'newest'
   let dummySec = 15
   let dummyDepth = save.depth ?? 0
   let dummySurge = false
@@ -173,11 +177,11 @@ export function menu(el, ctx) {
         .join('')
       const can = slot && !String(slot).startsWith('loot-') ? Object.keys(save.trunk).filter((k) => gear[k].slot === slot && S.canWear(who, k)) : []
       const lootSlot = String(slot ?? '').startsWith('loot-') ? slot.slice(5) : null
-      const spare = lootSlot ? save.loot.filter((item) => item.slot === lootSlot && item.id !== save.wornLoot[who]?.[lootSlot]) : []
+      const spare = lootSlot ? stashView(save.loot.filter((item) => item.slot === lootSlot && item.id !== save.wornLoot[who]?.[lootSlot]), stashFilter, stashSort) : []
       const diff = (k) => deltaHtml(sheetDelta(now, S.fighter(save, who, { ...worn, [slot]: k })))
       return `${people()}<div class="split"><section><h3>${names[who]}</h3>${rows}${lootRows}${optimizeHtml(optimizePreview, deltaHtml)}
         <p class="fine">HP ${now.max} · Power ${Math.round(now.attack * 100)} · Speed ${Math.round(now.charge * 100)}</p></section>
-        <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3>${
+        <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3>${lootSlot ? stashControls(stashFilter, stashSort) : ''}${
           lootSlot
             ? spare.map((item) => {
                 const wearer = Object.keys(save.wornLoot ?? {}).find((id) => Object.values(save.wornLoot[id] ?? {}).includes(item.id))
@@ -219,7 +223,7 @@ export function menu(el, ctx) {
         </section></div>`
     },
     forge() {
-      const bag = save.loot ?? []
+      const bag = stashView(save.loot ?? [], stashFilter, stashSort)
       const looking = bag.find((item) => item.id === inspect)
       const bulk = BULK_RARITIES.map((rarity) => {
         const plan = bulkSalvagePlan(save, rarity)
@@ -231,6 +235,7 @@ export function menu(el, ctx) {
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
+        ${stashControls(stashFilter, stashSort)}
         ${looking ? `<p class="fine">If ${names[who]} wears ${looking.name}: ${deltaHtml(compareLoot(save, who, looking.slot, looking.id, S.fighter)) || 'no change'}</p>` : ''}
         ${
           bag
@@ -289,7 +294,7 @@ export function menu(el, ctx) {
       return sessionHtml() + runsHtml(save.runs)
     },
     bounties() {
-      return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
+      return `${requestsHtml(save)}<p class="lead">${save.coins} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
         ${BOUNTIES.map((bounty) => {
           const have = save.bounties?.progress?.[bounty.id] ?? 0
           const ready = bountyReady(save, bounty.id)
@@ -422,6 +427,12 @@ export function menu(el, ctx) {
         tab = lastTab = b.dataset.tab
         slot = null
         note = ''
+      },
+      stashfilter: (b) => {
+        stashFilter = b.dataset.filter
+      },
+      stashsort: (b) => {
+        stashSort = b.dataset.sort
       },
       who: (b) => {
         who = b.dataset.id
@@ -568,6 +579,12 @@ export function menu(el, ctx) {
         relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') : bought.reason
         ctx.changed()
         return bought.ok ? 'coin' : false
+      },
+      claimrequest: (b) => {
+        const ok = claimRequest(save, b.dataset.request)
+        note = ok ? save.requests.thanks : 'That request is not finished.'
+        ctx.changed()
+        return ok ? 'coin' : false
       },
       claim: (b) => {
         const ok = S.claimContract(save, b.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0))

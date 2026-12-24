@@ -13,8 +13,11 @@ How to test, from the title screen Playtest launcher or these jumps:
 - Forge: open Forge, fuse with Fuse All Ready when three matching Runes are loose, and use Temper Max to spend shards up to +5 or the highest affordable tier
 - Dummy Surge: open the Build Sheet Target Dummy, leave Use Surge off for the baseline, or turn it on to compare Virtue Surge and Sin Break. Auto-Surge in combat stays off unless you turn it on
 - Badges: Saltfoot tabs and the climb map mark Bounties ready to claim, unspent spec points or a ready Ascension, and Runes ready to fuse
+- Stash: Inventory and Forge lists filter by All, Weapons, Armor, Charms, Sets, Mythics, or Locked, and sort by Power, Grade, Rarity, or Newest
+- Climb map: selecting a terrace or inspecting a node shows a short lore line and a tactical briefing with the danger cast, Depth affixes, and a counter tip
+- Village requests: Saltfoot Bounties lists four one-time asks for tempering, socketing an Ember Rune, the Target Dummy, and clearing the Gate or Terrace 1
 
-Milestones 1–20 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, party Surge with a stagger countdown, and visual identity with optional dummy Surge and Auto-Surge.
+Milestones 1–21 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, party Surge with a stagger countdown, visual identity with optional dummy Surge and Auto-Surge, and stash filters, climb briefings, and Saltfoot village requests.
 
 Recorded 2026-12-24. These are design decisions for the systems-first direction of the game. Story work remains paused in `PICK-UP-HERE.md`. This note is about how a fight is earned: items, specs, and the grind that feeds them.
 
@@ -112,6 +115,9 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - During stagger, a countdown bar shows the seconds left beside the chain multiplier.
 - Character cards show a role badge, a Virtue, Sin, or Balanced pill, and an Ascension star when ascended. Mythic cards have a gold edge, and set pieces show a set tag.
 - The Target Dummy has a Use Surge toggle, off by default, so existing dummy benchmarks stay unchanged. Auto-Surge sits beside Auto-Shift and is also off by default.
+- Inventory and Forge lists share compact filter pills and a sort row. The same filter and sort run on Saltfoot Gear, Saltfoot Forge, and the climb Build Sheet.
+- The climb map shows a one- or two-line lore intro for the selected terrace node, plus a tactical briefing: danger-cast tell, active Depth affixes, and a role or counter tip. Inspect repeats that briefing for the chosen node.
+- Saltfoot Bounties also lists four one-time Village Requests. Tempering gear, socketing an Ember Rune, running the Target Dummy, and clearing the Gate or Terrace 1 pay shards, coins, a starter rune, and a set token, with a short thank-you from Bram, Odile, Wenna, or Dov. Claims stay on the unified RPG save and stay isolated in Playtest.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

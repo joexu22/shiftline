@@ -35,6 +35,7 @@ import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName,
 import { canTake, emptySockets, emptySpecs, freePoints, specLean, specPoints, takeNode, validTaken } from './specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
 import { claimBounty, emptyBounties, validBounties } from './bounties.js'
+import { validRequests } from './requests.js'
 import { validRuns } from './analytics.js'
 import { validRecords } from './gauntlet.js'
 import { validMastery, masteryBonus } from './mastery.js'
@@ -765,6 +766,7 @@ export const fresh = () => ({
   ascend: emptyAscend(order),
   loadouts: emptyLoadouts(order),
   bounties: emptyBounties(),
+  requests: { done: {}, claimed: {}, thanks: '' },
   setTokens: 0,
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
@@ -1033,6 +1035,7 @@ export function restore(text) {
   }
   save.loadouts = validLoadouts(raw.loadouts, order)
   save.bounties = validBounties(raw.bounties)
+  save.requests = validRequests(raw.requests)
   save.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)

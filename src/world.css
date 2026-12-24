@@ -1032,6 +1032,11 @@ main.retro #cast.danger {
   background: #ffcf65;
   color: #1a132e;
 }
+#screen.world .briefing {
+  margin: calc(var(--u) * 2) 0;
+  padding: calc(var(--u) * 2);
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
 #screen.world .matrix-row small {
   grid-column: 1 / -1;
 }

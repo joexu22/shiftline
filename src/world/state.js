@@ -7,6 +7,7 @@ import { applyBuild, buildMods } from '../build.js'
 import { specLean } from '../specs.js'
 import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollPrice, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds, temperCost, temperItem, IMPRINTS, imprintCost, convertCost, convertSetItem, spareSetPiece } from '../loot.js'
 import { claimBounty, emptyBounties, validBounties } from '../bounties.js'
+import { validRequests } from '../requests.js'
 import { validRuns } from '../analytics.js'
 import { validRecords } from '../gauntlet.js'
 import { validMastery, masteryBonus } from '../mastery.js'
@@ -57,6 +58,7 @@ export const fresh = () => ({
   ascend: emptyAscend(people),
   loadouts: emptyLoadouts(people),
   bounties: emptyBounties(),
+  requests: { done: {}, claimed: {}, thanks: '' },
   setTokens: 0,
   runs: [],
   gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
@@ -523,6 +525,7 @@ export function restore(text, maps = null) {
   }
   save.loadouts = validLoadouts(raw.loadouts, people)
   save.bounties = validBounties(raw.bounties)
+  save.requests = validRequests(raw.requests)
   save.setTokens = Math.round(num(raw.setTokens, 0, 999) ?? 0)
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)

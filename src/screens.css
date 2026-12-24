@@ -1327,6 +1327,23 @@ body:has(#screen.party .bounty-sheet) {
   gap: 6px;
   margin: 8px 0;
 }
+.briefing {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid #c9b48a;
+  background: #fff8ea;
+}
+.briefing p {
+  margin: 0 0 6px;
+}
+#screen.map .briefing .fine,
+.briefing .fine {
+  color: var(--ink);
+}
+.stash-filters,
+.stash-sorts {
+  margin: 6px 0;
+}
 #screen .choices button[aria-pressed='true'] {
   background: var(--gold);
   border-color: #7e3412;

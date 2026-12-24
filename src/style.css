@@ -120,6 +120,12 @@ select:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
+#mute {
+  width: auto;
+  min-width: 52px;
+  padding: 0 8px;
+  font-size: 11px;
+}
 nav button,
 #close {
   display: grid;

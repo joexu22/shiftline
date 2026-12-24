@@ -51,7 +51,7 @@ function harvest(s, seen, bag) {
   }
 }
 
-export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 1, favor = false, breakOn = false } = {}) {
+export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 1, favor = false, breakOn = false, start = 0 } = {}) {
   const time = DUMMY_TIMES.includes(seconds) ? seconds : 15
   const d = DEPTHS.includes(depth) ? depth : 0
   const enemy = dummyEnemy(d)
@@ -61,6 +61,7 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
     favor,
     break: breakOn,
     power: power * depthPower(d),
+    start,
   })
   const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, fastest: null, window: 0, by: {} }
   const seen = { n: 0 }
@@ -103,6 +104,7 @@ export function dummyFromWorld(save, { seconds = 15, depth = save.depth ?? 0 } =
     power: (levels[save.level]?.power ?? 1) * vigor(8),
     favor: !!save.flags?.shrine,
     breakOn: ids.includes('cal'),
+    start: save.deckStart?.[ids.join('-')] ?? 0,
   })
 }
 
@@ -114,6 +116,7 @@ export function dummyFromClimb(save, { seconds = 15, depth = save.depth ?? 0 } =
     formations: deckFor(save, ids),
     depth,
     seconds,
+    start: save.deckStart?.[ids.join('-')] ?? 0,
     power: (levels[save.level]?.power ?? 1) * vigor(8),
     favor: !!save.flags?.shrine || !!save.unified,
     breakOn: ids.includes('cal'),

@@ -126,6 +126,12 @@ select:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
+#mute {
+  width: auto;
+  min-width: 52px;
+  padding: 0 8px;
+  font-size: 11px;
+}
 nav button,
 #close {
   display: grid;
@@ -1708,6 +1714,7 @@ main.danger-cast #cast.danger {
 
 /* Map */
 .map header {
+  padding-top: 28px;
   color: #fff8ea;
 }
 .map header p {
@@ -2426,6 +2433,47 @@ main.danger-cast #cast.danger {
 .map-depth {
   margin: 0 0 12px;
 }
+.matrix {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.matrix-row {
+  display: grid;
+  grid-template-columns: 5.5em repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  font-size: 12px;
+}
+.matrix-row small,
+.matrix-row.head {
+  grid-column: 1 / -1;
+}
+.matrix-row.head {
+  display: grid;
+  grid-template-columns: 5.5em repeat(8, minmax(0, 1fr));
+  color: var(--deep);
+}
+.deck-plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 6px;
+}
+.deck-plan input {
+  width: 11em;
+}
+.deck-plan select,
+#screen.world .deck-plan select {
+  width: auto;
+  min-width: 4.5em;
+}
+.choices button {
+  margin: 0 4px 4px 0;
+}
+.alert {
+  color: var(--gold);
+}
 .pages {
   display: grid;
   grid-template-columns: 170px minmax(0, 5fr) minmax(0, 7fr);
@@ -3044,6 +3092,15 @@ main.danger-cast #cast.danger {
   pointer-events: none;
   font-size: calc(var(--u) * 5.5);
   text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 #1a132e;
+}
+.world .hud .mute {
+  pointer-events: auto;
+  justify-self: start;
+  padding: 2px 6px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2e;
+  color: #fff8ea;
+  font: inherit;
 }
 .world .hud > div {
   display: flex;
@@ -3922,6 +3979,53 @@ main.retro #cast.danger {
 #screen.world .plan select {
   padding-left: calc(var(--u) * 2);
 }
+#screen.world .matrix-row,
+#screen.world .matrix-row.head {
+  display: grid;
+  grid-template-columns: 8em repeat(8, minmax(3.2em, 1fr));
+  gap: 6px;
+  font-size: 0.72em;
+}
+#screen.world .matrix-row > small {
+  white-space: normal;
+}
+#screen.world .plan.deck-plan {
+  display: flex;
+  flex-wrap: wrap;
+  grid-template-columns: none;
+}
+#screen.world .deck-plan select {
+  width: auto;
+  min-width: 5em;
+  padding: calc(var(--u) * 2) calc(var(--u) * 2);
+  background: #120e22;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .deck-plan input {
+  width: 10em;
+  padding: calc(var(--u) * 1.5);
+  background: #120e22;
+  color: inherit;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .panel .choices button,
+#screen.world .deck-plan button,
+#screen.world .panel > button {
+  padding: calc(var(--u) * 2) calc(var(--u) * 2.5);
+  margin: 0 calc(var(--u) * 1.5) calc(var(--u) * 1.5) 0;
+  background: #2d2250;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .panel .choices button[aria-pressed='true'] {
+  background: #ffcf65;
+  color: #1a132e;
+}
+#screen.world .matrix-row small {
+  grid-column: 1 / -1;
+}
+#screen.world .matrix-row.head span:first-child {
+  grid-column: auto;
+}
 #screen.world .role {
   min-width: 0;
   padding: 0;
@@ -4022,6 +4126,7 @@ main.retro #tip {
 <nav>
 <button id="leave" title="Leave the fight" aria-label="Leave the fight"><svg viewBox="0 0 20 20"><path d="M9 3H3v14h6M8 10h10M14 6l4 4-4 4"/></svg></button>
 <button id="music" title="Music · Cinder Rush (M)" aria-label="Music" aria-pressed="true">♫</button>
+<button id="mute" title="Mute effects" aria-label="Mute effects" aria-pressed="false">Mute</button>
 <button id="speed" title="Battle speed">1×</button>
 <button id="pause" title="Pause or resume (Space)" aria-label="Pause" disabled>Ⅱ</button>
 <button id="retry" title="Restart" aria-label="Restart">↻</button>
@@ -4200,13 +4305,14 @@ main.retro #tip {
     const custom = options2.roster != null;
     if (custom ? !rosterDeck(formations2, roster) : !validDeck(formations2))
       throw new Error("Invalid formations");
+    const start = Number.isInteger(options2.start) && formations2[options2.start] ? options2.start : 0;
     const s2 = {
       deck: structuredClone(formations2),
       enemy,
       time: 0,
       tick: 0,
       result: null,
-      active: 0,
+      active: start,
       lock: 0,
       recovery: 0,
       refresh: 0,
@@ -4215,7 +4321,7 @@ main.retro #tip {
         slots: rules.slots,
         ...p,
         id: i,
-        role: formations2[0].roles[i],
+        role: formations2[start].roles[i],
         hp: p.max,
         atb: 0,
         queued: 0,
@@ -6626,7 +6732,10 @@ main.retro #tip {
         armor: save2.wornLoot?.[id]?.armor ?? null,
         relic: save2.wornLoot?.[id]?.relic ?? null
       },
-      socket: save2.sockets?.[id] ?? null
+      socket: save2.sockets?.[id] ?? null,
+      deck: Array.isArray(save2.decks?.[(save2.party ?? []).join("-")]) ? structuredClone(save2.decks[(save2.party ?? []).join("-")]) : null,
+      deckParty: [...save2.party ?? []],
+      deckStart: save2.deckStart?.[(save2.party ?? []).join("-")] ?? 0
     };
   }
   function validLoadout(raw, id) {
@@ -6636,7 +6745,10 @@ main.retro #tip {
       name: cleanName(raw.name, "Build"),
       specs: validTaken(id, raw.specs),
       wornLoot: Object.fromEntries(SLOTS2.map((slot) => [slot, typeof worn[slot] === "string" ? worn[slot] : null])),
-      socket: typeof raw.socket === "string" ? raw.socket : null
+      socket: typeof raw.socket === "string" ? raw.socket : null,
+      deck: Array.isArray(raw.deck) ? raw.deck : null,
+      deckParty: Array.isArray(raw.deckParty) ? raw.deckParty.filter((who) => typeof who === "string") : [],
+      deckStart: Number.isInteger(raw.deckStart) ? raw.deckStart : 0
     };
   }
   function validLoadouts(raw, ids) {
@@ -6670,6 +6782,13 @@ main.retro #tip {
       } else save2.wornLoot[id][slot] = null;
     }
     save2.sockets[id] = pack.socket && (!save2.embers || save2.embers[pack.socket] === id) ? pack.socket : null;
+    const party3 = save2.party ?? [];
+    if (pack.deck && pack.deckParty?.join("-") === party3.join("-")) {
+      save2.decks ??= {};
+      save2.deckStart ??= {};
+      save2.decks[party3.join("-")] = structuredClone(pack.deck);
+      save2.deckStart[party3.join("-")] = Number.isInteger(pack.deckStart) ? pack.deckStart : 0;
+    }
     return true;
   }
 
@@ -7455,6 +7574,7 @@ main.retro #tip {
     done: false,
     party: ["ash", "io", "cal"],
     decks: {},
+    deckStart: {},
     best: {},
     level: "standard",
     told: {},
@@ -7613,7 +7733,7 @@ main.retro #tip {
   function fits(d, ids) {
     const base = defaultDeck(ids);
     return Array.isArray(d) && d.length === base.length && d.every(
-      (f, i) => f?.name === base[i].name && Array.isArray(f.roles) && f.roles.length === ids.length && f.roles.every((r) => typeof r === "string" && Object.hasOwn(roles, r))
+      (f) => typeof f?.name === "string" && f.name.trim() && f.name.length <= 24 && Array.isArray(f.roles) && f.roles.length === ids.length && f.roles.every((r) => typeof r === "string" && Object.hasOwn(roles, r))
     );
   }
   function deckFor(save2, ids) {
@@ -7633,7 +7753,8 @@ main.retro #tip {
       schemaGauges: ids.length === 1,
       favor: s2 >= 2,
       break: s2 >= 3,
-      power: levels[save2.level].power * vigor(level) * depthPower(depth)
+      power: levels[save2.level].power * vigor(level) * depthPower(depth),
+      start: save2.deckStart?.[ids.join("-")] ?? 0
     });
   }
   function record(save2, s2, n, time) {
@@ -7661,6 +7782,11 @@ main.retro #tip {
     for (const [k, d] of Object.entries(raw.decks ?? {})) {
       const ids2 = k.split("-");
       if (ids2.length <= 3 && ids2.every((id) => order.includes(id)) && fits(d, ids2)) save2.decks[k] = d;
+    }
+    save2.deckStart = {};
+    for (const [k, n2] of Object.entries(raw.deckStart ?? {})) {
+      const ids2 = k.split("-");
+      if (ids2.length <= 3 && ids2.every((id) => order.includes(id)) && Number.isInteger(n2) && n2 >= 0 && n2 < defaultDeck(ids2).length) save2.deckStart[k] = n2;
     }
     for (const [k, t] of Object.entries(raw.best ?? {}))
       if (/^\d\.\d$/.test(k) && Number.isFinite(t) && t > 0) save2.best[k] = t;
@@ -7934,6 +8060,7 @@ main.retro #tip {
     embers: {},
     vows: { ash: {}, io: {}, cal: {}, vex: {}, nia: {}, rue: {}, len: {} },
     decks: {},
+    deckStart: {},
     flags: {},
     beaten: {},
     seen: {},
@@ -8031,7 +8158,8 @@ main.retro #tip {
       schemaGauges: roster.length === 1,
       favor: !!save2.flags.shrine,
       break: save2.party.includes("cal"),
-      power: levels[save2.level].power * vigor(base.level) * depthPower(depth)
+      power: levels[save2.level].power * vigor(base.level) * depthPower(depth),
+      start: save2.deckStart?.[save2.party.join("-")] ?? 0
     });
     s2.team.forEach((p, i) => {
       p.hp = Math.max(1, roster[i].now);
@@ -8329,6 +8457,11 @@ main.retro #tip {
     for (const [k, v] of Object.entries(obj(raw.flags))) if (v === true || Number.isFinite(v)) save2.flags[k] = v;
     for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save2.beaten[k] = true;
     for (const [k, d] of Object.entries(obj(raw.decks))) if (k.split("-").every((id) => people.includes(id)) && fits(d, k.split("-"))) save2.decks[k] = d;
+    save2.deckStart = {};
+    for (const [k, n] of Object.entries(obj(raw.deckStart))) {
+      const ids2 = k.split("-");
+      if (ids2.every((id) => people.includes(id)) && Number.isInteger(n) && n >= 0 && n < defaultDeck(ids2).length) save2.deckStart[k] = n;
+    }
     save2.coins = Math.round(num2(raw.coins, 0, 99999) ?? 20);
     save2.shards = Math.round(num2(raw.shards, 0, 9999) ?? 0);
     save2.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0;
@@ -8427,7 +8560,7 @@ main.retro #tip {
       }
     }
   }
-  function runDummy({ roster, formations: formations2, depth = 0, seconds = 15, power: power2 = 1, favor = false, breakOn = false } = {}) {
+  function runDummy({ roster, formations: formations2, depth = 0, seconds = 15, power: power2 = 1, favor = false, breakOn = false, start = 0 } = {}) {
     const time = DUMMY_TIMES.includes(seconds) ? seconds : 15;
     const d = DEPTHS.includes(depth) ? depth : 0;
     const enemy = dummyEnemy(d);
@@ -8436,7 +8569,8 @@ main.retro #tip {
       schemaGauges: roster.length === 1,
       favor,
       break: breakOn,
-      power: power2 * depthPower(d)
+      power: power2 * depthPower(d),
+      start
     });
     const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, fastest: null, window: 0, by: {} };
     const seen2 = { n: 0 };
@@ -8477,7 +8611,8 @@ main.retro #tip {
       seconds,
       power: (levels[save2.level]?.power ?? 1) * vigor(8),
       favor: !!save2.flags?.shrine,
-      breakOn: ids.includes("cal")
+      breakOn: ids.includes("cal"),
+      start: save2.deckStart?.[ids.join("-")] ?? 0
     });
   }
   function dummyFromClimb(save2, { seconds = 15, depth = save2.depth ?? 0 } = {}) {
@@ -8488,10 +8623,272 @@ main.retro #tip {
       formations: deckFor(save2, ids),
       depth,
       seconds,
+      start: save2.deckStart?.[ids.join("-")] ?? 0,
       power: (levels[save2.level]?.power ?? 1) * vigor(8),
       favor: !!save2.flags?.shrine || !!save2.unified,
       breakOn: ids.includes("cal")
     });
+  }
+
+  // src/paradigm.js
+  var cleanDeckName = (name, fallback = "Paradigm") => {
+    const text = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+    return text || fallback;
+  };
+  function availableRoles(id, level = 1) {
+    const person4 = cast[id];
+    if (!person4) return [];
+    const list = [person4.home, person4.second];
+    if (has("third", level) && person4.third && !list.includes(person4.third)) list.push(person4.third);
+    return list;
+  }
+  function paradigmName(roleList = []) {
+    const count2 = (role3) => roleList.filter((r) => r === role3).length;
+    const hasRole = (role3) => count2(role3) > 0;
+    const unique = new Set(roleList).size;
+    if (count2("RAV") === 3) return "Tri-Disaster";
+    if (count2("COM") === 3) return "Cerberus";
+    if (count2("SEN") === 3) return "Tortoise";
+    if (count2("MED") === 3) return "Salvation";
+    if (count2("COM") && count2("RAV") >= 2) return "Relentless Assault";
+    if (count2("COM") && count2("SEN") && count2("MED")) return "Solidarity";
+    if (count2("COM") >= 2 && count2("RAV")) return "Bully";
+    if (count2("SEN") >= 2 && count2("MED")) return "Tortoise";
+    if (count2("RAV") >= 2 && count2("SAB")) return "Smart Bomb";
+    if (count2("COM") && count2("MED") >= 2) return "Combat Clinic";
+    if (unique === roleList.length && roleList.length >= 3) return "Diversity";
+    if (hasRole("SAB") && hasRole("SYN")) return "Premeditation";
+    if (hasRole("SEN") && hasRole("MED")) return "Protection";
+    return "Paradigm";
+  }
+  function deckStartOf(save2, ids) {
+    const start = save2?.deckStart?.[ids.join("-")];
+    const deck2 = defaultDeck(ids);
+    return Number.isInteger(start) && start >= 0 && start < deck2.length ? start : 0;
+  }
+  function deckEditorHtml(save2, ids, deck2, { nameOf: nameOf2, levelOf: levelOf2, roleColor }) {
+    const start = deckStartOf(save2, ids);
+    return `<p class="fine">Up to six paradigms. Keys 1\u20136 shift in a fight. The starting paradigm opens the battle. Names follow the roles unless you type your own.</p>
+    <div class="choices">${deck2.map((formation, i) => `<button data-do="deckstart" data-start="${i}" aria-pressed="${start === i}">Start ${i + 1}</button>`).join("")}</div>
+    ${deck2.map((formation, i) => {
+      const rolesHtml = formation.roles.map((role3, j) => {
+        const id = ids[j];
+        const open3 = availableRoles(id, levelOf2(id));
+        const choices = open3.includes(role3) ? open3 : [...open3, role3];
+        return `<select data-deck-role data-row="${i}" data-col="${j}" aria-label="${formation.name}, ${nameOf2(id)}" style="color:${roleColor(role3)}">${choices.map((key2) => `<option value="${key2}" ${key2 === role3 ? "selected" : ""}>${key2}</option>`).join("")}</select>`;
+      }).join("");
+      return `<div class="plan deck-plan"><span><kbd>${i + 1}</kbd></span><input data-deck-name data-row="${i}" maxlength="24" value="${formation.name.replace(/"/g, "")}" aria-label="Paradigm ${i + 1} name">${rolesHtml}<button data-do="autoname" data-row="${i}">Auto</button></div>`;
+    }).join("")}
+    <button data-do="deckdefaults">Restore defaults</button>`;
+  }
+
+  // src/matrix.js
+  var ROLE_LIST = ["COM", "RAV", "SEN", "MED", "SYN", "SAB"];
+  function partyMatrix(save2, ids, fighterOf, deck2) {
+    const rows2 = ids.map((id) => {
+      const fighter3 = fighterOf(save2, id);
+      const sheet2 = sheetOf(fighter3);
+      const taken = save2.specs?.[id] ?? [];
+      const tree2 = TREES[id];
+      const virtue = taken.filter((node) => tree2?.nodes.find((n) => n.id === node)?.branch === "virtue").length;
+      const sin = taken.filter((node) => tree2?.nodes.find((n) => n.id === node)?.branch === "sin").length;
+      const capstones = taken.map((node) => tree2?.nodes.find((n) => n.id === node)).filter((node) => node && (node.cost >= 3 || node.shiftStrike || node.fullSpend)).map((node) => node.name);
+      const loot = ["weapon", "armor", "relic"].map((slot) => (save2.loot ?? []).find((item) => item.id === save2.wornLoot?.[id]?.[slot])).filter(Boolean);
+      const sets = wornSetPieces(save2.worn?.[id] ?? {}, loot);
+      const magicFit = Math.max(sheet2.fit.RAV ?? 0, sheet2.fit.SAB ?? 0, sheet2.fit.SYN ?? 0);
+      const guard = Math.max(sheet2.fit.SEN ?? 0, 0.75);
+      return {
+        id,
+        name: cast[id]?.name ?? fighter3.name,
+        level: sheet2.level,
+        ascend: sheet2.ascend ?? 0,
+        hp: sheet2.hp,
+        atk: sheet2.atk,
+        mag: sheet2.atk * magicFit,
+        def: guard,
+        spd: sheet2.chargePerSec,
+        crit: Math.round((0.05 + Math.max(0, (sheet2.fit.RAV ?? 1) - 1) * 0.4 + Math.max(0, sheet2.chain - 1) * 0.15) * 100),
+        sets,
+        resonance: sheet2.resonance,
+        virtue,
+        sin,
+        lean: virtue === sin ? "Even" : virtue > sin ? "Virtue" : "Sin",
+        capstones,
+        traits: sheet2.traits
+      };
+    });
+    const coverage = Object.fromEntries(ROLE_LIST.map((role3) => [role3, deck2.reduce((n, formation) => n + formation.roles.filter((r) => r === role3).length, 0)]));
+    const alerts = [];
+    for (const role3 of ["COM", "RAV", "SEN", "MED"]) {
+      if (!coverage[role3]) alerts.push(`No ${role3} anywhere in the paradigm deck.`);
+    }
+    for (const row of rows2) {
+      for (const [setId, n] of Object.entries(row.sets)) {
+        if (n === 2) alerts.push(`${row.name} is one piece from ${SETS[setId]?.name ?? setId} 3/3.`);
+      }
+    }
+    const strikers = rows2.filter((row) => row.traits.some((trait) => /strike|Shift/i.test(trait)) || row.capstones.length);
+    if (strikers.length && rows2.some((row) => row.resonance.length)) {
+      alerts.push(`${strikers[0].name}'s capstone lines up with an active ember resonance. Shift often to cash it in.`);
+    }
+    if (rows2.every((row) => row.lean === "Virtue")) alerts.push("The party leans Virtue. A Sin capstone would open a second damage plan.");
+    if (rows2.every((row) => row.lean === "Sin")) alerts.push("The party leans Sin. A Virtue line would add sustain.");
+    const start = deckStartOf(save2, ids);
+    return { rows: rows2, coverage, alerts, start, startName: deck2[start]?.name ?? deck2[0]?.name ?? "" };
+  }
+  function matrixHtml(matrix) {
+    const head = `<div class="matrix-row head"><span>Fighter</span><span>Lv</span><span>HP</span><span>ATK</span><span>MAG</span><span>DEF</span><span>SPD</span><span>Crit</span><span>Lean</span></div>`;
+    const rows2 = matrix.rows.map(
+      (row) => `<div class="matrix-row"><b>${row.name}</b><span>${row.level}${row.ascend ? " \xB7 A" + row.ascend : ""}</span><span>${row.hp}</span><span>${row.atk.toFixed(2)}</span><span>${row.mag.toFixed(2)}</span><span>${row.def.toFixed(2)}</span><span>${row.spd.toFixed(2)}</span><span>${row.crit}%</span><span>${row.lean === "Virtue" ? "V" : row.lean === "Sin" ? "S" : "Even"} ${row.virtue}/${row.sin}</span>
+      <small>${Object.entries(row.sets).map(([id, n]) => `${SETS[id]?.name ?? id} ${n}/3`).join(" \xB7 ") || "No set pieces"} \xB7 ${row.resonance.join(" \xB7 ") || "No resonance"} \xB7 ${row.capstones.join(" \xB7 ") || "No capstone"}</small></div>`
+    ).join("");
+    const cover = Object.entries(matrix.coverage).map(([role3, n]) => `${role3} ${n}`).join(" \xB7 ");
+    return `<div class="matrix">${head}${rows2}</div>
+    <p class="fine">Role coverage across the deck: ${cover}. Opens on ${matrix.startName}.</p>
+    ${matrix.alerts.map((alert) => `<p class="fine alert">${alert}</p>`).join("") || '<p class="fine">No synergy alerts.</p>'}`;
+  }
+
+  // src/settings.js
+  var key = "shiftline-settings-v1";
+  var settings = { music: 50, sound: 60, voice: 85, mute: 0 };
+  try {
+    const kept = JSON.parse(localStorage.getItem(key));
+    for (const k of Object.keys(settings))
+      if (Number.isFinite(kept?.[k])) settings[k] = Math.max(0, Math.min(100, kept[k]));
+    if (kept?.mute === true || kept?.mute === 1) settings.mute = 1;
+  } catch {
+  }
+  function keep(k, v) {
+    settings[k] = k === "mute" ? v ? 1 : 0 : v;
+    try {
+      localStorage.setItem(key, JSON.stringify(settings));
+    } catch {
+    }
+  }
+  function toggleMute() {
+    keep("mute", settings.mute ? 0 : 1);
+    return !!settings.mute;
+  }
+
+  // src/sfx.js
+  var ctx;
+  var noise;
+  var last = {};
+  function ready() {
+    if (typeof window === "undefined") return false;
+    if (!ctx) {
+      const Audio2 = window.AudioContext || window.webkitAudioContext;
+      if (!Audio2) return false;
+      try {
+        ctx = new Audio2();
+      } catch {
+        return false;
+      }
+      noise = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === "suspended") ctx.resume()?.catch?.(() => {
+    });
+    return true;
+  }
+  function unlockAudio() {
+    try {
+      return ready();
+    } catch {
+      return false;
+    }
+  }
+  function out(at2, length, level) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(1e-4, at2);
+    g.gain.exponentialRampToValueAtTime(Math.max(2e-4, level * settings.sound / 100), at2 + 8e-3);
+    g.gain.exponentialRampToValueAtTime(1e-4, at2 + length);
+    g.connect(ctx.destination);
+    return g;
+  }
+  function tone(from, to, length, level, type = "square", wait3 = 0) {
+    const at2 = ctx.currentTime + wait3, o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, at2);
+    o.frequency.exponentialRampToValueAtTime(to, at2 + length);
+    o.connect(out(at2, length, level));
+    o.start(at2);
+    o.stop(at2 + length);
+  }
+  function hiss(freq, length, level, wait3 = 0) {
+    const at2 = ctx.currentTime + wait3, n = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+    n.buffer = noise;
+    f.type = "bandpass";
+    f.frequency.value = freq;
+    n.connect(f).connect(out(at2, length, level));
+    n.start(at2);
+    n.stop(at2 + length);
+  }
+  var run = (notes, gap, length, level, type) => notes.forEach((n, i) => tone(n, n, length, level, type, i * gap));
+  var sounds = {
+    ui: () => tone(620, 760, 0.05, 0.06, "triangle"),
+    page: () => hiss(1900, 0.13, 0.12),
+    physical: () => (hiss(1500, 0.08, 0.16), tone(210, 90, 0.08, 0.07)),
+    magic: () => tone(760, 1250, 0.09, 0.05, "triangle"),
+    parry: () => tone(2300, 1900, 0.07, 0.035, "triangle"),
+    break: () => (hiss(500, 0.35, 0.45), tone(190, 42, 0.38, 0.26, "sawtooth")),
+    hurt: () => (hiss(300, 0.17, 0.3), tone(140, 60, 0.16, 0.14, "sawtooth")),
+    ko: () => tone(330, 55, 0.55, 0.17, "sawtooth"),
+    heal: () => run([660, 880], 0.06, 0.12, 0.06, "sine"),
+    effect: () => run([520, 780, 1040], 0.04, 0.09, 0.035, "triangle"),
+    shift: () => (hiss(3200, 0.12, 0.08), run([784, 1175, 1568], 0.04, 0.16, 0.06, "triangle")),
+    danger: () => (run([392, 370, 392, 370], 0.11, 0.09, 0.07, "square"), tone(180, 90, 0.18, 0.05, "sawtooth")),
+    crit: () => (hiss(1800, 0.08, 0.2), tone(240, 70, 0.12, 0.12, "square")),
+    clink: () => run([1319, 1760, 2093], 0.035, 0.1, 0.05, "triangle"),
+    sentry: () => tone(240, 480, 0.2, 0.12, "triangle"),
+    block: () => (hiss(900, 0.3, 0.35), run([523, 784], 0.03, 0.4, 0.1, "triangle")),
+    stagger: () => (hiss(700, 0.4, 0.35), run([392, 523, 659, 1047], 0.05, 0.22, 0.09, "square")),
+    drop: () => tone(420, 150, 0.22, 0.07, "triangle"),
+    phase: () => tone(80, 160, 0.6, 0.2, "sawtooth"),
+    sealed: () => run([196, 185], 0.16, 0.3, 0.13, "sawtooth"),
+    road: () => run([523, 659, 784, 1047, 1319], 0.09, 0.5, 0.1, "triangle"),
+    ember: () => (hiss(1200, 0.5, 0.22), run([330, 494, 659, 988], 0.06, 0.35, 0.08, "triangle")),
+    chorus: () => (hiss(900, 0.9, 0.3), run([262, 330, 392, 523, 659, 784, 1047], 0.07, 0.8, 0.1, "triangle")),
+    talk: () => tone(420 + Math.random() * 60, 380, 0.035, 0.028, "square"),
+    bump: () => tone(130, 90, 0.07, 0.07, "square"),
+    push: () => (hiss(240, 0.22, 0.4), tone(90, 60, 0.18, 0.08, "sawtooth")),
+    splash: () => (hiss(800, 0.4, 0.4), tone(300, 90, 0.3, 0.06, "sine")),
+    hop: () => tone(300, 560, 0.09, 0.05, "square"),
+    door: () => (tone(180, 120, 0.1, 0.07, "square"), hiss(500, 0.12, 0.15)),
+    open: () => run([392, 523, 659, 784], 0.07, 0.14, 0.07, "square"),
+    item: () => run([659, 784, 1047], 0.08, 0.22, 0.07, "square"),
+    great: () => run([523, 659, 784, 659, 784, 1047], 0.09, 0.3, 0.08, "square"),
+    coin: () => run([988, 1319], 0.06, 0.16, 0.06, "square"),
+    save: () => run([523, 784, 1047, 1568], 0.1, 0.4, 0.05, "triangle"),
+    freeze: () => (hiss(4200, 0.35, 0.16), run([1568, 1319, 1976, 2637], 0.05, 0.25, 0.045, "triangle")),
+    grow: () => run([262, 294, 330, 392, 440, 523, 587, 659], 0.055, 0.18, 0.06, "triangle"),
+    listen: () => run([659, 622, 659], 0.12, 0.35, 0.05, "sine"),
+    lever: () => (tone(160, 80, 0.12, 0.12, "square"), hiss(300, 1.1, 0.35, 0.12)),
+    no: () => run([196, 165], 0.08, 0.1, 0.06, "square"),
+    spot: () => run([880, 1175], 0.05, 0.1, 0.07, "square"),
+    into: () => (hiss(1600, 0.5, 0.25), run([196, 247, 294, 370, 440, 554], 0.05, 0.12, 0.08, "square")),
+    bell: () => [220, 331, 442, 663, 887].forEach((f, i) => tone(f, f * 0.995, 3.2 - i * 0.4, 0.12 / (i + 1), "sine")),
+    victory: () => run([523, 523, 523, 698, 880, 1047], 0.12, 0.34, 0.09, "square"),
+    defeat: () => run([392, 349, 311, 233], 0.2, 0.42, 0.09, "triangle")
+  };
+  function play(name, gap = 0.045) {
+    if (settings.mute || !settings.sound || !sounds[name]) return;
+    try {
+      if (!ready()) return;
+    } catch {
+      return;
+    }
+    if (ctx.currentTime - (last[name] ?? -1) < gap) return;
+    last[name] = ctx.currentTime;
+    sounds[name]();
+  }
+  function hear(e) {
+    if (e.type === "hit") play(e.big ? "crit" : e.parried ? "parry" : e.kind);
+    else if (e.type === "hurt") play(e.ko ? "ko" : e.intercepted ? "physical" : "hurt");
+    else if (e.type === "favor" || e.type === "dispel" || e.type === "cleanse") play("effect");
+    else if (e.type === "timeout") play("defeat");
+    else play(e.type);
   }
 
   // src/letters.js
@@ -9902,23 +10299,6 @@ main.retro #tip {
     return "Shift locked. Be ready to block.";
   }
 
-  // src/settings.js
-  var key = "shiftline-settings-v1";
-  var settings = { music: 50, sound: 60, voice: 85 };
-  try {
-    const kept = JSON.parse(localStorage.getItem(key));
-    for (const k of Object.keys(settings))
-      if (Number.isFinite(kept?.[k])) settings[k] = Math.max(0, Math.min(100, kept[k]));
-  } catch {
-  }
-  function keep(k, v) {
-    settings[k] = v;
-    try {
-      localStorage.setItem(key, JSON.stringify(settings));
-    } catch {
-    }
-  }
-
   // src/music.js
   function soundtrack(button) {
     const make2 = (src, preload) => {
@@ -9989,107 +10369,6 @@ main.retro #tip {
     };
     sync.now = () => ({ src: track.src.slice(0, 200), playing: !track.paused, at: track.currentTime });
     return sync;
-  }
-
-  // src/sfx.js
-  var ctx;
-  var noise;
-  var last = {};
-  function ready() {
-    if (!ctx) {
-      const Audio2 = window.AudioContext || window.webkitAudioContext;
-      if (!Audio2) return false;
-      ctx = new Audio2();
-      noise = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate);
-      const d = noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    }
-    if (ctx.state === "suspended") ctx.resume();
-    return true;
-  }
-  function out(at2, length, level) {
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(1e-4, at2);
-    g.gain.exponentialRampToValueAtTime(Math.max(2e-4, level * settings.sound / 100), at2 + 8e-3);
-    g.gain.exponentialRampToValueAtTime(1e-4, at2 + length);
-    g.connect(ctx.destination);
-    return g;
-  }
-  function tone(from, to, length, level, type = "square", wait3 = 0) {
-    const at2 = ctx.currentTime + wait3, o = ctx.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(from, at2);
-    o.frequency.exponentialRampToValueAtTime(to, at2 + length);
-    o.connect(out(at2, length, level));
-    o.start(at2);
-    o.stop(at2 + length);
-  }
-  function hiss(freq, length, level, wait3 = 0) {
-    const at2 = ctx.currentTime + wait3, n = ctx.createBufferSource(), f = ctx.createBiquadFilter();
-    n.buffer = noise;
-    f.type = "bandpass";
-    f.frequency.value = freq;
-    n.connect(f).connect(out(at2, length, level));
-    n.start(at2);
-    n.stop(at2 + length);
-  }
-  var run = (notes, gap, length, level, type) => notes.forEach((n, i) => tone(n, n, length, level, type, i * gap));
-  var sounds = {
-    ui: () => tone(620, 760, 0.05, 0.06, "triangle"),
-    page: () => hiss(1900, 0.13, 0.12),
-    physical: () => (hiss(1500, 0.08, 0.16), tone(210, 90, 0.08, 0.07)),
-    magic: () => tone(760, 1250, 0.09, 0.05, "triangle"),
-    parry: () => tone(2300, 1900, 0.07, 0.035, "triangle"),
-    break: () => (hiss(500, 0.35, 0.45), tone(190, 42, 0.38, 0.26, "sawtooth")),
-    hurt: () => (hiss(300, 0.17, 0.3), tone(140, 60, 0.16, 0.14, "sawtooth")),
-    ko: () => tone(330, 55, 0.55, 0.17, "sawtooth"),
-    heal: () => run([660, 880], 0.06, 0.12, 0.06, "sine"),
-    effect: () => run([520, 780, 1040], 0.04, 0.09, 0.035, "triangle"),
-    shift: () => (hiss(2600, 0.1, 0.1), tone(300, 620, 0.1, 0.07, "triangle")),
-    danger: () => run([392, 370, 392, 370], 0.11, 0.09, 0.07, "square"),
-    sentry: () => tone(240, 480, 0.2, 0.12, "triangle"),
-    block: () => (hiss(900, 0.3, 0.35), run([523, 784], 0.03, 0.4, 0.1, "triangle")),
-    stagger: () => (hiss(700, 0.4, 0.35), run([392, 523, 659, 1047], 0.05, 0.22, 0.09, "square")),
-    drop: () => tone(420, 150, 0.22, 0.07, "triangle"),
-    phase: () => tone(80, 160, 0.6, 0.2, "sawtooth"),
-    sealed: () => run([196, 185], 0.16, 0.3, 0.13, "sawtooth"),
-    road: () => run([523, 659, 784, 1047, 1319], 0.09, 0.5, 0.1, "triangle"),
-    ember: () => (hiss(1200, 0.5, 0.22), run([330, 494, 659, 988], 0.06, 0.35, 0.08, "triangle")),
-    chorus: () => (hiss(900, 0.9, 0.3), run([262, 330, 392, 523, 659, 784, 1047], 0.07, 0.8, 0.1, "triangle")),
-    talk: () => tone(420 + Math.random() * 60, 380, 0.035, 0.028, "square"),
-    bump: () => tone(130, 90, 0.07, 0.07, "square"),
-    push: () => (hiss(240, 0.22, 0.4), tone(90, 60, 0.18, 0.08, "sawtooth")),
-    splash: () => (hiss(800, 0.4, 0.4), tone(300, 90, 0.3, 0.06, "sine")),
-    hop: () => tone(300, 560, 0.09, 0.05, "square"),
-    door: () => (tone(180, 120, 0.1, 0.07, "square"), hiss(500, 0.12, 0.15)),
-    open: () => run([392, 523, 659, 784], 0.07, 0.14, 0.07, "square"),
-    item: () => run([659, 784, 1047], 0.08, 0.22, 0.07, "square"),
-    great: () => run([523, 659, 784, 659, 784, 1047], 0.09, 0.3, 0.08, "square"),
-    coin: () => run([988, 1319], 0.06, 0.16, 0.06, "square"),
-    save: () => run([523, 784, 1047, 1568], 0.1, 0.4, 0.05, "triangle"),
-    freeze: () => (hiss(4200, 0.35, 0.16), run([1568, 1319, 1976, 2637], 0.05, 0.25, 0.045, "triangle")),
-    grow: () => run([262, 294, 330, 392, 440, 523, 587, 659], 0.055, 0.18, 0.06, "triangle"),
-    listen: () => run([659, 622, 659], 0.12, 0.35, 0.05, "sine"),
-    lever: () => (tone(160, 80, 0.12, 0.12, "square"), hiss(300, 1.1, 0.35, 0.12)),
-    no: () => run([196, 165], 0.08, 0.1, 0.06, "square"),
-    spot: () => run([880, 1175], 0.05, 0.1, 0.07, "square"),
-    into: () => (hiss(1600, 0.5, 0.25), run([196, 247, 294, 370, 440, 554], 0.05, 0.12, 0.08, "square")),
-    bell: () => [220, 331, 442, 663, 887].forEach((f, i) => tone(f, f * 0.995, 3.2 - i * 0.4, 0.12 / (i + 1), "sine")),
-    victory: () => run([523, 523, 523, 698, 880, 1047], 0.12, 0.34, 0.09, "square"),
-    defeat: () => run([392, 349, 311, 233], 0.2, 0.42, 0.09, "triangle")
-  };
-  function play(name, gap = 0.045) {
-    if (!settings.sound || !sounds[name] || !ready()) return;
-    if (ctx.currentTime - (last[name] ?? -1) < gap) return;
-    last[name] = ctx.currentTime;
-    sounds[name]();
-  }
-  function hear(e) {
-    if (e.type === "hit") play(e.big ? "break" : e.parried ? "parry" : e.kind);
-    else if (e.type === "hurt") play(e.ko ? "ko" : e.intercepted ? "physical" : "hurt");
-    else if (e.type === "favor" || e.type === "dispel" || e.type === "cleanse") play("effect");
-    else if (e.type === "timeout") play("defeat");
-    else play(e.type);
   }
 
   // src/world/maps.js
@@ -11686,6 +11965,13 @@ main.retro #tip {
       reset();
     };
   };
+  $("mute").onclick = () => {
+    unlockAudio();
+    const muted = toggleMute();
+    $("mute").textContent = muted ? "Unmute" : "Mute";
+    $("mute").setAttribute("aria-pressed", muted ? "true" : "false");
+  };
+  $("mute").textContent = settings.mute ? "Unmute" : "Mute";
   $("start").onclick = $("pause").onclick = play2;
   $("sentry").onclick = () => {
     if (mode === "live" && sentry(s)) render();
@@ -13642,7 +13928,7 @@ main.retro #tip {
       }
     };
     el.onchange = (ev) => {
-      const b2 = ev.target.closest("select");
+      const b2 = ev.target.closest("select, [data-deck-name]");
       if (b2) on.pick?.(b2), paint3();
     };
     paint3();
@@ -13782,6 +14068,8 @@ main.retro #tip {
         ${canAscend2(save2, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ""}
         ${loadoutHtml(save2, who)}
         </section><section>
+        <h3>Party matrix</h3>
+        ${matrixHtml(partyMatrix(save2, save2.party, fighter2, deckOf(save2)))}
         <h3>Target Dummy</h3>
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec2 === n}">${n}s</button>`).join("")}</div>
@@ -13806,15 +14094,9 @@ main.retro #tip {
       },
       formations() {
         const d = deckOf(save2);
-        return `<p class="lead">Six plans, shifted between in a fight with 1 to 6. A star is a home role, the strongest. A minus was never learned, and is 25% weaker.</p>
+        return `<p class="lead">Paradigm deck. Shift with 1 to 6. Only roles this person has learned are listed.</p>
         <div class="plan head" style="--n:${save2.party.length}"><span></span>${save2.party.map((id) => `<b>${names3[id]}</b>`).join("")}</div>
-        ${d.map(
-          (f, i) => `<div class="plan" style="--n:${save2.party.length}"><span><kbd>${i + 1}</kbd> ${f.name}</span>${f.roles.map((r, j) => {
-            const p = fighter2(save2, save2.party[j]);
-            return `<select data-row="${i}" data-col="${j}" data-k="f-${i}-${j}" aria-label="${f.name}, ${p.name}" style="color:${roles[r].color}">${Object.keys(roles).map((k) => `<option value="${k}" ${k === r ? "selected" : ""}>${k}${k === p.home ? " \u2605" : p.fit[k] ? "" : " \u2212"}</option>`).join("")}</select>`;
-          }).join("")}</div>`
-        ).join("")}
-        <button data-do="defaults" data-k="defaults">Restore defaults</button>`;
+        ${deckEditorHtml(save2, save2.party, d, { nameOf: (id) => names3[id], levelOf: (id) => levelIn(save2, id), roleColor: (role3) => roles[role3].color })}`;
       },
       bag() {
         const list = Object.keys(save2.bag);
@@ -13898,6 +14180,7 @@ main.retro #tip {
         reroll: (b2) => {
           const ok = rerollLoot2(save2, b2.dataset.item, (save2.lootSeq ?? 1) * 17 + save2.coins);
           note = ok ? "" : "Not enough coins or shards.";
+          if (ok) play("clink");
           ctx2.changed();
           return ok ? "coin" : false;
         },
@@ -13909,6 +14192,7 @@ main.retro #tip {
         temper: (b2) => {
           const ok = temperLoot2(save2, b2.dataset.item);
           note = ok ? "" : "Not enough shards, or this piece is already +5.";
+          if (ok) play("clink");
           ctx2.changed();
           return ok ? "coin" : false;
         },
@@ -14001,8 +14285,32 @@ main.retro #tip {
         },
         pick: (b2) => {
           const d = deckOf(save2);
-          d[b2.dataset.row].roles[b2.dataset.col] = b2.value;
+          const row = +b2.dataset.row;
+          if (b2.dataset.deckName != null || b2.hasAttribute("data-deck-name")) {
+            d[row] = { ...d[row], name: cleanDeckName(b2.value, d[row].name), custom: true };
+          } else {
+            d[row].roles[+b2.dataset.col] = b2.value;
+            if (!d[row].custom) d[row].name = paradigmName(d[row].roles);
+          }
           keepDeck2(save2, d);
+        },
+        deckstart: (b2) => {
+          save2.deckStart ??= {};
+          save2.deckStart[save2.party.join("-")] = +b2.dataset.start;
+          ctx2.changed();
+        },
+        autoname: (b2) => {
+          const d = deckOf(save2);
+          const row = +b2.dataset.row;
+          d[row] = { ...d[row], name: paradigmName(d[row].roles), custom: false };
+          keepDeck2(save2, d);
+          ctx2.changed();
+        },
+        deckdefaults: () => {
+          keepDeck2(save2, defaultDeck(save2.party));
+          save2.deckStart ??= {};
+          save2.deckStart[save2.party.join("-")] = 0;
+          ctx2.changed();
         },
         defaults: () => keepDeck2(save2, defaultDeck(save2.party)),
         use: (b2) => {
@@ -14157,6 +14465,7 @@ main.retro #tip {
       setTokens: climb.setTokens ?? rpg2.setTokens,
       level: climb.level ?? rpg2.level,
       decks: { ...rpg2.decks, ...climb.decks },
+      deckStart: { ...rpg2.deckStart ?? {}, ...climb.deckStart ?? {} },
       climbAt: climb.at ?? rpg2.climbAt,
       climbDone: !!climb.done,
       climbParty: climb.party ?? rpg2.climbParty,
@@ -14221,7 +14530,7 @@ main.retro #tip {
     screen2.style.zoom = 1;
     screen2.hidden = false;
     screen2.innerHTML = `<canvas class="view" role="img" aria-label="The world"></canvas>
-    <div class="hud"><div class="grace" title="Grace: powers use it. It comes back as you walk."><b>Grace</b><span></span></div><div class="purse"><i></i><span></span></div></div>
+    <div class="hud"><div class="grace" title="Grace: powers use it. It comes back as you walk."><b>Grace</b><span></span></div><div class="purse"><i></i><span></span></div><button class="mute" data-mute>${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button></div>
     <div class="powers" role="toolbar" aria-label="Powers"></div>
     <button class="open" aria-label="Menu">Menu <kbd>Esc</kbd></button>
     <div class="hint" hidden></div>
@@ -14586,6 +14895,7 @@ main.retro #tip {
     }
     let tallying = false;
     async function tally(won, was) {
+      play("victory");
       tallying = true;
       busy++;
       const rows2 = won.gains.map((g) => `<div class="gain ${g.to > g.from ? "rose" : ""}"><canvas data-who="${g.id}" width="16" height="16"></canvas><b>${names2[g.id]}</b><em>+${g.after - g.before} XP</em><span>${g.to > g.from ? `Lv ${g.from} \u2192 ${g.to}` : "Lv " + g.to}</span></div>`).join("");
@@ -15037,6 +15347,13 @@ main.retro #tip {
     addEventListener("blur", drop);
     addEventListener("resize", resize);
     screen2.onclick = (ev) => {
+      const mute = ev.target.closest("[data-mute]");
+      if (mute) {
+        unlockAudio();
+        toggleMute();
+        mute.textContent = `${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}`;
+        return;
+      }
       const p = ev.target.closest("[data-power]");
       if (p) return cast2(p.dataset.power), p.blur();
       if (ev.target.closest(".open")) return ev.target.closest(".open").blur(), !busy && panel(menu);
@@ -15317,6 +15634,9 @@ main.retro #tip {
     fit2(document.querySelector("main"));
   }
   var started = false;
+  var unlock = () => unlockAudio();
+  addEventListener("pointerdown", unlock, { once: true });
+  addEventListener("keydown", unlock, { once: true });
   function title() {
     unified = false;
     const place = save && (save.done ? "Finished" : stops[save.at[0]]?.name);
@@ -15591,7 +15911,7 @@ main.retro #tip {
     show(
       "map",
       `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="bounties">Bounties</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="bounties">Bounties</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -15611,6 +15931,10 @@ main.retro #tip {
         settings: () => options(() => map(at2)),
         party: () => party2(() => map(at2)),
         bounties: () => bounties(() => map(at2)),
+        mute: () => {
+          toggleMute();
+          map(at2);
+        },
         town: () => leaveClimbToTown(),
         depth: (el) => {
           store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
@@ -15702,6 +16026,7 @@ main.retro #tip {
         },
         reroll: (el) => {
           store(rerollLoot(save, el.dataset.item, (save.lootSeq ?? 1) * 17 + (save.coins ?? 0)));
+          play("clink");
           party2(back, id);
         },
         upgrade: (el) => {
@@ -15722,6 +16047,7 @@ main.retro #tip {
         },
         temper: (el) => {
           store(temperLoot(save, el.dataset.item));
+          play("clink");
           party2(back, id);
         },
         convert: (el) => {
@@ -15770,10 +16096,44 @@ main.retro #tip {
         ascend: () => {
           store(ascend(save, id));
           party2(back, id);
+        },
+        deckstart: (el) => {
+          store({ ...save, deckStart: { ...save.deckStart ?? {}, [save.party.join("-")]: +el.dataset.start } });
+          party2(back, id);
+        },
+        autoname: (el) => {
+          const deck2 = deckFor(save, save.party);
+          const row = +el.dataset.row;
+          deck2[row] = { ...deck2[row], name: paradigmName(deck2[row].roles), custom: false };
+          store(keepDeck(save, save.party, deck2));
+          party2(back, id);
+        },
+        deckdefaults: () => {
+          store(keepDeck({ ...save, deckStart: { ...save.deckStart ?? {}, [save.party.join("-")]: 0 } }, save.party, defaultDeck(save.party)));
+          party2(back, id);
         }
       },
       back
     );
+    screen.querySelectorAll("[data-deck-role]").forEach((el) => {
+      el.onchange = () => {
+        const deck2 = deckFor(save, save.party);
+        const row = +el.dataset.row;
+        deck2[row].roles[+el.dataset.col] = el.value;
+        if (!deck2[row].custom) deck2[row].name = paradigmName(deck2[row].roles);
+        store(keepDeck(save, save.party, deck2));
+        party2(back, id);
+      };
+    });
+    screen.querySelectorAll("[data-deck-name]").forEach((el) => {
+      el.onchange = () => {
+        const deck2 = deckFor(save, save.party);
+        const row = +el.dataset.row;
+        deck2[row] = { ...deck2[row], name: cleanDeckName(el.value, deck2[row].name), custom: true };
+        store(keepDeck(save, save.party, deck2));
+        party2(back, id);
+      };
+    });
     const section = screen.querySelector(".pages section");
     if (section) section.scrollTop = keep2;
   }
@@ -15836,6 +16196,10 @@ main.retro #tip {
     <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."} \xB7 ${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."} \xB7 Ascension ${sheet2.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ""}
     <h3>Loadouts</h3>${loadouts}
+    <h3>Party matrix</h3>
+    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)))}
+    <h3>Paradigm deck</h3>
+    ${deckEditorHtml(save, save.party, deckFor(save, save.party), { nameOf: (who) => cast[who].name, levelOf: (who) => fighter(save, who).level, roleColor: (role3) => roles[role3].color })}
     <h3>Target Dummy</h3>
     <p class="fine">Deterministic headless fight. Same combat ticks and bot as the tests.</p>
     <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join("")}</div>
@@ -15874,7 +16238,7 @@ main.retro #tip {
       { next: done, party: () => party2(() => spoils2(gains, opened, done, haul)) },
       done
     );
-    if (rose.length || opened) play("stagger");
+    play("victory");
   }
   function enter(s2, n) {
     const node = stops[s2].nodes[n];

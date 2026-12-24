@@ -36,6 +36,7 @@ export const fresh = () => ({
   embers: {},
   vows: { ash: {}, io: {}, cal: {}, vex: {}, nia: {}, rue: {}, len: {} },
   decks: {},
+  deckStart: {},
   flags: {},
   beaten: {},
   seen: {},
@@ -141,6 +142,7 @@ export function battle(save, kind, { edge = false } = {}) {
     favor: !!save.flags.shrine,
     break: save.party.includes('cal'),
     power: levels[save.level].power * vigor(base.level) * depthPower(depth),
+    start: save.deckStart?.[save.party.join('-')] ?? 0,
   })
   s.team.forEach((p, i) => {
     p.hp = Math.max(1, roster[i].now)
@@ -442,6 +444,11 @@ export function restore(text, maps = null) {
   for (const [k, v] of Object.entries(obj(raw.flags))) if (v === true || Number.isFinite(v)) save.flags[k] = v
   for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save.beaten[k] = true
   for (const [k, d] of Object.entries(obj(raw.decks))) if (k.split('-').every((id) => people.includes(id)) && fits(d, k.split('-'))) save.decks[k] = d
+  save.deckStart = {}
+  for (const [k, n] of Object.entries(obj(raw.deckStart))) {
+    const ids = k.split('-')
+    if (ids.every((id) => people.includes(id)) && Number.isInteger(n) && n >= 0 && n < defaultDeck(ids).length) save.deckStart[k] = n
+  }
   save.coins = Math.round(num(raw.coins, 0, 99999) ?? 20)
   save.shards = Math.round(num(raw.shards, 0, 9999) ?? 0)
   save.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0

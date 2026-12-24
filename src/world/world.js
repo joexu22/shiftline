@@ -7,7 +7,8 @@ import { talk, listen, scenes, names, goal, errands } from './script.js'
 import { bake, paint, T } from './draw.js'
 import { figure, looks } from './people.js'
 import { menu, shopMenu } from './menu.js'
-import { play } from '../sfx.js'
+import { play, unlockAudio } from '../sfx.js'
+import { settings, toggleMute } from '../settings.js'
 import { rpgSaveKey } from '../playtest.js'
 import { restoreRpg } from '../rpg.js'
 import { noteFight, rolesOf } from '../bounties.js'
@@ -58,7 +59,7 @@ export function journey(host) {
   screen.style.zoom = 1
   screen.hidden = false
   screen.innerHTML = `<canvas class="view" role="img" aria-label="The world"></canvas>
-    <div class="hud"><div class="grace" title="Grace: powers use it. It comes back as you walk."><b>Grace</b><span></span></div><div class="purse"><i></i><span></span></div></div>
+    <div class="hud"><div class="grace" title="Grace: powers use it. It comes back as you walk."><b>Grace</b><span></span></div><div class="purse"><i></i><span></span></div><button class="mute" data-mute>${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button></div>
     <div class="powers" role="toolbar" aria-label="Powers"></div>
     <button class="open" aria-label="Menu">Menu <kbd>Esc</kbd></button>
     <div class="hint" hidden></div>
@@ -454,6 +455,7 @@ export function journey(host) {
   }
   let tallying = false
   async function tally(won, was) {
+    play('victory')
     tallying = true
     busy++
     const rows = won.gains
@@ -914,6 +916,13 @@ export function journey(host) {
   addEventListener('blur', drop)
   addEventListener('resize', resize)
   screen.onclick = (ev) => {
+    const mute = ev.target.closest('[data-mute]')
+    if (mute) {
+      unlockAudio()
+      toggleMute()
+      mute.textContent = `${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}`
+      return
+    }
     const p = ev.target.closest('[data-power]')
     if (p) return cast(p.dataset.power), p.blur()
     if (ev.target.closest('.open')) return ev.target.closest('.open').blur(), !busy && panel(menu)

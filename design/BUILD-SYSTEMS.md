@@ -56,7 +56,10 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Playtest jump harness, including synergy showcases: Virtue Bastion, Sin Crit-Burst, Debuff-Stagger Engine, Shift-Strike Chain, and Ascended Depth 10 Mythic. Any of the seven can be fielded.
 - Forge shows each affix roll range, percentile, and grade (`S` / `A` / `B` / `C`). One affix can be locked while the rest reroll. Gear tempers from +0 to +5, and a Mythic at +5 shows a Mythic Tempered line. A spare set piece, or a set token, converts that piece to another slot of the same set.
 - Bounty contracts sit on the Saltfoot menu and the climb map. Wins, staggers, bosses, dummy runs, and climb streaks fill them. Claims pay shards, coins, set tokens, or a guaranteed drop. Playtest writes only the playtest save.
-- `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`).
+- The Party sheet and Saltfoot Plans edit a custom paradigm deck: named formations, learned roles only, and a starting paradigm. The deck saves with the RPG save and with loadout slots, and the Target Dummy uses it.
+- The Party matrix shows level, Ascension, HP, ATK, MAG, DEF, speed, crit rating, set progress, resonance, Virtue/Sin lean, capstones, and synergy alerts.
+- Combat and forge cues are synthesized with the Web Audio API. Mute and volume persist in settings. Headless runs stay silent.
+- `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 
 Old `localStorage` saves keep working. Missing build fields fill with empty defaults. Damaged fields are dropped rather than trusted.

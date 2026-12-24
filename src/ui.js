@@ -23,7 +23,8 @@ import {
 import { beats, closing, setupBeat, beatStatus, coach } from './intro.js'
 import { soundtrack } from './music.js'
 import { arena, portrait, enemyX } from './arena.js'
-import { hear, play as sound } from './sfx.js'
+import { hear, play as sound, unlockAudio } from './sfx.js'
+import { settings, toggleMute } from './settings.js'
 import { letter } from './letters.js'
 import { embers } from './world/data.js'
 import { deckSaveKey } from './playtest.js'
@@ -707,6 +708,13 @@ $('edit').onclick = () => {
     reset()
   }
 }
+$('mute').onclick = () => {
+  unlockAudio()
+  const muted = toggleMute()
+  $('mute').textContent = muted ? 'Unmute' : 'Mute'
+  $('mute').setAttribute('aria-pressed', muted ? 'true' : 'false')
+}
+$('mute').textContent = settings.mute ? 'Unmute' : 'Mute'
 $('start').onclick = $('pause').onclick = play
 $('sentry').onclick = () => {
   if (mode === 'live' && sentry(s)) render()

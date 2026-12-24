@@ -735,6 +735,7 @@ export const fresh = () => ({
   done: false,
   party: ['ash', 'io', 'cal'],
   decks: {},
+  deckStart: {},
   best: {},
   level: 'standard',
   told: {},
@@ -907,8 +908,10 @@ export function fits(d, ids) {
     Array.isArray(d) &&
     d.length === base.length &&
     d.every(
-      (f, i) =>
-        f?.name === base[i].name &&
+      (f) =>
+        typeof f?.name === 'string' &&
+        f.name.trim() &&
+        f.name.length <= 24 &&
         Array.isArray(f.roles) &&
         f.roles.length === ids.length &&
         f.roles.every((r) => typeof r === 'string' && Object.hasOwn(roles, r)),
@@ -934,6 +937,7 @@ export function setup(save, s, n, ids = field(save, s, n).ids) {
     favor: s >= 2,
     break: s >= 3,
     power: levels[save.level].power * vigor(level) * depthPower(depth),
+    start: save.deckStart?.[ids.join('-')] ?? 0,
   })
 }
 export function record(save, s, n, time) {
@@ -961,6 +965,11 @@ export function restore(text) {
   for (const [k, d] of Object.entries(raw.decks ?? {})) {
     const ids = k.split('-')
     if (ids.length <= 3 && ids.every((id) => order.includes(id)) && fits(d, ids)) save.decks[k] = d
+  }
+  save.deckStart = {}
+  for (const [k, n] of Object.entries(raw.deckStart ?? {})) {
+    const ids = k.split('-')
+    if (ids.length <= 3 && ids.every((id) => order.includes(id)) && Number.isInteger(n) && n >= 0 && n < defaultDeck(ids).length) save.deckStart[k] = n
   }
   for (const [k, t] of Object.entries(raw.best ?? {}))
     if (/^\d\.\d$/.test(k) && Number.isFinite(t) && t > 0) save.best[k] = t

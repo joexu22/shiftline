@@ -53,6 +53,10 @@ import { TREES } from './specs.js'
 import { compareLoot, deltaHtml, sheetOf } from './build.js'
 import { dummyEnemy, dummyFromClimb, DUMMY_TIMES } from './dummy.js'
 import { LOADOUT_SLOTS } from './loadouts.js'
+import { cleanDeckName, deckEditorHtml, paradigmName } from './paradigm.js'
+import { matrixHtml, partyMatrix } from './matrix.js'
+import { toggleMute } from './settings.js'
+import { unlockAudio } from './sfx.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -176,6 +180,9 @@ function fightOn(config) {
 // The entry page asks for its music at once. Where the browser holds sound back, the
 // first key or click anywhere starts it, and also counts as pressing start.
 let started = false
+const unlock = () => unlockAudio()
+addEventListener('pointerdown', unlock, { once: true })
+addEventListener('keydown', unlock, { once: true })
 function title() {
   unified = false
   const place = save && (save.done ? 'Finished' : stops[save.at[0]]?.name)
@@ -469,7 +476,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
   show(
     'map',
     `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="bounties">Bounties</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="bounties">Bounties</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -489,6 +496,10 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       settings: () => options(() => map(at)),
       party: () => party(() => map(at)),
       bounties: () => bounties(() => map(at)),
+      mute: () => {
+        toggleMute()
+        map(at)
+      },
       town: () => leaveClimbToTown(),
       depth: (el) => {
         store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
@@ -592,6 +603,7 @@ function party(back, id = met(save)[0]) {
       },
       reroll: (el) => {
         store(rerollLoot(save, el.dataset.item, (save.lootSeq ?? 1) * 17 + (save.coins ?? 0)))
+        play('clink')
         party(back, id)
       },
       upgrade: (el) => {
@@ -612,6 +624,7 @@ function party(back, id = met(save)[0]) {
       },
       temper: (el) => {
         store(temperLoot(save, el.dataset.item))
+        play('clink')
         party(back, id)
       },
       convert: (el) => {
@@ -661,9 +674,43 @@ function party(back, id = met(save)[0]) {
         store(ascend(save, id))
         party(back, id)
       },
+      deckstart: (el) => {
+        store({ ...save, deckStart: { ...(save.deckStart ?? {}), [save.party.join('-')]: +el.dataset.start } })
+        party(back, id)
+      },
+      autoname: (el) => {
+        const deck = deckFor(save, save.party)
+        const row = +el.dataset.row
+        deck[row] = { ...deck[row], name: paradigmName(deck[row].roles), custom: false }
+        store(keepDeck(save, save.party, deck))
+        party(back, id)
+      },
+      deckdefaults: () => {
+        store(keepDeck({ ...save, deckStart: { ...(save.deckStart ?? {}), [save.party.join('-')]: 0 } }, save.party, defaultDeck(save.party)))
+        party(back, id)
+      },
     },
     back,
   )
+  screen.querySelectorAll('[data-deck-role]').forEach((el) => {
+    el.onchange = () => {
+      const deck = deckFor(save, save.party)
+      const row = +el.dataset.row
+      deck[row].roles[+el.dataset.col] = el.value
+      if (!deck[row].custom) deck[row].name = paradigmName(deck[row].roles)
+      store(keepDeck(save, save.party, deck))
+      party(back, id)
+    }
+  })
+  screen.querySelectorAll('[data-deck-name]').forEach((el) => {
+    el.onchange = () => {
+      const deck = deckFor(save, save.party)
+      const row = +el.dataset.row
+      deck[row] = { ...deck[row], name: cleanDeckName(el.value, deck[row].name), custom: true }
+      store(keepDeck(save, save.party, deck))
+      party(back, id)
+    }
+  })
   const section = screen.querySelector('.pages section')
   if (section) section.scrollTop = keep
 }
@@ -735,6 +782,10 @@ function climbBuild(id) {
     <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'} · ${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'} · Ascension ${sheet.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
     <h3>Loadouts</h3>${loadouts}
+    <h3>Party matrix</h3>
+    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)))}
+    <h3>Paradigm deck</h3>
+    ${deckEditorHtml(save, save.party, deckFor(save, save.party), { nameOf: (who) => cast[who].name, levelOf: (who) => fighter(save, who).level, roleColor: (role) => roles[role].color })}
     <h3>Target Dummy</h3>
     <p class="fine">Deterministic headless fight. Same combat ticks and bot as the tests.</p>
     <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
@@ -777,7 +828,7 @@ function spoils(gains, opened, done, haul = null) {
     { next: done, party: () => party(() => spoils(gains, opened, done, haul)) },
     done,
   )
-  if (rose.length || opened) play('stagger')
+  play('victory')
 }
 function enter(s, n) {
   const node = stops[s].nodes[n]

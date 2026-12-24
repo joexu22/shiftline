@@ -24,6 +24,9 @@ export function snapshotLoadout(save, id, name) {
       relic: save.wornLoot?.[id]?.relic ?? null,
     },
     socket: save.sockets?.[id] ?? null,
+    deck: Array.isArray(save.decks?.[(save.party ?? []).join('-')]) ? structuredClone(save.decks[(save.party ?? []).join('-')]) : null,
+    deckParty: [...(save.party ?? [])],
+    deckStart: save.deckStart?.[(save.party ?? []).join('-')] ?? 0,
   }
 }
 
@@ -35,6 +38,9 @@ export function validLoadout(raw, id) {
     specs: validTaken(id, raw.specs),
     wornLoot: Object.fromEntries(SLOTS.map((slot) => [slot, typeof worn[slot] === 'string' ? worn[slot] : null])),
     socket: typeof raw.socket === 'string' ? raw.socket : null,
+    deck: Array.isArray(raw.deck) ? raw.deck : null,
+    deckParty: Array.isArray(raw.deckParty) ? raw.deckParty.filter((who) => typeof who === 'string') : [],
+    deckStart: Number.isInteger(raw.deckStart) ? raw.deckStart : 0,
   }
 }
 
@@ -70,5 +76,12 @@ export function applyLoadout(save, id, pack, { level = 1, stacks = 0, people = [
     } else save.wornLoot[id][slot] = null
   }
   save.sockets[id] = pack.socket && (!save.embers || save.embers[pack.socket] === id) ? pack.socket : null
+  const party = save.party ?? []
+  if (pack.deck && pack.deckParty?.join('-') === party.join('-')) {
+    save.decks ??= {}
+    save.deckStart ??= {}
+    save.decks[party.join('-')] = structuredClone(pack.deck)
+    save.deckStart[party.join('-')] = Number.isInteger(pack.deckStart) ? pack.deckStart : 0
+  }
   return true
 }

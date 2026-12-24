@@ -13,6 +13,8 @@ import { compareLoot, deltaHtml, sheetDelta, sheetOf } from '../build.js'
 import { dummyEnemy, dummyFromWorld, DUMMY_TIMES } from '../dummy.js'
 import { LOADOUT_SLOTS } from '../loadouts.js'
 import { isPlaytest } from '../playtest.js'
+import { cleanDeckName, deckEditorHtml, paradigmName } from '../paradigm.js'
+import { matrixHtml, partyMatrix } from '../matrix.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
 const part = (xp, level) => (level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level)))
@@ -77,7 +79,7 @@ function live(el, render, on, keep = null) {
     }
   }
   el.onchange = (ev) => {
-    const b = ev.target.closest('select')
+    const b = ev.target.closest('select, [data-deck-name]')
     if (b) on.pick?.(b), paint()
   }
   paint()
@@ -247,6 +249,8 @@ export function menu(el, ctx) {
         ${S.canAscend(save, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ''}
         ${loadoutHtml(save, who)}
         </section><section>
+        <h3>Party matrix</h3>
+        ${matrixHtml(partyMatrix(save, save.party, S.fighter, S.deckOf(save)))}
         <h3>Target Dummy</h3>
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
@@ -275,19 +279,9 @@ export function menu(el, ctx) {
     },
     formations() {
       const d = S.deckOf(save)
-      return `<p class="lead">Six plans, shifted between in a fight with 1 to 6. A star is a home role, the strongest. A minus was never learned, and is 25% weaker.</p>
+      return `<p class="lead">Paradigm deck. Shift with 1 to 6. Only roles this person has learned are listed.</p>
         <div class="plan head" style="--n:${save.party.length}"><span></span>${save.party.map((id) => `<b>${names[id]}</b>`).join('')}</div>
-        ${d
-          .map(
-            (f, i) => `<div class="plan" style="--n:${save.party.length}"><span><kbd>${i + 1}</kbd> ${f.name}</span>${f.roles
-              .map((r, j) => {
-                const p = S.fighter(save, save.party[j])
-                return `<select data-row="${i}" data-col="${j}" data-k="f-${i}-${j}" aria-label="${f.name}, ${p.name}" style="color:${roles[r].color}">${Object.keys(roles).map((k) => `<option value="${k}" ${k === r ? 'selected' : ''}>${k}${k === p.home ? ' ★' : p.fit[k] ? '' : ' −'}</option>`).join('')}</select>`
-              })
-              .join('')}</div>`,
-          )
-          .join('')}
-        <button data-do="defaults" data-k="defaults">Restore defaults</button>`
+        ${deckEditorHtml(save, save.party, d, { nameOf: (id) => names[id], levelOf: (id) => S.levelIn(save, id), roleColor: (role) => roles[role].color })}`
     },
     bag() {
       const list = Object.keys(save.bag)
@@ -382,6 +376,7 @@ export function menu(el, ctx) {
       reroll: (b) => {
         const ok = S.rerollLoot(save, b.dataset.item, (save.lootSeq ?? 1) * 17 + save.coins)
         note = ok ? '' : 'Not enough coins or shards.'
+        if (ok) play('clink')
         ctx.changed()
         return ok ? 'coin' : false
       },
@@ -393,6 +388,7 @@ export function menu(el, ctx) {
       temper: (b) => {
         const ok = S.temperLoot(save, b.dataset.item)
         note = ok ? '' : 'Not enough shards, or this piece is already +5.'
+        if (ok) play('clink')
         ctx.changed()
         return ok ? 'coin' : false
       },
@@ -485,8 +481,32 @@ export function menu(el, ctx) {
       },
       pick: (b) => {
         const d = S.deckOf(save)
-        d[b.dataset.row].roles[b.dataset.col] = b.value
+        const row = +b.dataset.row
+        if (b.dataset.deckName != null || b.hasAttribute('data-deck-name')) {
+          d[row] = { ...d[row], name: cleanDeckName(b.value, d[row].name), custom: true }
+        } else {
+          d[row].roles[+b.dataset.col] = b.value
+          if (!d[row].custom) d[row].name = paradigmName(d[row].roles)
+        }
         S.keepDeck(save, d)
+      },
+      deckstart: (b) => {
+        save.deckStart ??= {}
+        save.deckStart[save.party.join('-')] = +b.dataset.start
+        ctx.changed()
+      },
+      autoname: (b) => {
+        const d = S.deckOf(save)
+        const row = +b.dataset.row
+        d[row] = { ...d[row], name: paradigmName(d[row].roles), custom: false }
+        S.keepDeck(save, d)
+        ctx.changed()
+      },
+      deckdefaults: () => {
+        S.keepDeck(save, defaultDeck(save.party))
+        save.deckStart ??= {}
+        save.deckStart[save.party.join('-')] = 0
+        ctx.changed()
       },
       defaults: () => S.keepDeck(save, defaultDeck(save.party)),
       use: (b) => {

@@ -336,6 +336,7 @@
 
 /* Map */
 .map header {
+  padding-top: 28px;
   color: #fff8ea;
 }
 .map header p {
@@ -1053,6 +1054,47 @@
 }
 .map-depth {
   margin: 0 0 12px;
+}
+.matrix {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.matrix-row {
+  display: grid;
+  grid-template-columns: 5.5em repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  font-size: 12px;
+}
+.matrix-row small,
+.matrix-row.head {
+  grid-column: 1 / -1;
+}
+.matrix-row.head {
+  display: grid;
+  grid-template-columns: 5.5em repeat(8, minmax(0, 1fr));
+  color: var(--deep);
+}
+.deck-plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 6px;
+}
+.deck-plan input {
+  width: 11em;
+}
+.deck-plan select,
+#screen.world .deck-plan select {
+  width: auto;
+  min-width: 4.5em;
+}
+.choices button {
+  margin: 0 4px 4px 0;
+}
+.alert {
+  color: var(--gold);
 }
 .pages {
   display: grid;

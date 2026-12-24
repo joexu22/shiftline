@@ -36,13 +36,14 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
   const custom = options.roster != null
   if (custom ? !rosterDeck(formations, roster) : !validDeck(formations))
     throw new Error('Invalid formations')
+  const start = Number.isInteger(options.start) && formations[options.start] ? options.start : 0
   const s = {
     deck: structuredClone(formations),
     enemy,
     time: 0,
     tick: 0,
     result: null,
-    active: 0,
+    active: start,
     lock: 0,
     recovery: 0,
     refresh: 0,
@@ -51,7 +52,7 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
       slots: rules.slots,
       ...p,
       id: i,
-      role: formations[0].roles[i],
+      role: formations[start].roles[i],
       hp: p.max,
       atb: 0,
       queued: 0,

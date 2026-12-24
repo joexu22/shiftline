@@ -82,6 +82,15 @@
   font-size: calc(var(--u) * 5.5);
   text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 #1a132e;
 }
+.world .hud .mute {
+  pointer-events: auto;
+  justify-self: start;
+  padding: 2px 6px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2e;
+  color: #fff8ea;
+  font: inherit;
+}
 .world .hud > div {
   display: flex;
   align-items: center;
@@ -958,6 +967,53 @@ main.retro #cast.danger {
 }
 #screen.world .plan select {
   padding-left: calc(var(--u) * 2);
+}
+#screen.world .matrix-row,
+#screen.world .matrix-row.head {
+  display: grid;
+  grid-template-columns: 8em repeat(8, minmax(3.2em, 1fr));
+  gap: 6px;
+  font-size: 0.72em;
+}
+#screen.world .matrix-row > small {
+  white-space: normal;
+}
+#screen.world .plan.deck-plan {
+  display: flex;
+  flex-wrap: wrap;
+  grid-template-columns: none;
+}
+#screen.world .deck-plan select {
+  width: auto;
+  min-width: 5em;
+  padding: calc(var(--u) * 2) calc(var(--u) * 2);
+  background: #120e22;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .deck-plan input {
+  width: 10em;
+  padding: calc(var(--u) * 1.5);
+  background: #120e22;
+  color: inherit;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .panel .choices button,
+#screen.world .deck-plan button,
+#screen.world .panel > button {
+  padding: calc(var(--u) * 2) calc(var(--u) * 2.5);
+  margin: 0 calc(var(--u) * 1.5) calc(var(--u) * 1.5) 0;
+  background: #2d2250;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .panel .choices button[aria-pressed='true'] {
+  background: #ffcf65;
+  color: #1a132e;
+}
+#screen.world .matrix-row small {
+  grid-column: 1 / -1;
+}
+#screen.world .matrix-row.head span:first-child {
+  grid-column: auto;
 }
 #screen.world .role {
   min-width: 0;

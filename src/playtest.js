@@ -127,6 +127,7 @@ export function climbCheckpoints() {
       })
     })
   })
+  list.push({ id: 'climb:gauntlet', mode: 'climb', group: 'Gauntlet', label: 'Boss rush', s: 0, n: 0, trial: false, gauntlet: true, level: 8 })
   return list
 }
 

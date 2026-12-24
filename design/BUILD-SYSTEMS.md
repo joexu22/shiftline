@@ -62,6 +62,10 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Victory and defeat screens show a fight breakdown. The last 10 runs stay on the RPG save, and Playtest keeps them off the main save.
 - The Codex reads uniques, sets, resonance, Depth affixes, and spec capstones from the live data tables.
 - The Relic shop on Saltfoot and the climb map sells shard pouches, set tokens, and mystery relics for coins, with rarity odds shown before purchase.
+- Gauntlet boss rush is on the climb map and in Playtest. Eight bosses run back to back. Each wave pays more coins, shards, set tokens, and Mythic chance. Between waves the player can read the fight breakdown, edit the paradigm deck, cash out, or push on. Best wave, highest Depth cleared, and fastest full clear stay on the RPG save. Playtest keeps those records off the main save.
+- Build codes export and import a party build. Playtest import may add the coded gear. The main save applies only specs the character can take, the paradigm deck, and gear already owned.
+- Settings and the Saltfoot system menu can export or import the save JSON after schema validation.
+- Esc closes Codex, Bounties, Relic shop, Runs, Gauntlet, and the Build Sheet.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

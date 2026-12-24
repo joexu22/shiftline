@@ -18,6 +18,9 @@ import { matrixHtml, partyMatrix } from '../matrix.js'
 import { runsHtml } from '../analytics.js'
 import { codexHtml, codexTabs } from '../codex.js'
 import { SHOP, buyShop, oddsTip, shopCost } from '../shop.js'
+import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from '../codes.js'
+import { restoreRpg } from '../rpg.js'
+import { maps } from './maps.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
 const part = (xp, level) => (level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level)))
@@ -48,6 +51,8 @@ const dummyHtml = (report) =>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p>
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(' · ') || 'No enemy affixes'}</p></div>`
     : '<p class="fine">Run the dummy to score this party’s current build.</p>'
+let buildDraft = ''
+let buildNote = ''
 const loadoutHtml = (save, who) =>
   `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` +
   Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
@@ -56,7 +61,9 @@ const loadoutHtml = (save, who) =>
       <button data-do="saveloadout" data-slot="${i}" data-k="save-loadout-${i}">Save</button>
       ${pack ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
       <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ''}</div>`
-  }).join('')
+  }).join('') +
+  `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Export build code</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
+   <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>${buildNote ? `<p class="fine">${buildNote}</p>` : ''}`
 
 // Draws, listens, and draws again, putting the highlight back where it was.
 function live(el, render, on, keep = null) {
@@ -101,6 +108,8 @@ export function menu(el, ctx) {
   let dummyReport = null
   let codexTab = 'uniques'
   let relicNote = ''
+  let saveDraft = ''
+  let saveNote = ''
   const person = (id, extra = '') => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? 'on' : ''}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names[id]}</span>${extra}</button>`
   const people = () => `<nav class="people">${save.party.map((id) => person(id, S.openVows(save, id) || S.openSpecs(save, id) ? '<em>!</em>' : '')).join('')}</nav>`
   const pages = {
@@ -341,6 +350,11 @@ export function menu(el, ctx) {
           .join('') || '<p class="fine">Nothing beaten yet.</p>'}</section></div>`
     },
     system: () => `<div class="list"><button data-do="close" data-k="close2" data-first>Back to the game</button>
+      <h3>Save backup</h3>
+      <textarea data-save-json rows="4" aria-label="Save JSON">${saveDraft}</textarea>
+      <button data-do="exportsave" data-k="export-save">Export save</button>
+      <button data-do="importsave" data-k="import-save">Import save</button>
+      ${saveNote ? `<p class="fine">${saveNote}</p>` : ''}
       <button data-do="options" data-k="options">Settings</button>
       <button data-do="restart" data-k="restart">Go back to the door<small>Puts every stone in this room back. Use it if you are stuck.</small></button>
       <button data-do="title" data-k="title">Save and quit to title</button></div>
@@ -422,6 +436,43 @@ export function menu(el, ctx) {
         note = ok ? '' : 'Need a set token, or a spare unlocked piece of the same set plus coins and shards. Take the piece off first.'
         ctx.changed()
         return ok ? 'coin' : false
+      },
+      exportbuild: () => {
+        buildDraft = exportBuildCode(save)
+        buildNote = 'Build code ready to copy.'
+      },
+      previewbuild: () => {
+        buildDraft = el.querySelector('[data-build-code]')?.value ?? buildDraft
+        const preview = previewBuildCode(buildDraft.trim())
+        buildNote = preview ? `Party ${preview.party.join(', ')} · ${preview.specs} specs · ${preview.loot} items · ${preview.decks} decks.` : 'That build code is not valid.'
+      },
+      importbuild: () => {
+        buildDraft = el.querySelector('[data-build-code]')?.value ?? buildDraft
+        const result = importBuildCode(save, buildDraft.trim(), {
+          playtest: isPlaytest(),
+          levelOf: (id) => S.levelIn(save, id),
+          stacksOf: (id) => save.ascend?.[id] ?? 0,
+        })
+        buildNote = result.ok ? 'Build imported.' : result.reason
+        ctx.changed()
+        return result.ok ? 'effect' : false
+      },
+      exportsave: () => {
+        saveDraft = exportSaveJson(save)
+        saveNote = 'Save JSON ready to copy.'
+      },
+      importsave: () => {
+        saveDraft = el.querySelector('[data-save-json]')?.value ?? saveDraft
+        const restored = importSaveJson(saveDraft, (text) => restoreRpg(text, maps))
+        if (!restored) {
+          saveNote = 'That save JSON is not valid.'
+          return false
+        }
+        for (const key of Object.keys(save)) delete save[key]
+        Object.assign(save, restored)
+        saveNote = 'Save restored.'
+        ctx.changed()
+        return 'effect'
       },
       codextab: (b) => {
         codexTab = b.dataset.tab

@@ -46,7 +46,7 @@ import {
   convertLoot,
   claimContract,
 } from './campaign.js'
-import { bulkSalvagePlan, BULK_RARITIES, convertCost, describeItem, DEPTHS, depthRewardTip, RARITY, rerollPrice, scaleEnemy, SLOTS, spareSetPiece, temperCost, upgradeCost } from './loot.js'
+import { BAG, bulkSalvagePlan, BULK_RARITIES, convertCost, describeItem, DEPTHS, depthRewardTip, RARITY, rerollPrice, rollItem, scaleEnemy, SLOTS, spareSetPiece, temperCost, upgradeCost } from './loot.js'
 import { BOUNTIES, bountyReady, noteDummy, noteFight, rolesOf } from './bounties.js'
 import { affixBadges } from './foeaffix.js'
 import { TREES } from './specs.js'
@@ -60,6 +60,8 @@ import { unlockAudio } from './sfx.js'
 import { breakdownHtml, recordRun, runsHtml, summarizeFight } from './analytics.js'
 import { codexHtml, codexTabs } from './codex.js'
 import { SHOP, buyShop, oddsTip, shopCost } from './shop.js'
+import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
+import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from './codes.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -87,7 +89,7 @@ import {
   rpgSaveKey,
   writeStore,
 } from './playtest.js'
-import { asClimb, fromClimb, loadCampaign, openStair, RPG_KEY } from './rpg.js'
+import { asClimb, fromClimb, loadCampaign, openStair, restoreRpg, RPG_KEY } from './rpg.js'
 
 // The acted tales are still a draft. Set this to false for the original prose prologues.
 const ACTED = true
@@ -315,6 +317,12 @@ function startPlaytest(opts) {
   }
   unified = false
   store(made)
+  if (point.gauntlet) {
+    made.party = playtestPick.party?.length === 3 ? playtestPick.party : ['ash', 'io', 'cal']
+    made.playtestAll = true
+    store(made)
+    return gauntletLobby(() => map(0))
+  }
   if (point.trial) return fight(point.s, point.n, field(made, point.s, point.n).ids)
   enter(point.s, point.n)
 }
@@ -479,7 +487,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
   show(
     'map',
     `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -502,6 +510,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       codex: () => codex(() => map(at)),
       runs: () => runs(() => map(at)),
       relics: () => relics(() => map(at)),
+      gauntlet: () => gauntletLobby(() => map(at)),
       mute: () => {
         toggleMute()
         map(at)
@@ -521,6 +530,113 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
 // How far into the current level someone is, from 0 to 1.
 const part = (xp, level) =>
   level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level))
+let buildDraft = ''
+let buildNote = ''
+let gauntletRun = null
+function gauntletLobby(back) {
+  const records = save.gauntletRecords ?? { bestWave: 0, highestDepth: -1, fastestClear: null }
+  const depth = save.depth ?? 0
+  show(
+    'party',
+    `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Gauntlet</h2>
+    <p>Eight bosses, back to back, at Depth ${depth}. Rewards rise each wave.</p>
+    <p class="fine">Best wave ${records.bestWave} · Highest depth ${records.highestDepth < 0 ? 'none' : records.highestDepth} · Fastest clear ${records.fastestClear == null ? 'none' : records.fastestClear + 's'}</p>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${depth === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
+    <button class="main" data-do="startgauntlet">Start gauntlet</button></div>`,
+    {
+      back,
+      depth: (el) => {
+        store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
+        gauntletLobby(back)
+      },
+      startgauntlet: () => {
+        gauntletRun = { wave: 0, depth: save.depth ?? 0, time: 0, back }
+        gauntletFight()
+      },
+    },
+    back,
+  )
+}
+function gauntletIds() {
+  return save.party?.length === 3 ? save.party : field(save, gauntletWaves()[0].s, gauntletWaves()[0].n).ids
+}
+function gauntletFight() {
+  const waves = gauntletWaves()
+  const wave = waves[gauntletRun.wave]
+  const ids = gauntletIds()
+  fightOn({
+    kind: 'climb',
+    title: `Gauntlet ${gauntletRun.wave + 1} · ${wave.title}`,
+    brief: '',
+    scene: stops[wave.s].scene,
+    back: 'Leave gauntlet',
+    fixedDeck: false,
+    make: () => setup(save, wave.s, wave.n, ids),
+    onEdit: () => party(() => gauntletFight(), ids[0]),
+    onLeave: (state) => {
+      if (state?.result === 'defeat' || state?.result === 'timeout') {
+        const next = structuredClone(save)
+        recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: false }))
+        noteGauntlet(next, { wave: gauntletRun.wave, depth: gauntletRun.depth, cleared: false, seconds: gauntletRun.time })
+        store(next)
+        gauntletRun = null
+        return defeat(() => map(0))
+      }
+      gauntletRun = null
+      map(0)
+    },
+    onWin: (state) => {
+      const next = structuredClone(save)
+      const reward = waveReward(gauntletRun.wave + 1, gauntletRun.depth)
+      next.coins = (next.coins ?? 0) + reward.coins
+      next.shards = (next.shards ?? 0) + reward.shards
+      next.setTokens = (next.setTokens ?? 0) + reward.token
+      let drop = null
+      if ((next.loot?.length ?? 0) < BAG && Math.random() < reward.mythic) {
+        const seq = next.lootSeq ?? 1
+        next.lootSeq = seq + 1
+        drop = rollItem({ seed: seq * 23 + gauntletRun.wave, id: `loot-${seq}`, rarity: 'mythic', ilvl: 6 + gauntletRun.wave, depth: gauntletRun.depth, boss: true })
+        next.loot = [...(next.loot ?? []), drop]
+      }
+      gauntletRun.time += state.time
+      recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }))
+      const last = gauntletRun.wave + 1 >= waves.length
+      noteGauntlet(next, { wave: gauntletRun.wave + 1, depth: gauntletRun.depth, cleared: last, seconds: gauntletRun.time })
+      store(next)
+      gauntletWave(reward, drop, last)
+    },
+  })
+}
+function gauntletWave(reward, drop, last) {
+  show(
+    'party',
+    `<header><h2></h2><button data-do="cash">Cash out</button></header>
+    <div class="sheet bounty-sheet"><h2>${last ? 'Gauntlet clear' : 'Wave clear'}</h2>
+    <p>+${reward.coins} coins · +${reward.shards} shards${reward.token ? ' · +1 set token' : ''}${drop ? ` · ${drop.name}` : ''}</p>
+    ${breakdownHtml(save.runs?.[0])}
+    <div class="choices">
+      <button data-do="deck">Paradigm deck</button>
+      ${last ? '' : '<button class="main" data-do="next">Next wave</button>'}
+      <button data-do="cash">Cash out</button>
+    </div></div>`,
+    {
+      deck: () => party(() => gauntletWave(reward, drop, last)),
+      next: () => {
+        gauntletRun.wave++
+        gauntletFight()
+      },
+      cash: () => {
+        gauntletRun = null
+        map(0)
+      },
+    },
+    () => {
+      gauntletRun = null
+      map(0)
+    },
+  )
+}
 let codexTab = 'uniques'
 let relicNote = ''
 function codex(back) {
@@ -726,6 +842,29 @@ function party(back, id = met(save)[0]) {
         party(back, id)
       },
       codex: () => codex(() => party(back, id)),
+      exportbuild: () => {
+        buildDraft = exportBuildCode(save)
+        buildNote = 'Build code ready to copy.'
+        party(back, id)
+      },
+      previewbuild: () => {
+        buildDraft = screen.querySelector('[data-build-code]')?.value ?? buildDraft
+        const preview = previewBuildCode(buildDraft.trim())
+        buildNote = preview ? `Party ${preview.party.join(', ')} · ${preview.specs} specs · ${preview.loot} items · ${preview.decks} decks.` : 'That build code is not valid.'
+        party(back, id)
+      },
+      importbuild: () => {
+        buildDraft = screen.querySelector('[data-build-code]')?.value ?? buildDraft
+        const next = structuredClone(save)
+        const result = importBuildCode(next, buildDraft.trim(), {
+          playtest: isPlaytest(),
+          levelOf: (who) => fighter(next, who).level,
+          stacksOf: (who) => next.ascend?.[who] ?? 0,
+        })
+        buildNote = result.ok ? 'Build imported.' : result.reason
+        if (result.ok) store(next)
+        party(back, id)
+      },
       dummytime: (el) => {
         dummySec = +el.dataset.sec
         party(back, id)
@@ -855,6 +994,10 @@ function climbBuild(id) {
     <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'} · ${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'} · Ascension ${sheet.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
     <h3>Loadouts</h3>${loadouts}
+    <h3>Build code</h3>
+    <p class="fine"><button data-do="exportbuild">Export build code</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
+    <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>
+    ${buildNote ? `<p class="fine">${buildNote}</p>` : ''}
     <h3>Recent runs</h3>
     ${runsHtml(save.runs)}
     <p class="fine"><button data-do="codex">Open Codex</button></p>
@@ -1201,6 +1344,10 @@ function options(back, focusOn = null, walking = null) {
       .join('')}</div></section>` : ''}
     ${document.fullscreenEnabled ? `<section><h3>Screen</h3><div class="choices two"><button data-do="window" aria-pressed="${!full}"><b>Window</b></button><button data-do="full" aria-pressed="${full}"><b>Full screen</b></button></div></section>` : ''}
     <section class="controls">${walking ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}<h3>${walking ? 'Fighting' : 'Controls'}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl></section>
+    <section><h3>Save backup</h3>
+      <textarea data-save-json rows="4" aria-label="Save JSON"></textarea>
+      <div class="choices"><button data-do="exportsave">Export save</button><button data-do="importsave">Import save</button></div>
+      <p class="fine" data-save-note></p></section>
     <button class="done" data-do="back">Done</button></div>`,
     {
       back: () => {
@@ -1214,6 +1361,34 @@ function options(back, focusOn = null, walking = null) {
       },
       full: () => document.documentElement.requestFullscreen().then(() => options(back, '[data-do=full]', walking), () => {}),
       window: () => document.fullscreenElement && document.exitFullscreen().then(() => options(back, '[data-do=window]', walking)),
+      exportsave: () => {
+        const box = screen.querySelector('[data-save-json]')
+        const current = unified && rpg ? rpg : walking ?? save
+        if (box) box.value = exportSaveJson(current)
+        const note = screen.querySelector('[data-save-note]')
+        if (note) note.textContent = 'Save JSON ready to copy.'
+      },
+      importsave: () => {
+        const text = screen.querySelector('[data-save-json]')?.value ?? ''
+        const note = screen.querySelector('[data-save-note]')
+        if (walking || unified) {
+          const restored = importSaveJson(text, (raw) => restoreRpg(raw, maps))
+          if (!restored) {
+            if (note) note.textContent = 'That save JSON is not valid.'
+            return
+          }
+          storeRpg(restored)
+          if (note) note.textContent = 'Save restored.'
+          return
+        }
+        const restored = importSaveJson(text, restore)
+        if (!restored) {
+          if (note) note.textContent = 'That save JSON is not valid.'
+          return
+        }
+        store(restored)
+        if (note) note.textContent = 'Save restored.'
+      },
     },
     () => {
       sample?.pause()

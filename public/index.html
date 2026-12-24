@@ -1714,8 +1714,28 @@ main.danger-cast #cast.danger {
 
 /* Map */
 .map header {
-  padding-top: 28px;
+  padding-top: 48px;
   color: #fff8ea;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+textarea[data-build-code],
+textarea[data-save-json] {
+  width: 100%;
+  margin: 6px 0;
+}
+@media (max-width: 820px) {
+  .map .columns {
+    grid-template-columns: 1fr;
+  }
+  .break-row {
+    grid-template-columns: 1fr;
+  }
+  .pages {
+    grid-template-columns: 1fr;
+  }
 }
 .map header p {
   color: var(--muted);
@@ -6805,19 +6825,19 @@ main.retro #tip {
     }
     return out2;
   }
-  function applyLoadout(save2, id, pack, { level = 1, stacks = 0, people: people2 = [] } = {}) {
-    if (!pack) return false;
+  function applyLoadout(save2, id, pack2, { level = 1, stacks = 0, people: people2 = [] } = {}) {
+    if (!pack2) return false;
     save2.specs ??= {};
     save2.wornLoot ??= {};
     save2.sockets ??= {};
     save2.specs[id] = [];
-    for (const node of pack.specs ?? []) {
+    for (const node of pack2.specs ?? []) {
       if (canTake(id, node, save2.specs[id], level, stacks)) save2.specs[id] = takeNode(id, node, save2.specs[id], level, stacks);
     }
     save2.wornLoot[id] ??= { weapon: null, armor: null, relic: null };
     const bag = new Set((save2.loot ?? []).map((item) => item.id));
     for (const slot of SLOTS2) {
-      const itemId = pack.wornLoot?.[slot];
+      const itemId = pack2.wornLoot?.[slot];
       const item = (save2.loot ?? []).find((x) => x.id === itemId);
       if (itemId && item && item.slot === slot && bag.has(itemId)) {
         for (const who of people2) {
@@ -6826,13 +6846,13 @@ main.retro #tip {
         save2.wornLoot[id][slot] = itemId;
       } else save2.wornLoot[id][slot] = null;
     }
-    save2.sockets[id] = pack.socket && (!save2.embers || save2.embers[pack.socket] === id) ? pack.socket : null;
+    save2.sockets[id] = pack2.socket && (!save2.embers || save2.embers[pack2.socket] === id) ? pack2.socket : null;
     const party3 = save2.party ?? [];
-    if (pack.deck && pack.deckParty?.join("-") === party3.join("-")) {
+    if (pack2.deck && pack2.deckParty?.join("-") === party3.join("-")) {
       save2.decks ??= {};
       save2.deckStart ??= {};
-      save2.decks[party3.join("-")] = structuredClone(pack.deck);
-      save2.deckStart[party3.join("-")] = Number.isInteger(pack.deckStart) ? pack.deckStart : 0;
+      save2.decks[party3.join("-")] = structuredClone(pack2.deck);
+      save2.deckStart[party3.join("-")] = Number.isInteger(pack2.deckStart) ? pack2.deckStart : 0;
     }
     return true;
   }
@@ -6988,6 +7008,42 @@ main.retro #tip {
     return list.map(
       (run2) => `<div class="codex-row"><b>${run2.win ? "Won" : "Lost"} \xB7 ${run2.title}</b><span>Depth ${run2.depth} \xB7 ${run2.time}s \xB7 ${run2.dps} DPS \xB7 ${run2.staggers} staggers \xB7 ${run2.shifts} shifts \xB7 ${run2.damage} damage</span></div>`
     ).join("");
+  }
+
+  // src/gauntlet.js
+  function gauntletWaves() {
+    return stops.flatMap(
+      (stop, s2) => stop.nodes.flatMap((node, n) => node.type === "boss" ? [{ s: s2, n, title: node.title, who: stop.who ?? null }] : [])
+    );
+  }
+  var emptyRecords = () => ({ bestWave: 0, highestDepth: -1, fastestClear: null });
+  function validRecords(raw) {
+    const out2 = emptyRecords();
+    if (!raw || typeof raw !== "object") return out2;
+    if (Number.isInteger(raw.bestWave) && raw.bestWave >= 0) out2.bestWave = Math.min(20, raw.bestWave);
+    if (Number.isInteger(raw.highestDepth) && raw.highestDepth >= -1) out2.highestDepth = Math.min(10, raw.highestDepth);
+    if (Number.isFinite(raw.fastestClear) && raw.fastestClear > 0) out2.fastestClear = Math.round(raw.fastestClear * 10) / 10;
+    return out2;
+  }
+  function waveReward(wave, depth = 0) {
+    const n = Math.max(1, wave | 0);
+    const d = Math.max(0, depth | 0);
+    return {
+      coins: Math.round((24 + n * 10) * (1 + d * 0.18) * (1 + n * 0.15)),
+      shards: 1 + Math.floor(n / 2) + Math.floor(d / 3),
+      token: n % 3 === 0 ? 1 : 0,
+      mythic: Math.min(0.55, 0.04 + n * 0.04 + d * 0.02)
+    };
+  }
+  function noteGauntlet(save2, { wave, depth, cleared: cleared2, seconds }) {
+    save2.gauntletRecords = validRecords(save2.gauntletRecords);
+    const records = save2.gauntletRecords;
+    records.bestWave = Math.max(records.bestWave, wave | 0);
+    if (cleared2) {
+      records.highestDepth = Math.max(records.highestDepth, depth | 0);
+      if (records.fastestClear == null || seconds < records.fastestClear) records.fastestClear = Math.round(seconds * 10) / 10;
+    }
+    return records;
   }
 
   // src/campaign.js
@@ -7689,6 +7745,7 @@ main.retro #tip {
     decks: {},
     deckStart: {},
     runs: [],
+    gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
     best: {},
     level: "standard",
     told: {},
@@ -7941,11 +7998,12 @@ main.retro #tip {
     save2.bounties = validBounties(raw.bounties);
     save2.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0;
     save2.runs = validRuns(raw.runs);
+    save2.gauntletRecords = validRecords(raw.gauntletRecords);
     for (const id of order) {
-      for (const pack of save2.loadouts[id]) {
-        if (!pack) continue;
+      for (const pack2 of save2.loadouts[id]) {
+        if (!pack2) continue;
         for (const slot of ["weapon", "armor", "relic"]) {
-          if (pack.wornLoot[slot] && !ids.has(pack.wornLoot[slot])) pack.wornLoot[slot] = null;
+          if (pack2.wornLoot[slot] && !ids.has(pack2.wornLoot[slot])) pack2.wornLoot[slot] = null;
         }
       }
     }
@@ -8011,17 +8069,17 @@ main.retro #tip {
     return { ...save2, loadouts };
   }
   function nameLoadout(save2, id, index, name) {
-    const pack = save2.loadouts?.[id]?.[index];
-    if (!pack) return save2;
+    const pack2 = save2.loadouts?.[id]?.[index];
+    if (!pack2) return save2;
     const loadouts = structuredClone(save2.loadouts);
-    loadouts[id][index] = { ...pack, name: cleanName(name, pack.name) };
+    loadouts[id][index] = { ...pack2, name: cleanName(name, pack2.name) };
     return { ...save2, loadouts };
   }
   function loadLoadout(save2, id, index) {
-    const pack = save2.loadouts?.[id]?.[index];
-    if (!pack) return save2;
+    const pack2 = save2.loadouts?.[id]?.[index];
+    if (!pack2) return save2;
     const next = structuredClone(save2);
-    applyLoadout(next, id, pack, { level: fighter(next, id).level, stacks: next.ascend?.[id] ?? 0, people: order });
+    applyLoadout(next, id, pack2, { level: fighter(next, id).level, stacks: next.ascend?.[id] ?? 0, people: order });
     return next;
   }
   function payClimb(save2, cost) {
@@ -8192,6 +8250,7 @@ main.retro #tip {
     bounties: emptyBounties(),
     setTokens: 0,
     runs: [],
+    gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
     grace: 12,
     lamp: null,
     level: "standard",
@@ -8428,15 +8487,15 @@ main.retro #tip {
     return true;
   }
   function nameLoadout2(save2, id, index, name) {
-    const pack = save2.loadouts?.[id]?.[index];
-    if (!pack) return false;
-    pack.name = cleanName(name, pack.name);
+    const pack2 = save2.loadouts?.[id]?.[index];
+    if (!pack2) return false;
+    pack2.name = cleanName(name, pack2.name);
     return true;
   }
   function loadLoadout2(save2, id, index) {
-    const pack = save2.loadouts?.[id]?.[index];
-    if (!pack) return false;
-    return applyLoadout(save2, id, pack, { level: levelIn(save2, id), stacks: save2.ascend?.[id] ?? 0, people });
+    const pack2 = save2.loadouts?.[id]?.[index];
+    if (!pack2) return false;
+    return applyLoadout(save2, id, pack2, { level: levelIn(save2, id), stacks: save2.ascend?.[id] ?? 0, people });
   }
   function pay(save2, cost) {
     if ((save2.coins ?? 0) < cost.coins || (save2.shards ?? 0) < cost.shards) return false;
@@ -8601,11 +8660,12 @@ main.retro #tip {
     save2.bounties = validBounties(raw.bounties);
     save2.setTokens = Math.round(num2(raw.setTokens, 0, 999) ?? 0);
     save2.runs = validRuns(raw.runs);
+    save2.gauntletRecords = validRecords(raw.gauntletRecords);
     for (const id of people) {
-      for (const pack of save2.loadouts[id]) {
-        if (!pack) continue;
+      for (const pack2 of save2.loadouts[id]) {
+        if (!pack2) continue;
         for (const slot of ["weapon", "armor", "relic"]) {
-          if (pack.wornLoot[slot] && !ids.has(pack.wornLoot[slot])) pack.wornLoot[slot] = null;
+          if (pack2.wornLoot[slot] && !ids.has(pack2.wornLoot[slot])) pack2.wornLoot[slot] = null;
         }
       }
     }
@@ -9083,6 +9143,90 @@ main.retro #tip {
     const rolled = rollItem({ seed, id: `loot-${seq}`, slot: item.slot, ilvl: 4 + terrace, depth });
     save2.loot = [...save2.loot ?? [], rolled];
     return { ok: true, item: rolled, text: `${rolled.name} \xB7 ${rolled.rarity} \xB7 ${describeItem(rolled)}` };
+  }
+
+  // src/codes.js
+  var PREFIX = "SL1.";
+  var pack = (value) => PREFIX + btoa(unescape(encodeURIComponent(JSON.stringify(value))));
+  var unpack = (code) => JSON.parse(decodeURIComponent(escape(atob(code.slice(PREFIX.length)))));
+  function exportBuildCode(save2) {
+    return pack({
+      v: 1,
+      party: [...save2.party ?? []],
+      specs: save2.specs ?? {},
+      wornLoot: save2.wornLoot ?? {},
+      sockets: save2.sockets ?? {},
+      decks: save2.decks ?? {},
+      deckStart: save2.deckStart ?? {},
+      loot: (save2.loot ?? []).filter(validItem)
+    });
+  }
+  function parseBuildCode(code) {
+    if (typeof code !== "string" || !code.startsWith(PREFIX) || code.length > 2e4) return null;
+    try {
+      const raw = unpack(code.trim());
+      if (!raw || raw.v !== 1 || !Array.isArray(raw.party)) return null;
+      return raw;
+    } catch {
+      return null;
+    }
+  }
+  function previewBuildCode(code) {
+    const raw = parseBuildCode(code);
+    if (!raw) return null;
+    const specs = Object.values(raw.specs ?? {}).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0);
+    return { party: raw.party, specs, loot: Array.isArray(raw.loot) ? raw.loot.length : 0, decks: Object.keys(raw.decks ?? {}).length };
+  }
+  function importBuildCode(save2, code, { playtest = false, levelOf: levelOf2, stacksOf } = {}) {
+    const raw = parseBuildCode(code);
+    if (!raw) return { ok: false, reason: "That build code is not valid." };
+    if (playtest && Array.isArray(raw.loot)) {
+      const have = new Set((save2.loot ?? []).map((item) => item.id));
+      for (const item of raw.loot) if (validItem(item) && !have.has(item.id)) save2.loot = [...save2.loot ?? [], item];
+    }
+    const owned = new Set((save2.loot ?? []).map((item) => item.id));
+    for (const id of raw.party) {
+      if (!save2.specs?.[id] && !raw.specs?.[id]) continue;
+      const wanted = Array.isArray(raw.specs?.[id]) ? raw.specs[id] : [];
+      let taken = [];
+      const level = levelOf2?.(id) ?? 1;
+      const stacks = stacksOf?.(id) ?? 0;
+      for (const node of wanted) if (canTake(id, node, taken, level, stacks)) taken = takeNode(id, node, taken, level, stacks);
+      save2.specs ??= {};
+      save2.specs[id] = taken;
+      const worn = raw.wornLoot?.[id] ?? {};
+      save2.wornLoot ??= {};
+      save2.wornLoot[id] = { weapon: null, armor: null, relic: null };
+      for (const slot of ["weapon", "armor", "relic"]) {
+        const itemId = worn[slot];
+        const item = (save2.loot ?? []).find((piece) => piece.id === itemId);
+        if (itemId && owned.has(itemId) && item?.slot === slot) save2.wornLoot[id][slot] = itemId;
+      }
+      if (typeof raw.sockets?.[id] === "string") {
+        save2.sockets ??= {};
+        save2.sockets[id] = raw.sockets[id];
+      }
+    }
+    save2.decks ??= {};
+    for (const [key2, deck2] of Object.entries(raw.decks ?? {})) {
+      const ids = key2.split("-");
+      if (fits(deck2, ids)) save2.decks[key2] = deck2;
+    }
+    save2.deckStart ??= {};
+    for (const [key2, start] of Object.entries(raw.deckStart ?? {})) if (Number.isInteger(start)) save2.deckStart[key2] = start;
+    return { ok: true, preview: previewBuildCode(code) };
+  }
+  function exportSaveJson(save2) {
+    return JSON.stringify(save2);
+  }
+  function importSaveJson(text, restore3) {
+    if (typeof text !== "string" || !text.trim()) return null;
+    try {
+      JSON.parse(text);
+    } catch {
+      return null;
+    }
+    return restore3(text);
   }
 
   // src/letters.js
@@ -11329,6 +11473,7 @@ main.retro #tip {
         });
       });
     });
+    list.push({ id: "climb:gauntlet", mode: "climb", group: "Gauntlet", label: "Boss rush", s: 0, n: 0, trial: false, gauntlet: true, level: 8 });
     return list;
   }
   var journeySpot = (map2, spot) => {
@@ -14071,6 +14216,135 @@ main.retro #tip {
     }
   }
 
+  // src/rpg.js
+  var RPG_KEY = "shiftline-rpg-v1";
+  var LEGACY_WORLD_KEY = "shiftline-world-v1";
+  var LEGACY_CLIMB_KEY = "shiftline-climb-v1";
+  function freshRpg() {
+    return fresh2();
+  }
+  function restoreRpg(text, mapTable = maps) {
+    if (!text) return null;
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return null;
+    }
+    if (!raw || typeof raw !== "object") return null;
+    if (raw.v === 1 && raw.map) return restore2(text, mapTable);
+    if (raw.v === 2) return restore2(text, mapTable);
+    return null;
+  }
+  function migrateLegacy({ world = null, climb = null } = {}, mapTable = maps) {
+    const rpg2 = world ? restore2(typeof world === "string" ? world : JSON.stringify(world), mapTable) : freshRpg();
+    if (!rpg2) return null;
+    if (climb) {
+      const old = restore(typeof climb === "string" ? climb : JSON.stringify(climb));
+      if (old) {
+        rpg2.climbAt = old.at;
+        rpg2.climbDone = old.done;
+        rpg2.best = old.best ?? {};
+        rpg2.told = old.told ?? {};
+        rpg2.climbVows = old.vows ?? {};
+        rpg2.climbParty = old.party ?? rpg2.climbParty;
+        if (!world) {
+          rpg2.flags.stair = true;
+          rpg2.flags.bell = true;
+          rpg2.flags.arrived = true;
+          rpg2.party = ["ash", "io", "cal"];
+          rpg2.met = [...order];
+          rpg2.place = "climb";
+          for (const id of order) {
+            if (old.xp?.[id] != null) rpg2.xp[id] = old.xp[id];
+            if (old.specs?.[id]) rpg2.specs[id] = old.specs[id];
+            if (old.ascend?.[id] != null) rpg2.ascend[id] = old.ascend[id];
+          }
+          rpg2.coins = old.coins ?? rpg2.coins;
+          rpg2.shards = old.shards ?? rpg2.shards;
+          rpg2.depth = old.depth ?? 0;
+          rpg2.loot = old.loot ?? [];
+          rpg2.wornLoot = old.wornLoot ?? rpg2.wornLoot;
+          rpg2.lootSeq = old.lootSeq ?? 1;
+          rpg2.level = old.level ?? rpg2.level;
+        }
+      }
+    }
+    if (rpg2.flags?.stair) {
+      rpg2.met = people.filter((id) => rpg2.party.includes(id) || (rpg2.met ?? []).includes(id) || ["ash", "io", "cal"].includes(id));
+    }
+    rpg2.v = 2;
+    return rpg2;
+  }
+  function asClimb(rpg2) {
+    return {
+      ...rpg2,
+      at: rpg2.climbAt ?? [0, 0],
+      done: !!rpg2.climbDone,
+      vows: rpg2.climbVows ?? {},
+      party: rpg2.climbParty ?? ["ash", "io", "cal"],
+      unified: true
+    };
+  }
+  function fromClimb(rpg2, climb) {
+    const next = {
+      ...rpg2,
+      xp: { ...rpg2.xp, ...climb.xp },
+      specs: { ...rpg2.specs, ...climb.specs },
+      ascend: { ...rpg2.ascend, ...climb.ascend },
+      wornLoot: climb.wornLoot ?? rpg2.wornLoot,
+      loot: climb.loot ?? rpg2.loot,
+      lootSeq: climb.lootSeq ?? rpg2.lootSeq,
+      coins: climb.coins ?? rpg2.coins,
+      shards: climb.shards ?? rpg2.shards,
+      depth: climb.depth ?? rpg2.depth,
+      loadouts: climb.loadouts ?? rpg2.loadouts,
+      bounties: climb.bounties ?? rpg2.bounties,
+      setTokens: climb.setTokens ?? rpg2.setTokens,
+      runs: climb.runs ?? rpg2.runs,
+      gauntletRecords: climb.gauntletRecords ?? rpg2.gauntletRecords,
+      level: climb.level ?? rpg2.level,
+      decks: { ...rpg2.decks, ...climb.decks },
+      deckStart: { ...rpg2.deckStart ?? {}, ...climb.deckStart ?? {} },
+      climbAt: climb.at ?? rpg2.climbAt,
+      climbDone: !!climb.done,
+      climbParty: climb.party ?? rpg2.climbParty,
+      climbVows: climb.vows ?? rpg2.climbVows,
+      best: climb.best ?? rpg2.best,
+      told: climb.told ?? rpg2.told,
+      place: "climb"
+    };
+    const met2 = new Set(next.met ?? next.party);
+    for (const id of order) {
+      const s2 = stops.findIndex((t) => t.who === id);
+      if (id === "ash" || next.party.includes(id)) met2.add(id);
+      if (s2 >= 0 && (next.climbDone || next.climbAt[0] > s2 || next.climbAt[0] === s2 && next.climbAt[1] > 0)) met2.add(id);
+    }
+    next.met = people.filter((id) => met2.has(id));
+    return next;
+  }
+  function openStair(rpg2) {
+    const next = { ...rpg2, flags: { ...rpg2.flags, stair: true, bell: true }, place: "climb" };
+    next.met = people.filter((id) => next.party.includes(id) || ["ash", "io", "cal"].includes(id) || (next.met ?? []).includes(id));
+    if (!next.climbAt) next.climbAt = [0, 0];
+    return next;
+  }
+  function loadCampaign(storage, mapTable = maps) {
+    const read2 = (key2) => {
+      try {
+        return storage.getItem(key2);
+      } catch {
+        return null;
+      }
+    };
+    const current = restoreRpg(read2(RPG_KEY), mapTable);
+    if (current) return current;
+    const world = read2(LEGACY_WORLD_KEY);
+    const climb = read2(LEGACY_CLIMB_KEY);
+    if (!world && !climb) return null;
+    return migrateLegacy({ world, climb }, mapTable);
+  }
+
   // src/world/menu.js
   var role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`;
   var part = (xp, level) => level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level));
@@ -14092,13 +14366,16 @@ main.retro #tip {
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p>
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(" \xB7 ") || "No enemy affixes"}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
+  var buildDraft = "";
+  var buildNote = "";
   var loadoutHtml = (save2, who) => `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` + Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
-    const pack = save2.loadouts?.[who]?.[i];
-    return `<div class="row loadout"><b>${pack ? esc2(pack.name) : "Empty slot " + (i + 1)}</b>
+    const pack2 = save2.loadouts?.[who]?.[i];
+    return `<div class="row loadout"><b>${pack2 ? esc2(pack2.name) : "Empty slot " + (i + 1)}</b>
       <button data-do="saveloadout" data-slot="${i}" data-k="save-loadout-${i}">Save</button>
-      ${pack ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
+      ${pack2 ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
       <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ""}</div>`;
-  }).join("");
+  }).join("") + `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Export build code</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
+   <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>${buildNote ? `<p class="fine">${buildNote}</p>` : ""}`;
   function live(el, render2, on, keep2 = null) {
     let resetScroll = false;
     const paint3 = () => {
@@ -14141,6 +14418,8 @@ main.retro #tip {
     let dummyReport2 = null;
     let codexTab2 = "uniques";
     let relicNote2 = "";
+    let saveDraft = "";
+    let saveNote = "";
     const person4 = (id, extra = "") => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? "on" : ""}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names3[id]}</span>${extra}</button>`;
     const people2 = () => `<nav class="people">${save2.party.map((id) => person4(id, openVows(save2, id) || openSpecs2(save2, id) ? "<em>!</em>" : "")).join("")}</nav>`;
     const pages = {
@@ -14339,6 +14618,11 @@ main.retro #tip {
         }).join("") || '<p class="fine">Nothing beaten yet.</p>'}</section></div>`;
       },
       system: () => `<div class="list"><button data-do="close" data-k="close2" data-first>Back to the game</button>
+      <h3>Save backup</h3>
+      <textarea data-save-json rows="4" aria-label="Save JSON">${saveDraft}</textarea>
+      <button data-do="exportsave" data-k="export-save">Export save</button>
+      <button data-do="importsave" data-k="import-save">Import save</button>
+      ${saveNote ? `<p class="fine">${saveNote}</p>` : ""}
       <button data-do="options" data-k="options">Settings</button>
       <button data-do="restart" data-k="restart">Go back to the door<small>Puts every stone in this room back. Use it if you are stuck.</small></button>
       <button data-do="title" data-k="title">Save and quit to title</button></div>
@@ -14418,6 +14702,43 @@ main.retro #tip {
           ctx2.changed();
           return ok ? "coin" : false;
         },
+        exportbuild: () => {
+          buildDraft = exportBuildCode(save2);
+          buildNote = "Build code ready to copy.";
+        },
+        previewbuild: () => {
+          buildDraft = el.querySelector("[data-build-code]")?.value ?? buildDraft;
+          const preview = previewBuildCode(buildDraft.trim());
+          buildNote = preview ? `Party ${preview.party.join(", ")} \xB7 ${preview.specs} specs \xB7 ${preview.loot} items \xB7 ${preview.decks} decks.` : "That build code is not valid.";
+        },
+        importbuild: () => {
+          buildDraft = el.querySelector("[data-build-code]")?.value ?? buildDraft;
+          const result = importBuildCode(save2, buildDraft.trim(), {
+            playtest: isPlaytest(),
+            levelOf: (id) => levelIn(save2, id),
+            stacksOf: (id) => save2.ascend?.[id] ?? 0
+          });
+          buildNote = result.ok ? "Build imported." : result.reason;
+          ctx2.changed();
+          return result.ok ? "effect" : false;
+        },
+        exportsave: () => {
+          saveDraft = exportSaveJson(save2);
+          saveNote = "Save JSON ready to copy.";
+        },
+        importsave: () => {
+          saveDraft = el.querySelector("[data-save-json]")?.value ?? saveDraft;
+          const restored = importSaveJson(saveDraft, (text) => restoreRpg(text, maps));
+          if (!restored) {
+            saveNote = "That save JSON is not valid.";
+            return false;
+          }
+          for (const key2 of Object.keys(save2)) delete save2[key2];
+          Object.assign(save2, restored);
+          saveNote = "Save restored.";
+          ctx2.changed();
+          return "effect";
+        },
         codextab: (b2) => {
           codexTab2 = b2.dataset.tab;
         },
@@ -14478,8 +14799,8 @@ main.retro #tip {
           return ok ? "effect" : false;
         },
         nameloadout: (b2) => {
-          const pack = save2.loadouts?.[who]?.[+b2.dataset.slot];
-          const name = prompt("Rename loadout", pack?.name || "");
+          const pack2 = save2.loadouts?.[who]?.[+b2.dataset.slot];
+          const name = prompt("Rename loadout", pack2?.name || "");
           if (name == null) return false;
           const ok = nameLoadout2(save2, who, +b2.dataset.slot, name);
           ctx2.changed();
@@ -14605,134 +14926,6 @@ main.retro #tip {
       },
       faces
     );
-  }
-
-  // src/rpg.js
-  var RPG_KEY = "shiftline-rpg-v1";
-  var LEGACY_WORLD_KEY = "shiftline-world-v1";
-  var LEGACY_CLIMB_KEY = "shiftline-climb-v1";
-  function freshRpg() {
-    return fresh2();
-  }
-  function restoreRpg(text, mapTable = maps) {
-    if (!text) return null;
-    let raw;
-    try {
-      raw = JSON.parse(text);
-    } catch {
-      return null;
-    }
-    if (!raw || typeof raw !== "object") return null;
-    if (raw.v === 1 && raw.map) return restore2(text, mapTable);
-    if (raw.v === 2) return restore2(text, mapTable);
-    return null;
-  }
-  function migrateLegacy({ world = null, climb = null } = {}, mapTable = maps) {
-    const rpg2 = world ? restore2(typeof world === "string" ? world : JSON.stringify(world), mapTable) : freshRpg();
-    if (!rpg2) return null;
-    if (climb) {
-      const old = restore(typeof climb === "string" ? climb : JSON.stringify(climb));
-      if (old) {
-        rpg2.climbAt = old.at;
-        rpg2.climbDone = old.done;
-        rpg2.best = old.best ?? {};
-        rpg2.told = old.told ?? {};
-        rpg2.climbVows = old.vows ?? {};
-        rpg2.climbParty = old.party ?? rpg2.climbParty;
-        if (!world) {
-          rpg2.flags.stair = true;
-          rpg2.flags.bell = true;
-          rpg2.flags.arrived = true;
-          rpg2.party = ["ash", "io", "cal"];
-          rpg2.met = [...order];
-          rpg2.place = "climb";
-          for (const id of order) {
-            if (old.xp?.[id] != null) rpg2.xp[id] = old.xp[id];
-            if (old.specs?.[id]) rpg2.specs[id] = old.specs[id];
-            if (old.ascend?.[id] != null) rpg2.ascend[id] = old.ascend[id];
-          }
-          rpg2.coins = old.coins ?? rpg2.coins;
-          rpg2.shards = old.shards ?? rpg2.shards;
-          rpg2.depth = old.depth ?? 0;
-          rpg2.loot = old.loot ?? [];
-          rpg2.wornLoot = old.wornLoot ?? rpg2.wornLoot;
-          rpg2.lootSeq = old.lootSeq ?? 1;
-          rpg2.level = old.level ?? rpg2.level;
-        }
-      }
-    }
-    if (rpg2.flags?.stair) {
-      rpg2.met = people.filter((id) => rpg2.party.includes(id) || (rpg2.met ?? []).includes(id) || ["ash", "io", "cal"].includes(id));
-    }
-    rpg2.v = 2;
-    return rpg2;
-  }
-  function asClimb(rpg2) {
-    return {
-      ...rpg2,
-      at: rpg2.climbAt ?? [0, 0],
-      done: !!rpg2.climbDone,
-      vows: rpg2.climbVows ?? {},
-      party: rpg2.climbParty ?? ["ash", "io", "cal"],
-      unified: true
-    };
-  }
-  function fromClimb(rpg2, climb) {
-    const next = {
-      ...rpg2,
-      xp: { ...rpg2.xp, ...climb.xp },
-      specs: { ...rpg2.specs, ...climb.specs },
-      ascend: { ...rpg2.ascend, ...climb.ascend },
-      wornLoot: climb.wornLoot ?? rpg2.wornLoot,
-      loot: climb.loot ?? rpg2.loot,
-      lootSeq: climb.lootSeq ?? rpg2.lootSeq,
-      coins: climb.coins ?? rpg2.coins,
-      shards: climb.shards ?? rpg2.shards,
-      depth: climb.depth ?? rpg2.depth,
-      loadouts: climb.loadouts ?? rpg2.loadouts,
-      bounties: climb.bounties ?? rpg2.bounties,
-      setTokens: climb.setTokens ?? rpg2.setTokens,
-      runs: climb.runs ?? rpg2.runs,
-      level: climb.level ?? rpg2.level,
-      decks: { ...rpg2.decks, ...climb.decks },
-      deckStart: { ...rpg2.deckStart ?? {}, ...climb.deckStart ?? {} },
-      climbAt: climb.at ?? rpg2.climbAt,
-      climbDone: !!climb.done,
-      climbParty: climb.party ?? rpg2.climbParty,
-      climbVows: climb.vows ?? rpg2.climbVows,
-      best: climb.best ?? rpg2.best,
-      told: climb.told ?? rpg2.told,
-      place: "climb"
-    };
-    const met2 = new Set(next.met ?? next.party);
-    for (const id of order) {
-      const s2 = stops.findIndex((t) => t.who === id);
-      if (id === "ash" || next.party.includes(id)) met2.add(id);
-      if (s2 >= 0 && (next.climbDone || next.climbAt[0] > s2 || next.climbAt[0] === s2 && next.climbAt[1] > 0)) met2.add(id);
-    }
-    next.met = people.filter((id) => met2.has(id));
-    return next;
-  }
-  function openStair(rpg2) {
-    const next = { ...rpg2, flags: { ...rpg2.flags, stair: true, bell: true }, place: "climb" };
-    next.met = people.filter((id) => next.party.includes(id) || ["ash", "io", "cal"].includes(id) || (next.met ?? []).includes(id));
-    if (!next.climbAt) next.climbAt = [0, 0];
-    return next;
-  }
-  function loadCampaign(storage, mapTable = maps) {
-    const read2 = (key2) => {
-      try {
-        return storage.getItem(key2);
-      } catch {
-        return null;
-      }
-    };
-    const current = restoreRpg(read2(RPG_KEY), mapTable);
-    if (current) return current;
-    const world = read2(LEGACY_WORLD_KEY);
-    const climb = read2(LEGACY_CLIMB_KEY);
-    if (!world && !climb) return null;
-    return migrateLegacy({ world, climb }, mapTable);
   }
 
   // src/world/world.js
@@ -15841,7 +16034,7 @@ main.retro #tip {
     }
     unified = false;
   }
-  var escape = null;
+  var escape2 = null;
   var acting = null;
   function show(name, html, on, back = null) {
     closeBattle();
@@ -15850,7 +16043,7 @@ main.retro #tip {
     screen.className = name;
     screen.innerHTML = html;
     screen.hidden = false;
-    escape = back;
+    escape2 = back;
     document.title = "Shiftline";
     screen.removeAttribute("style");
     screen.onclick = (ev) => {
@@ -15867,7 +16060,7 @@ main.retro #tip {
   var hum = (who = null) => music(true, false, true, who);
   function fightOn(config) {
     screen.hidden = true;
-    escape = null;
+    escape2 = null;
     openBattle(config);
     fit2(document.querySelector("main"));
   }
@@ -15918,7 +16111,7 @@ main.retro #tip {
     closeBattle();
     acting?.stop();
     acting = null;
-    escape = null;
+    escape2 = null;
     document.title = "Shiftline";
     walking = journey({
       screen,
@@ -15999,6 +16192,12 @@ main.retro #tip {
     }
     unified = false;
     store(made);
+    if (point.gauntlet) {
+      made.party = playtestPick.party?.length === 3 ? playtestPick.party : ["ash", "io", "cal"];
+      made.playtestAll = true;
+      store(made);
+      return gauntletLobby(() => map(0));
+    }
     if (point.trial) return fight3(point.s, point.n, field(made, point.s, point.n).ids);
     enter(point.s, point.n);
   }
@@ -16149,7 +16348,7 @@ main.retro #tip {
     show(
       "map",
       `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -16172,6 +16371,7 @@ main.retro #tip {
         codex: () => codex(() => map(at2)),
         runs: () => runs(() => map(at2)),
         relics: () => relics(() => map(at2)),
+        gauntlet: () => gauntletLobby(() => map(at2)),
         mute: () => {
           toggleMute();
           map(at2);
@@ -16189,6 +16389,113 @@ main.retro #tip {
     if (!first) screen.querySelector(".stop.on")?.focus({ preventScroll: true });
   }
   var part2 = (xp, level) => level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level));
+  var buildDraft2 = "";
+  var buildNote2 = "";
+  var gauntletRun = null;
+  function gauntletLobby(back) {
+    const records = save.gauntletRecords ?? { bestWave: 0, highestDepth: -1, fastestClear: null };
+    const depth = save.depth ?? 0;
+    show(
+      "party",
+      `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Gauntlet</h2>
+    <p>Eight bosses, back to back, at Depth ${depth}. Rewards rise each wave.</p>
+    <p class="fine">Best wave ${records.bestWave} \xB7 Highest depth ${records.highestDepth < 0 ? "none" : records.highestDepth} \xB7 Fastest clear ${records.fastestClear == null ? "none" : records.fastestClear + "s"}</p>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${depth === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
+    <button class="main" data-do="startgauntlet">Start gauntlet</button></div>`,
+      {
+        back,
+        depth: (el) => {
+          store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
+          gauntletLobby(back);
+        },
+        startgauntlet: () => {
+          gauntletRun = { wave: 0, depth: save.depth ?? 0, time: 0, back };
+          gauntletFight();
+        }
+      },
+      back
+    );
+  }
+  function gauntletIds() {
+    return save.party?.length === 3 ? save.party : field(save, gauntletWaves()[0].s, gauntletWaves()[0].n).ids;
+  }
+  function gauntletFight() {
+    const waves = gauntletWaves();
+    const wave = waves[gauntletRun.wave];
+    const ids = gauntletIds();
+    fightOn({
+      kind: "climb",
+      title: `Gauntlet ${gauntletRun.wave + 1} \xB7 ${wave.title}`,
+      brief: "",
+      scene: stops[wave.s].scene,
+      back: "Leave gauntlet",
+      fixedDeck: false,
+      make: () => setup(save, wave.s, wave.n, ids),
+      onEdit: () => party2(() => gauntletFight(), ids[0]),
+      onLeave: (state) => {
+        if (state?.result === "defeat" || state?.result === "timeout") {
+          const next = structuredClone(save);
+          recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: false }));
+          noteGauntlet(next, { wave: gauntletRun.wave, depth: gauntletRun.depth, cleared: false, seconds: gauntletRun.time });
+          store(next);
+          gauntletRun = null;
+          return defeat(() => map(0));
+        }
+        gauntletRun = null;
+        map(0);
+      },
+      onWin: (state) => {
+        const next = structuredClone(save);
+        const reward = waveReward(gauntletRun.wave + 1, gauntletRun.depth);
+        next.coins = (next.coins ?? 0) + reward.coins;
+        next.shards = (next.shards ?? 0) + reward.shards;
+        next.setTokens = (next.setTokens ?? 0) + reward.token;
+        let drop = null;
+        if ((next.loot?.length ?? 0) < BAG && Math.random() < reward.mythic) {
+          const seq = next.lootSeq ?? 1;
+          next.lootSeq = seq + 1;
+          drop = rollItem({ seed: seq * 23 + gauntletRun.wave, id: `loot-${seq}`, rarity: "mythic", ilvl: 6 + gauntletRun.wave, depth: gauntletRun.depth, boss: true });
+          next.loot = [...next.loot ?? [], drop];
+        }
+        gauntletRun.time += state.time;
+        recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }));
+        const last3 = gauntletRun.wave + 1 >= waves.length;
+        noteGauntlet(next, { wave: gauntletRun.wave + 1, depth: gauntletRun.depth, cleared: last3, seconds: gauntletRun.time });
+        store(next);
+        gauntletWave(reward, drop, last3);
+      }
+    });
+  }
+  function gauntletWave(reward, drop, last3) {
+    show(
+      "party",
+      `<header><h2></h2><button data-do="cash">Cash out</button></header>
+    <div class="sheet bounty-sheet"><h2>${last3 ? "Gauntlet clear" : "Wave clear"}</h2>
+    <p>+${reward.coins} coins \xB7 +${reward.shards} shards${reward.token ? " \xB7 +1 set token" : ""}${drop ? ` \xB7 ${drop.name}` : ""}</p>
+    ${breakdownHtml(save.runs?.[0])}
+    <div class="choices">
+      <button data-do="deck">Paradigm deck</button>
+      ${last3 ? "" : '<button class="main" data-do="next">Next wave</button>'}
+      <button data-do="cash">Cash out</button>
+    </div></div>`,
+      {
+        deck: () => party2(() => gauntletWave(reward, drop, last3)),
+        next: () => {
+          gauntletRun.wave++;
+          gauntletFight();
+        },
+        cash: () => {
+          gauntletRun = null;
+          map(0);
+        }
+      },
+      () => {
+        gauntletRun = null;
+        map(0);
+      }
+    );
+  }
   var codexTab = "uniques";
   var relicNote = "";
   function codex(back) {
@@ -16377,13 +16684,36 @@ main.retro #tip {
           party2(back, id);
         },
         nameloadout: (el) => {
-          const pack = save.loadouts?.[id]?.[+el.dataset.slot];
-          const name = prompt("Rename loadout", pack?.name || "");
+          const pack2 = save.loadouts?.[id]?.[+el.dataset.slot];
+          const name = prompt("Rename loadout", pack2?.name || "");
           if (name == null) return;
           store(nameLoadout(save, id, +el.dataset.slot, name));
           party2(back, id);
         },
         codex: () => codex(() => party2(back, id)),
+        exportbuild: () => {
+          buildDraft2 = exportBuildCode(save);
+          buildNote2 = "Build code ready to copy.";
+          party2(back, id);
+        },
+        previewbuild: () => {
+          buildDraft2 = screen.querySelector("[data-build-code]")?.value ?? buildDraft2;
+          const preview = previewBuildCode(buildDraft2.trim());
+          buildNote2 = preview ? `Party ${preview.party.join(", ")} \xB7 ${preview.specs} specs \xB7 ${preview.loot} items \xB7 ${preview.decks} decks.` : "That build code is not valid.";
+          party2(back, id);
+        },
+        importbuild: () => {
+          buildDraft2 = screen.querySelector("[data-build-code]")?.value ?? buildDraft2;
+          const next = structuredClone(save);
+          const result = importBuildCode(next, buildDraft2.trim(), {
+            playtest: isPlaytest(),
+            levelOf: (who) => fighter(next, who).level,
+            stacksOf: (who) => next.ascend?.[who] ?? 0
+          });
+          buildNote2 = result.ok ? "Build imported." : result.reason;
+          if (result.ok) store(next);
+          party2(back, id);
+        },
         dummytime: (el) => {
           dummySec = +el.dataset.sec;
           party2(back, id);
@@ -16492,10 +16822,10 @@ main.retro #tip {
       return `<button data-do="bulk" data-rarity="${rarity}" ${plan.count ? "" : "disabled"}>Salvage ${RARITY[rarity].name} \xB7 ${plan.count} \xB7 +${plan.shards} shards</button>`;
     }).join("");
     const loadouts = Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
-      const pack = save.loadouts?.[id]?.[i];
-      return `<div class="loot-slot"><b>${pack ? esc3(pack.name) : "Empty slot " + (i + 1)}</b>
+      const pack2 = save.loadouts?.[id]?.[i];
+      return `<div class="loot-slot"><b>${pack2 ? esc3(pack2.name) : "Empty slot " + (i + 1)}</b>
       <button data-do="saveloadout" data-slot="${i}">Save</button>
-      ${pack ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ""}</div>`;
+      ${pack2 ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ""}</div>`;
     }).join("");
     return `<h3>Build sheet</h3>
     <p class="fine">HP ${sheet2.hp} \xB7 ATK ${sheet2.atk.toFixed(3)}\xD7 \xB7 ATB ${sheet2.chargePerSec.toFixed(3)}/s \xB7 Chain ${pct2(sheet2.chain)} \xB7 Hold +${sheet2.hold.toFixed(2)}s \xB7 Stagger +${sheet2.stagger.toFixed(1)}s \xB7 Regen ${sheet2.regen}/s \xB7 ${sheet2.calm ? "Jam immune" : "Can be Jammed"}${sheet2.overheal ? " \xB7 Overheal builds chain" : ""}</p>
@@ -16504,6 +16834,10 @@ main.retro #tip {
     <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."} \xB7 ${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."} \xB7 Ascension ${sheet2.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ""}
     <h3>Loadouts</h3>${loadouts}
+    <h3>Build code</h3>
+    <p class="fine"><button data-do="exportbuild">Export build code</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
+    <textarea data-build-code rows="3" aria-label="Build code">${buildDraft2}</textarea>
+    ${buildNote2 ? `<p class="fine">${buildNote2}</p>` : ""}
     <h3>Recent runs</h3>
     ${runsHtml(save.runs)}
     <p class="fine"><button data-do="codex">Open Codex</button></p>
@@ -16824,6 +17158,10 @@ main.retro #tip {
     ${walking2 || save ? `<section><h3>Difficulty</h3><div class="choices">${Object.entries(levels).map(([k, v]) => `<button data-do="level" data-k="${k}" aria-pressed="${k === level}"><b>${v.name}</b><small>${v.tip}</small></button>`).join("")}</div></section>` : ""}
     ${document.fullscreenEnabled ? `<section><h3>Screen</h3><div class="choices two"><button data-do="window" aria-pressed="${!full}"><b>Window</b></button><button data-do="full" aria-pressed="${full}"><b>Full screen</b></button></div></section>` : ""}
     <section class="controls">${walking2 ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}<h3>${walking2 ? "Fighting" : "Controls"}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>
+    <section><h3>Save backup</h3>
+      <textarea data-save-json rows="4" aria-label="Save JSON"></textarea>
+      <div class="choices"><button data-do="exportsave">Export save</button><button data-do="importsave">Import save</button></div>
+      <p class="fine" data-save-note></p></section>
     <button class="done" data-do="back">Done</button></div>`,
       {
         back: () => {
@@ -16837,7 +17175,35 @@ main.retro #tip {
         },
         full: () => document.documentElement.requestFullscreen().then(() => options(back, "[data-do=full]", walking2), () => {
         }),
-        window: () => document.fullscreenElement && document.exitFullscreen().then(() => options(back, "[data-do=window]", walking2))
+        window: () => document.fullscreenElement && document.exitFullscreen().then(() => options(back, "[data-do=window]", walking2)),
+        exportsave: () => {
+          const box2 = screen.querySelector("[data-save-json]");
+          const current = unified && rpg ? rpg : walking2 ?? save;
+          if (box2) box2.value = exportSaveJson(current);
+          const note = screen.querySelector("[data-save-note]");
+          if (note) note.textContent = "Save JSON ready to copy.";
+        },
+        importsave: () => {
+          const text = screen.querySelector("[data-save-json]")?.value ?? "";
+          const note = screen.querySelector("[data-save-note]");
+          if (walking2 || unified) {
+            const restored2 = importSaveJson(text, (raw) => restoreRpg(raw, maps));
+            if (!restored2) {
+              if (note) note.textContent = "That save JSON is not valid.";
+              return;
+            }
+            storeRpg(restored2);
+            if (note) note.textContent = "Save restored.";
+            return;
+          }
+          const restored = importSaveJson(text, restore);
+          if (!restored) {
+            if (note) note.textContent = "That save JSON is not valid.";
+            return;
+          }
+          store(restored);
+          if (note) note.textContent = "Save restored.";
+        }
       },
       () => {
         sample?.pause();
@@ -16872,9 +17238,9 @@ main.retro #tip {
       if (!ev.repeat) screen.querySelector(".press").click();
       return;
     }
-    if (ev.key === "Escape" && escape) {
+    if (ev.key === "Escape" && escape2) {
       ev.preventDefault();
-      escape();
+      escape2();
     }
     const step3 = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
     const sideways = ev.key === "ArrowLeft" || ev.key === "ArrowRight";

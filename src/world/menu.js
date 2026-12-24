@@ -5,10 +5,11 @@ import { cast, defaultDeck } from '../campaign.js'
 import * as S from './state.js'
 import { items, gear, slots, embers, vows, vowLevels, foes, shop } from './data.js'
 import { play } from '../sfx.js'
-import { bulkSalvagePlan, BULK_RARITIES, describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from '../loot.js'
+import { bulkSalvagePlan, BULK_RARITIES, describeItem, DEPTHS, depthRewardTip, RARITY, rerollCost, SLOTS, upgradeCost } from '../loot.js'
+import { affixBadges } from '../foeaffix.js'
 import { KEYSTONES, TREES } from '../specs.js'
 import { compareLoot, deltaHtml, sheetDelta, sheetOf } from '../build.js'
-import { dummyFromWorld, DUMMY_TIMES } from '../dummy.js'
+import { dummyEnemy, dummyFromWorld, DUMMY_TIMES } from '../dummy.js'
 import { LOADOUT_SLOTS } from '../loadouts.js'
 import { isPlaytest } from '../playtest.js'
 
@@ -38,7 +39,8 @@ const dummyHtml = (report) =>
   report
     ? `<div class="dummy-report"><p><b>${report.damage}</b> damage · <b>${report.dps}</b> DPS · ${report.seconds}s · Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? ' · fastest ' + report.fastest.toFixed(2) + 's' : ''} · Heal ${report.heal} · Taken ${report.taken} · Mitigated ${report.mitigated} · Blocks ${report.blocks}</p>
-      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p></div>`
+      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p>
+      <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(' · ') || 'No enemy affixes'}</p></div>`
     : '<p class="fine">Run the dummy to score this party’s current build.</p>'
 const loadoutHtml = (save, who) =>
   `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` +
@@ -232,11 +234,12 @@ export function menu(el, ctx) {
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
         <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
         <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec}s at Depth ${dummyDepth}</span></button>
+        <p class="fine affixes">${affixBadges(dummyEnemy(dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
         ${dummyHtml(dummyReport)}
         <h3>Depth</h3>
-        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 6–10 opens after an Ascension.</p>
+        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 2+ adds enemy affixes. Depth 6–10 opens after an Ascension.</p>
         <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > S.depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
-        <p class="fine">Current Depth ${save.depth ?? 0}. Higher Depth repeats fights harder, with better loot.</p>
+        <p class="fine">Current Depth ${save.depth ?? 0}. ${depthRewardTip(save.depth ?? 0)}</p>
         </section></div>`
     },
     embers() {

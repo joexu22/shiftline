@@ -997,6 +997,20 @@ select {
 #chainBox {
   margin-top: 9px;
 }
+.affixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+.affix {
+  font: 700 10px/1.3 ui-monospace, monospace;
+  font-style: normal;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #3a2048;
+  color: #ffd7a8;
+}
 #meters .line {
   margin-bottom: 5px;
 }
@@ -1659,6 +1673,15 @@ main.danger-cast #cast.danger {
   gap: 12px;
   margin: 8px 0 12px;
 }
+.playtest-party {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+#screen .node .affixes {
+  grid-column: 1 / -1;
+}
 #screen.playtest .playtest-opts label {
   display: grid;
   grid-template-columns: none;
@@ -1799,6 +1822,20 @@ main.danger-cast #cast.danger {
 #screen .node.next {
   border: 2px solid var(--gold);
   background: white;
+}
+#screen .node {
+  flex-wrap: wrap;
+}
+#screen .node .affixes {
+  flex: 1 0 100%;
+  margin: 0;
+}
+#screen .node .affix {
+  flex: 0 0 auto;
+  width: auto;
+}
+#screen.map .fine {
+  color: #f4ecd6;
 }
 
 /* Story */
@@ -3993,7 +4030,7 @@ main.retro #tip {
 <div id="road" hidden><b></b><span></span></div>
 </div>
 <div id="meters">
-<div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i></div></div>
+<div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b></div><div class="affixes" id="foeAffixes"></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i></div></div>
 <div class="conditions" id="ailments"></div>
 <div id="chainBox"><div class="line"><strong id="chainLabel">Chain</strong><small id="stability"></small><b id="chain"></b></div><div class="bar" id="chainMeter"><i id="progress"></i></div>
 <div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div>
@@ -4184,7 +4221,7 @@ main.retro #tip {
       })),
       foe: {
         ailments: { deprotect: 0, deshell: 0, slow: 0 },
-        barrier: 0,
+        barrier: enemy.startBarrier ?? 0,
         hp: enemy.max,
         chain: 100,
         stability: 0,
@@ -4526,7 +4563,7 @@ main.retro #tip {
   function castTime(s2) {
     const { cast: cast2, ailments } = s2.foe;
     const slowed = Math.min(ailments.slow, cast2 / rules.slow);
-    return Math.round((cast2 + slowed * (1 - rules.slow)) * 1e3) / 1e3;
+    return Math.round((cast2 + slowed * (1 - rules.slow)) / (s2.enemy.castRate ?? 1) * 1e3) / 1e3;
   }
   function sentryOption(s2) {
     if (s2.result || !s2.foe.move.danger || s2.sentry !== null) return null;
@@ -4561,7 +4598,7 @@ main.retro #tip {
     const f = s2.foe;
     const cover = s2.team.some((p) => p.hp && p.role === "SEN");
     const defense = f.move.kind === "magic" ? "shell" : "protect";
-    const power2 = f.move.power * s2.power * (s2.buffs[defense] ? rules[defense] : 1);
+    const power2 = f.move.power * s2.power * (s2.buffs[defense] ? rules[defense] : 1) * (f.move.danger ? s2.enemy.volatile ?? 1 : 1);
     const counters = [];
     for (const p of targets(s2)) {
       const taken = f.move.toll && p.name !== s2.road?.who;
@@ -4582,6 +4619,10 @@ main.retro #tip {
         ko: !p.hp,
         intercepted: s2.sentry !== null
       });
+      if (s2.enemy.vamp && damage > 0 && f.hp) {
+        const drink = Math.max(1, Math.round(damage * s2.enemy.vamp));
+        f.hp = Math.min(s2.enemy.max, f.hp + drink);
+      }
     }
     if (s2.sentry !== null) {
       emit(s2, "block", { source: s2.sentry, name: f.move.name });
@@ -4643,7 +4684,7 @@ main.retro #tip {
         f.chain = 100;
         emit(s2, "drop");
       }
-      f.cast = Math.max(0, Math.round((f.cast - STEP * rate) * 1e3) / 1e3);
+      f.cast = Math.max(0, Math.round((f.cast - STEP * rate * (s2.enemy.castRate ?? 1)) * 1e3) / 1e3);
     }
     for (const p of s2.team) {
       if (!p.hp) continue;
@@ -5389,6 +5430,83 @@ main.retro #tip {
   ];
   var has = (key2, level) => level >= perks.find((p) => p.key === key2).level;
 
+  // src/foeaffix.js
+  function rng(seed) {
+    let s2 = seed >>> 0;
+    return () => {
+      s2 = s2 + 1831565813 >>> 0;
+      let t = s2;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var FOE_AFFIXES = {
+    armored: { name: "Armored", tip: "Takes less damage until it staggers." },
+    frenzy: { name: "Frenzy", tip: "Casts faster and hits harder." },
+    volatile: { name: "Volatile", tip: "Marked casts deal extra damage." },
+    vampiric: { name: "Vampiric", tip: "Heals from the damage it deals." },
+    barrier: { name: "Warden's Barrier", tip: "Opens the fight behind a Barrier." },
+    quickcast: { name: "Quickcast", tip: "Every cast comes sooner." }
+  };
+  var KEYS = Object.keys(FOE_AFFIXES);
+  function affixCount(depth = 0) {
+    const d = Math.max(0, depth | 0);
+    if (d < 2) return 0;
+    if (d < 4) return 1;
+    if (d < 7) return 2;
+    return 3;
+  }
+  function foeSeed(enemy, depth = 0) {
+    const text = `${enemy?.kind ?? ""}|${enemy?.name ?? ""}|${enemy?.level ?? 0}|${depth | 0}`;
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return h >>> 0;
+  }
+  function rollFoeAffixes(enemy, depth = 0, seed = foeSeed(enemy, depth)) {
+    const n = affixCount(depth);
+    if (!n) return [];
+    const rand = rng(seed);
+    const pool = [...KEYS];
+    const picked = [];
+    while (picked.length < n && pool.length) {
+      const i = Math.floor(rand() * pool.length);
+      picked.push(pool.splice(i, 1)[0]);
+    }
+    return picked;
+  }
+  function cloneMoves(moves) {
+    if (Array.isArray(moves)) return moves.map((move3) => ({ ...move3 }));
+    return Object.fromEntries(Object.entries(moves ?? {}).map(([k, move3]) => [k, { ...move3 }]));
+  }
+  function eachMove(moves, fn) {
+    if (Array.isArray(moves)) moves.forEach(fn);
+    else Object.values(moves ?? {}).forEach(fn);
+  }
+  function applyFoeAffixes(enemy, depth = 0, seed = foeSeed(enemy, depth)) {
+    const keys = rollFoeAffixes(enemy, depth, seed);
+    enemy.affixes = keys.map((key2) => ({ key: key2, ...FOE_AFFIXES[key2] }));
+    if (!keys.length) return enemy;
+    enemy.moves = cloneMoves(enemy.moves);
+    if (keys.includes("armored")) enemy.armor = (enemy.armor ?? 1) * 0.82;
+    if (keys.includes("frenzy")) {
+      enemy.castRate = (enemy.castRate ?? 1) * 1.22;
+      eachMove(enemy.moves, (move3) => {
+        move3.power = Math.round(move3.power * 1.12);
+      });
+    }
+    if (keys.includes("volatile")) enemy.volatile = 1.28;
+    if (keys.includes("vampiric")) enemy.vamp = 0.18;
+    if (keys.includes("barrier")) enemy.startBarrier = Math.max(enemy.startBarrier ?? 0, 10);
+    if (keys.includes("quickcast")) {
+      eachMove(enemy.moves, (move3) => {
+        move3.time = Math.max(2.2, Math.round(move3.time * 0.82 * 10) / 10);
+      });
+    }
+    return enemy;
+  }
+  var affixBadges = (enemy) => (enemy?.affixes ?? []).map((affix) => `<span class="affix" title="${affix.tip}">${affix.name}</span>`).join("");
+
   // src/loot.js
   var SLOTS = { weapon: "Weapon", armor: "Armor", relic: "Relic" };
   var RARITY = {
@@ -5400,7 +5518,7 @@ main.retro #tip {
   var DEPTHS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   var MAX_ILVL = 30;
   var BAG = 40;
-  function rng(seed) {
+  function rng2(seed) {
     let s2 = seed >>> 0;
     return () => {
       s2 = s2 + 1831565813 >>> 0;
@@ -5569,8 +5687,8 @@ main.retro #tip {
     }
     return "common";
   }
-  function rollItem({ seed = 1, id, slot, rarity, ilvl = 1, depth = 0, boss: boss2 = false } = {}) {
-    const rand = typeof seed === "function" ? seed : rng(seed);
+  function rollItem({ seed = 1, id, slot, rarity, ilvl = 1, depth = 0, boss: boss2 = false, unique: forcedUnique, set: forcedSet } = {}) {
+    const rand = typeof seed === "function" ? seed : rng2(seed);
     const chosenSlot = slot && Object.hasOwn(SLOTS, slot) ? slot : pick(rand, Object.keys(SLOTS));
     const chosenRarity = rarity && Object.hasOwn(RARITY, rarity) ? rarity : rarityFor(rand, depth, boss2);
     const level = Math.max(1, Math.min(MAX_ILVL, Math.round(ilvl + depth)));
@@ -5578,9 +5696,9 @@ main.retro #tip {
     const affixes = [];
     const n = RARITY[chosenRarity].affixes;
     for (let i = 0; i < n; i++) affixes.push(rollAffix(rand, level, chosenRarity, used));
-    const unique = RARITY[chosenRarity].unique ? pick(rand, UNIQUE_KEYS) : null;
+    const unique = forcedUnique && Object.hasOwn(UNIQUES, forcedUnique) ? forcedUnique : RARITY[chosenRarity].unique ? pick(rand, UNIQUE_KEYS) : null;
     const setRoll = chosenRarity === "mythic" || chosenRarity === "rare" && rand() < 0.28 + depth * 0.03;
-    const set = setRoll ? pick(rand, ["watch", "infirmary", "market", "cistern", "embercourt"]) : null;
+    const set = forcedSet && typeof forcedSet === "string" ? forcedSet : setRoll ? pick(rand, ["watch", "infirmary", "market", "cistern", "embercourt"]) : null;
     return {
       id: id ?? `loot-${Math.floor(rand() * 1e9).toString(36)}`,
       name: unique ? UNIQUES[unique].name : NAMES[chosenSlot][chosenRarity],
@@ -5596,7 +5714,7 @@ main.retro #tip {
     return Math.min(0.95, 0.42 + Math.max(0, Math.min(10, depth | 0)) * 0.05 + (boss2 ? 0.2 : 0));
   }
   function rollDrop({ seed = 1, id, foeLevel: foeLevel2 = 1, depth = 0, boss: boss2 = false, force: force2 = false } = {}) {
-    const rand = typeof seed === "function" ? seed : rng(seed);
+    const rand = typeof seed === "function" ? seed : rng2(seed);
     if (!force2 && rand() > dropChance(depth, boss2)) return null;
     return rollItem({ seed: rand, id, ilvl: foeLevel2, depth, boss: boss2 });
   }
@@ -5629,7 +5747,7 @@ main.retro #tip {
     if (!validItem(item) || item.ilvl >= MAX_ILVL) return null;
     const next = structuredClone(item);
     next.ilvl++;
-    const rand = typeof seed === "function" ? seed : rng(seed);
+    const rand = typeof seed === "function" ? seed : rng2(seed);
     const rare = { common: 0, uncommon: 1, rare: 2, mythic: 3 }[next.rarity];
     next.affixes = next.affixes.map((affix) => {
       const spec = AFFIXES[affix.key];
@@ -5650,7 +5768,7 @@ main.retro #tip {
         ward: Object.fromEntries(Object.entries(phase.ward).map(([k, v]) => [k, v < 1 ? Math.max(0.15, v - d * 0.05) : v + d * 0.04]))
       };
     });
-    return {
+    const scaled = {
       ...enemy,
       max: Math.round(enemy.max * (1 + 0.16 * d)),
       threshold: Math.round((enemy.threshold ?? 200) + d * 6),
@@ -5659,11 +5777,24 @@ main.retro #tip {
       armor: (enemy.armor ?? 1) * (1 - 0.05 * d),
       ward,
       phases,
-      depth: d
+      depth: d,
+      affixes: []
     };
+    return d >= 2 ? applyFoeAffixes(scaled, d) : scaled;
   }
   var depthPower = (depth = 0) => 1 + 0.11 * Math.max(0, Math.min(10, depth | 0));
   var depthCoins = (coins, depth = 0) => Math.round(coins * (1 + 0.18 * Math.max(0, Math.min(10, depth | 0))));
+  var depthXp = (xp, depth = 0) => Math.round(xp * (1 + 0.12 * Math.max(0, Math.min(10, depth | 0))));
+  var depthShards = (depth = 0) => {
+    const d = Math.max(0, Math.min(10, depth | 0));
+    return d ? 1 + Math.floor(d / 2) : 0;
+  };
+  function depthRewardTip(depth = 0) {
+    const d = Math.max(0, Math.min(10, depth | 0));
+    if (!d) return "Depth 0 is the fight as written. No enemy affixes.";
+    const aff = d < 2 ? "No enemy affixes yet." : `${d < 4 ? 1 : d < 7 ? 2 : 3} enemy affix${d < 4 ? "" : "es"}.`;
+    return `XP +${Math.round(12 * d)}% \xB7 coins +${Math.round(18 * d)}% \xB7 +${depthShards(d)} shards \xB7 drop ${Math.round(dropChance(d, false) * 100)}% \xB7 ${aff}`;
+  }
   function describeItem(item) {
     if (!validItem(item)) return "";
     const bits = item.affixes.map(affixTip);
@@ -6392,7 +6523,7 @@ main.retro #tip {
     return bits;
   }
   function deltaHtml(delta) {
-    return deltaBits(delta).map((bit) => `<em class="${bit.up ? "up" : "down"}">${bit.text}</em>`).join("");
+    return deltaBits(delta).map((bit) => `<em class="${bit.up ? "up" : "down"}">${bit.text}</em>`).join(" ");
   }
 
   // src/loadouts.js
@@ -7169,6 +7300,7 @@ main.retro #tip {
     wornLoot: emptyWornLoot(order),
     specs: emptySpecs(order),
     sockets: emptySockets(order),
+    embers: {},
     ascend: emptyAscend(order),
     loadouts: emptyLoadouts(order)
   });
@@ -7180,6 +7312,7 @@ main.retro #tip {
     return cleared(save2, s2, stops[s2].nodes.length - 1);
   };
   function met(save2) {
+    if (save2.playtestAll) return [...order];
     if (save2.unified) {
       const known = new Set(save2.met ?? save2.party ?? ["ash"]);
       known.add("ash");
@@ -7191,6 +7324,7 @@ main.retro #tip {
       }
       return order.filter((id) => known.has(id));
     }
+    if (save2.playtestAll) return [...order];
     return order.filter((id) => {
       if (id === "ash") return true;
       if (id === "io") return open(save2, 1, 3);
@@ -7300,7 +7434,7 @@ main.retro #tip {
     const xp = { ...save2.xp };
     const gains = met(save2).map((id) => {
       const before2 = xpOf(save2, id);
-      xp[id] = Math.min(total(CAP), before2 + Math.round(prize2 * (ids.includes(id) ? 1 : BENCH)));
+      xp[id] = Math.min(total(CAP), before2 + depthXp(Math.round(prize2 * (ids.includes(id) ? 1 : BENCH)), save2.depth ?? 0));
       return { id, fought: ids.includes(id), before: before2, after: xp[id], from: levelOf(before2), to: levelOf(xp[id]) };
     });
     return { save: { ...save2, xp }, gains };
@@ -7348,6 +7482,7 @@ main.retro #tip {
     const [s2, n] = Array.isArray(raw.at) ? raw.at : [];
     if (Number.isInteger(s2) && Number.isInteger(n) && stops[s2]?.nodes[n]) save2.at = [s2, n];
     save2.done = raw.done === true;
+    if (raw.playtestAll === true) save2.playtestAll = true;
     if (Object.hasOwn(levels, raw.level)) save2.level = raw.level;
     if (Array.isArray(raw.party)) {
       const party3 = [...new Set(raw.party)].filter((id) => order.includes(id));
@@ -7381,6 +7516,10 @@ main.retro #tip {
     save2.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0;
     save2.lootSeq = Number.isFinite(raw.lootSeq) ? Math.max(1, Math.min(1e6, Math.round(raw.lootSeq))) : 1;
     save2.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : [];
+    if (raw.embers && typeof raw.embers === "object") {
+      save2.embers = {};
+      for (const [k, who] of Object.entries(raw.embers)) if (typeof who === "string" && order.includes(who)) save2.embers[k] = who;
+    }
     const ids = new Set(save2.loot.map((x) => x.id));
     for (const id of order) {
       for (const slot of ["weapon", "armor", "relic"]) {
@@ -7402,7 +7541,7 @@ main.retro #tip {
   function harvest(save2, s2, n, ids) {
     const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
     const coins = depthCoins(12 + levelAt(s2, n) * 4 + (stops[s2].nodes[n].type === "boss" ? 20 : 0), depth);
-    const next = { ...save2, coins: (save2.coins ?? 0) + coins, loot: [...save2.loot ?? []] };
+    const next = { ...save2, coins: (save2.coins ?? 0) + coins, shards: (save2.shards ?? 0) + depthShards(depth), loot: [...save2.loot ?? []] };
     let loot = null;
     if (next.loot.length < BAG) {
       const seq = next.lootSeq ?? 1;
@@ -7700,13 +7839,14 @@ main.retro #tip {
     const gains = save2.party.map((id) => {
       const before2 = xpOf2(save2, id), from = levelOf(before2);
       const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18));
-      save2.xp[id] = Math.min(total(CAP), before2 + Math.round(prize(kind) * share));
+      save2.xp[id] = Math.min(total(CAP), before2 + depthXp(Math.round(prize(kind) * share), save2.depth ?? 0));
       return { id, before: before2, after: save2.xp[id], from, to: levelOf(save2.xp[id]) };
     });
     const purse = Math.max(0, ...save2.party.map((id) => fighter2(save2, id).purse));
     const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
     const coins = depthCoins(Math.round(f.coins * (1 + purse)), depth);
     save2.coins += coins;
+    save2.shards = (save2.shards ?? 0) + depthShards(depth);
     const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null;
     if (drop) save2.bag[drop] = (save2.bag[drop] ?? 0) + 1;
     const loot = takeDrop(save2, { foeLevel: f.level, depth, boss: !!f.boss, luck });
@@ -7992,6 +8132,7 @@ main.retro #tip {
     if (raw.told && typeof raw.told === "object") save2.told = raw.told;
     if (Array.isArray(raw.met)) save2.met = people.filter((id) => raw.met.includes(id) || id === "ash");
     if (raw.place === "climb" || raw.place === "world") save2.place = raw.place;
+    if (raw.playtestAll === true) save2.playtestAll = true;
     save2.v = 2;
     return save2;
   }
@@ -8069,6 +8210,7 @@ main.retro #tip {
       taken: bag.taken,
       mitigated: bag.mitigated,
       blocks: bag.blocks,
+      affixes: enemy.affixes ?? [],
       result: s2.result,
       party: roster.map((p, i) => ({
         id: p.id ?? i,
@@ -10361,7 +10503,78 @@ main.retro #tip {
   var PRESETS = {
     baseline: { name: "Baseline", tip: "Level-matched, starter kit, no specs spent." },
     matched: { name: "Level-Matched", tip: "Sensible specs, rolled gear, embers, coins and shards." },
-    mythic: { name: "Decked Out", tip: "Mythic affixes, extra purse, every spec point left free." }
+    mythic: { name: "Decked Out", tip: "Mythic affixes, extra purse, every spec point left free." },
+    virtue: { name: "Virtue Bastion", tip: "Ash, Io, Nia. Last Watch and Second Room, Horn and Dew, overheal chain.", party: ["ash", "io", "nia"], showcase: true },
+    sin: { name: "Sin Crit-Burst", tip: "Cal, Vex, Len. Clean Order and Ember Court, Cinder resonance, full-spend burst.", party: ["cal", "vex", "len"], showcase: true },
+    debuff: { name: "Debuff-Stagger Engine", tip: "Rue, Vex, Io. Salt Bell, Rime and Toll, debuffs stretch stagger.", party: ["rue", "vex", "io"], showcase: true },
+    shift: { name: "Shift-Strike Chain", tip: "Ash, Cal, Len. Ember Court 3pc, shift strikes, Cinder chain.", party: ["ash", "cal", "len"], showcase: true },
+    ascended: { name: "Ascended Depth 10 Mythic", tip: "All seven ascended, Depth 10, Mythic sets and sockets.", party: ["ash", "cal", "len"], showcase: true, depth: 10, ascend: 2 }
+  };
+  var SHOWCASES = {
+    virtue: {
+      party: ["ash", "io", "nia"],
+      specs: {
+        ash: ["ash-v1", "ash-v2", "ash-v3", "ash-v4", "ash-f1", "ash-f4"],
+        io: ["io-v1", "io-v2", "io-v3", "io-v4"],
+        nia: ["nia-v1", "nia-v2", "nia-v3", "nia-v4", "nia-f2", "nia-f4"]
+      },
+      sets: { ash: "watch", io: "infirmary", nia: "infirmary" },
+      uniques: { ash: "lastwatch", io: "overflow", nia: "secondroom" },
+      embers: { horn: "ash", dew: "io", thistle: "nia" },
+      sockets: { ash: "horn", io: "dew", nia: "thistle" }
+    },
+    sin: {
+      party: ["cal", "vex", "len"],
+      specs: {
+        cal: ["cal-s1", "cal-s2", "cal-s3", "cal-s4", "cal-s5"],
+        vex: ["vex-v1", "vex-v2", "vex-f2", "vex-f4"],
+        len: ["len-s1", "len-s2", "len-s3", "len-s4", "len-s5"]
+      },
+      sets: { cal: "market", vex: "embercourt", len: "embercourt" },
+      uniques: { cal: "cleanorder", vex: "dryletter", len: "fouropenings" },
+      embers: { cinder: "len", toll: "vex", rime: "cal" },
+      sockets: { len: "cinder", vex: "toll" }
+    },
+    debuff: {
+      party: ["rue", "vex", "io"],
+      specs: {
+        rue: ["rue-s1", "rue-s2", "rue-s3", "rue-s4", "rue-f1", "rue-f4"],
+        vex: ["vex-s1", "vex-s2", "vex-s3", "vex-s4", "vex-s5"],
+        io: ["io-f1", "io-f4", "io-s1", "io-s2"]
+      },
+      sets: { rue: "cistern", vex: "cistern", io: "cistern" },
+      uniques: { rue: "rewritten", vex: "heldbreath", io: "barb" },
+      embers: { rime: "rue", toll: "vex", dew: "io" },
+      sockets: { rue: "rime", vex: "toll" }
+    },
+    shift: {
+      party: ["ash", "cal", "len"],
+      specs: {
+        ash: ["ash-s1", "ash-s2", "ash-s3", "ash-s4", "ash-s5"],
+        cal: ["cal-s1", "cal-s2", "cal-f1", "cal-f2", "cal-f4"],
+        len: ["len-s1", "len-s2", "len-s3", "len-s4", "len-s5"]
+      },
+      sets: { ash: "embercourt", cal: "embercourt", len: "embercourt" },
+      uniques: { ash: "lastwatch", cal: "firstshift", len: "fouropenings" },
+      embers: { cinder: "cal", horn: "ash", rime: "len" },
+      sockets: { cal: "cinder", ash: "horn" }
+    },
+    ascended: {
+      party: ["ash", "cal", "len"],
+      specs: {
+        ash: ["ash-v1", "ash-v2", "ash-s1", "ash-s2", "ash-s3", "ash-s4", "ash-s5"],
+        cal: ["cal-s1", "cal-s2", "cal-s3", "cal-s4", "cal-s5", "cal-f4"],
+        len: ["len-s1", "len-s2", "len-s3", "len-s4", "len-s5", "len-f4"],
+        io: ["io-v1", "io-v2", "io-v3", "io-v4"],
+        vex: ["vex-v1", "vex-v2", "vex-f4"],
+        nia: ["nia-v1", "nia-v2", "nia-v3", "nia-v4"],
+        rue: ["rue-s1", "rue-s2", "rue-s3", "rue-f4"]
+      },
+      sets: { ash: "watch", io: "infirmary", cal: "market", vex: "cistern", nia: "infirmary", rue: "cistern", len: "embercourt" },
+      uniques: { ash: "lastwatch", io: "overflow", cal: "cleanorder", vex: "dryletter", nia: "secondroom", rue: "lockedkitchen", len: "fouropenings" },
+      embers: { cinder: "len", thistle: "io", dew: "nia", toll: "vex", rime: "rue", horn: "ash" },
+      sockets: { ash: "horn", io: "thistle", cal: "cinder", vex: "toll", nia: "dew", rue: "rime", len: "cinder" }
+    }
   };
   var DIFFICULTIES = ["gentle", "standard", "harsh"];
   var playtestOn = false;
@@ -10450,8 +10663,52 @@ main.retro #tip {
     }
     return { loot, wornLoot, lootSeq: seq };
   }
+  function takeList(id, nodes, level, stacks = 0) {
+    let taken = [];
+    for (const node of nodes) taken = takeNode(id, node, taken, level, stacks);
+    return taken;
+  }
+  function showcaseKit(ids, level, seed0, show2) {
+    const loot = [];
+    const wornLoot = emptyWornLoot(ids);
+    let seq = 1;
+    for (const id of ids) {
+      for (const slot of ["weapon", "armor", "relic"]) {
+        const item = rollItem({
+          seed: seed0 + seq * 17,
+          id: `loot-${seq}`,
+          slot,
+          rarity: "mythic",
+          ilvl: Math.min(30, level + 2),
+          unique: slot === "weapon" ? show2.uniques?.[id] : void 0,
+          set: show2.sets?.[id]
+        });
+        loot.push(item);
+        wornLoot[id][slot] = item.id;
+        seq++;
+      }
+    }
+    return { loot, wornLoot, lootSeq: seq };
+  }
+  function applyShowcase(save2, ids, preset, level, seed0) {
+    const show2 = SHOWCASES[preset];
+    const stacks = Math.max(0, save2.ascend?.ash ?? 0);
+    save2.playtestAll = true;
+    save2.specs = emptySpecs(ids);
+    for (const id of ids) save2.specs[id] = takeList(id, show2.specs[id] ?? [], level, stacks);
+    Object.assign(save2, showcaseKit(ids, level, seed0, show2));
+    save2.sockets = emptySockets(ids);
+    save2.embers = { ...save2.embers ?? {}, ...show2.embers };
+    for (const [id, ember] of Object.entries(show2.sockets ?? {})) {
+      if (ids.includes(id) && save2.embers[ember] === id) save2.sockets[id] = ember;
+    }
+    save2.coins = Math.max(save2.coins ?? 0, 500);
+    save2.shards = Math.max(save2.shards ?? 0, 40);
+    return save2;
+  }
   function applyPreset(save2, ids, preset, level, seed0) {
     save2.depth = clampDepth(save2.depth);
+    if (SHOWCASES[preset]) return applyShowcase(save2, ids, preset, level, seed0);
     if (preset === "baseline") {
       save2.specs = emptySpecs(ids);
       save2.loot = [];
@@ -10489,13 +10746,17 @@ main.retro #tip {
     save2.at = [point.s, point.n];
     save2.level = clampDiff(opts.difficulty);
     save2.depth = clampDepth(opts.depth);
-    save2.party = climbParty({ ...save2, at: [point.s, point.n] }, point.s);
+    const preset = PRESETS[opts.preset] ? opts.preset : "baseline";
+    const stacks = Math.max(0, Math.min(5, (opts.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0));
+    for (const id of order) save2.ascend[id] = stacks;
+    if (opts.depth == null && PRESETS[preset]?.depth != null) save2.depth = clampDepth(PRESETS[preset].depth);
+    const picked = Array.isArray(opts.party) ? opts.party.filter((id) => order.includes(id)) : null;
+    save2.party = picked?.length === 3 ? picked : PRESETS[preset]?.showcase ? [...SHOWCASES[preset].party] : climbParty({ ...save2, at: [point.s, point.n] }, point.s);
+    if (PRESETS[preset]?.showcase || picked) save2.playtestAll = true;
     const known = met(save2);
     for (const id of known) save2.xp[id] = total(level);
     if (stops[point.s].who && point.n > 0) save2.told[stops[point.s].who] = true;
-    applyPreset(save2, order, opts.preset ?? "baseline", level, 1e3 + point.s * 20 + point.n);
-    const stacks = Math.max(0, Math.min(5, opts.ascend | 0));
-    for (const id of order) save2.ascend[id] = stacks;
+    applyPreset(save2, order, preset, level, 1e3 + point.s * 20 + point.n);
     return restore(JSON.stringify(save2));
   }
   var journeyFlags = {
@@ -10536,6 +10797,10 @@ main.retro #tip {
       drained: true
     }
   };
+  function journeyShowcaseParty(preset) {
+    const base = SHOWCASES[preset]?.party ?? ["ash", "io", "cal"];
+    return base.includes("ash") ? base.slice(0, 3) : ["ash", ...base].slice(0, 3);
+  }
   function journeyParty(stage) {
     if (stage === "shore" || stage === "town") return ["ash"];
     if (stage === "io") return ["ash", "io"];
@@ -10576,7 +10841,13 @@ main.retro #tip {
     const level = clampLevel(opts.level ?? point.level);
     const save2 = fresh2();
     const stage = point.stage;
-    save2.party = journeyParty(stage);
+    const preset = PRESETS[opts.preset] ? opts.preset : "baseline";
+    const picked = Array.isArray(opts.party) ? [...new Set(opts.party)].filter((id) => people.includes(id)) : null;
+    save2.party = picked?.length ? picked.includes("ash") ? picked.slice(0, 3) : ["ash", ...picked].slice(0, 3) : PRESETS[preset]?.showcase ? journeyShowcaseParty(preset) : journeyParty(stage);
+    if (PRESETS[preset]?.showcase || picked) {
+      save2.playtestAll = true;
+      save2.met = [...people];
+    }
     save2.flags = { ...journeyFlags[stage] };
     save2.map = point.map;
     save2.at = [...point.at];
@@ -10590,11 +10861,13 @@ main.retro #tip {
       save2.hp[id] = 1;
     }
     if (stage === "shrine" || stage === "stair") save2.grace = 18;
-    journeyGear(save2, stage, opts.preset ?? "baseline");
-    journeyEmbers(save2, stage, opts.preset ?? "baseline");
-    applyPreset(save2, people, opts.preset ?? "baseline", level, 2e3 + point.level * 11);
-    const stacks = Math.max(0, Math.min(5, opts.ascend | 0));
+    journeyGear(save2, stage, preset);
+    journeyEmbers(save2, stage, preset);
+    if (opts.depth == null && PRESETS[preset]?.depth != null) save2.depth = clampDepth(PRESETS[preset].depth);
+    const stacks = Math.max(0, Math.min(5, (opts.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0));
     for (const id of people) save2.ascend[id] = stacks;
+    for (const id of people) if (save2.playtestAll) save2.xp[id] = total(level);
+    applyPreset(save2, people, preset, level, 2e3 + point.level * 11);
     const ready2 = restore2(JSON.stringify(save2), maps);
     for (const id of ready2.party) ready2.hp[id] = 99999;
     return restore2(JSON.stringify(ready2), maps);
@@ -10615,8 +10888,10 @@ main.retro #tip {
       id: point.id,
       preset: PRESETS[q.get("preset")] ? q.get("preset") : "baseline",
       level: q.has("level") ? clampLevel(q.get("level")) : point.level,
-      depth: clampDepth(q.get("depth") ?? 0),
-      difficulty: clampDiff(q.get("difficulty") ?? "standard")
+      depth: q.has("depth") ? clampDepth(q.get("depth")) : PRESETS[q.get("preset")]?.depth ?? 0,
+      difficulty: clampDiff(q.get("difficulty") ?? "standard"),
+      ascend: q.has("ascend") ? Math.max(0, Math.min(5, +q.get("ascend") || 0)) : PRESETS[q.get("preset")]?.ascend ?? 0,
+      party: q.get("party") ? q.get("party").split(",").map((id2) => id2.trim()).filter(Boolean) : null
     };
   }
   function writeStore(storage, key2, value) {
@@ -10966,6 +11241,8 @@ main.retro #tip {
     $("outcome").innerHTML = chapter === "gate" && mode === "lesson" ? `<strong>${lesson.title}</strong>${lesson.line}` : chapter === "gate" && ready2 ? `<strong>${beats[beat].title}</strong>${beats[beat].text}` : end ? `${s.result === "defeat" && s.team.length === 1 ? "<strong>Ash is down</strong>" : letter({ victory: "Victory", defeat: "Party down", timeout: "Out of time" }[s.result])}${timer(s.time)} \xB7 ${count(s.stats.shifts, "shift")} \xB7 ${count(s.stats.staggers, "stagger")} \xB7 ${count(s.stats.blocks, "block")}` : mode === "paused" ? "Battle paused" : ready2 && cfg.brief ? `<strong>${cfg.title}</strong>${cfg.brief}${road ? `<em>Road \xB7 ${road.text}</em>${road.how}` : ""}` : "";
     $("advice").textContent = hint();
     $("phase").textContent = chapter === "gate" ? "GATE" : road && !road.done && road.sealed ? "SEALED" : "PHASE " + (f.phase + 1);
+    $("foeAffixes").innerHTML = (s.enemy.affixes ?? []).map((affix) => `<span class="affix" title="${affix.tip}">${affix.name}</span>`).join("");
+    $("foeAffixes").hidden = !(s.enemy.affixes ?? []).length;
     const percent = Math.ceil(f.hp / e.max * 100);
     $("hp").textContent = (e.level ? "Lv " + e.level + " \xB7 " : "HP ") + num(f.hp) + " / " + num(e.max) + (e.level ? "" : " \xB7 " + percent + "%");
     $("bossGauge").setAttribute("aria-valuenow", f.hp);
@@ -11262,7 +11539,6 @@ main.retro #tip {
         if (call) {
           $("message").textContent = call;
           notice = visual + 0.9;
-          pop(call);
         }
         if (chapter === "gate" && beat === 0 && e.type === "hit") {
           if (flags.armedEarly) flags.earlyHit = true;
@@ -13086,7 +13362,8 @@ main.retro #tip {
   var esc2 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
   var dummyHtml = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
-      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
+      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p>
+      <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(" \xB7 ") || "No enemy affixes"}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
   var loadoutHtml = (save2, who) => `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` + Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
     const pack = save2.loadouts?.[who]?.[i];
     return `<div class="row loadout"><b>${pack ? esc2(pack.name) : "Empty slot " + (i + 1)}</b>
@@ -13245,11 +13522,12 @@ main.retro #tip {
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec2 === n}">${n}s</button>`).join("")}</div>
         <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth2 === d}">Depth ${d}</button>`).join("")}</div>
         <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec2}s at Depth ${dummyDepth2}</span></button>
+        <p class="fine affixes">${affixBadges(dummyEnemy(dummyDepth2)) || "No dummy affixes at this Depth."}</p>
         ${dummyHtml(dummyReport2)}
         <h3>Depth</h3>
-        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 6\u201310 opens after an Ascension.</p>
+        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 2+ adds enemy affixes. Depth 6\u201310 opens after an Ascension.</p>
         <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save2.depth ?? 0) === d}" ${d > depthCap2(save2) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
-        <p class="fine">Current Depth ${save2.depth ?? 0}. Higher Depth repeats fights harder, with better loot.</p>
+        <p class="fine">Current Depth ${save2.depth ?? 0}. ${depthRewardTip(save2.depth ?? 0)}</p>
         </section></div>`;
       },
       embers() {
@@ -14666,7 +14944,8 @@ main.retro #tip {
   var esc3 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
   var dummyHtml2 = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
-      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
+      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p>
+      <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(" \xB7 ") || "No enemy affixes"}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
   try {
     save = restore(localStorage.getItem(climbSaveKey()));
   } catch {
@@ -14823,7 +15102,7 @@ main.retro #tip {
     unified = false;
     travel(rpg);
   }
-  var playtestPick = { mode: "climb", id: "climb:gate", preset: "baseline", level: 1, depth: 0, difficulty: "standard" };
+  var playtestPick = { mode: "climb", id: "climb:gate", preset: "baseline", level: 1, depth: 0, difficulty: "standard", party: ["ash", "io", "cal"] };
   function playtestBar(showBar) {
     let bar2 = document.getElementById("playtest-bar");
     if (!bar2) {
@@ -14849,7 +15128,7 @@ main.retro #tip {
   function startPlaytest(opts) {
     const point = checkpointOf(opts.id);
     if (!point) return playtestMenu();
-    playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? "baseline", level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? "standard", ascend: opts.ascend ?? 0 };
+    playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? "baseline", level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? "standard", ascend: opts.ascend ?? 0, party: opts.party ?? PRESETS[opts.preset]?.party ?? playtestPick.party };
     stopWalk();
     beginPlaytest();
     playtestBar(true);
@@ -14882,18 +15161,35 @@ main.retro #tip {
       <label>Ascension <input data-k="ascend" type="number" min="0" max="5" value="${playtestPick.ascend ?? 0}"></label>
       <label>Difficulty <select data-k="difficulty">${["gentle", "standard", "harsh"].map((d) => `<option value="${d}" ${d === playtestPick.difficulty ? "selected" : ""}>${d}</option>`).join("")}</select></label>
     </div>
+    <p class="fine">${depthRewardTip(playtestPick.depth)}</p>
+    <div class="playtest-party">${order.map((id) => `<button data-do="party" data-id="${id}" aria-pressed="${(playtestPick.party ?? []).includes(id)}">${cast[id].name}</button>`).join("")}</div>
+    <p class="fine">Pick up to three. Playtest can field any of the seven.</p>
     <div class="row">${Object.entries(PRESETS).map(([k, v]) => `<button data-do="preset" data-preset="${k}" aria-pressed="${playtestPick.preset === k}"><b>${v.name}</b><small>${v.tip}</small></button>`).join("")}</div>
     <div class="row"><button data-do="back">Back</button><button class="main" data-do="jump" data-first>Jump in</button></div></div>`,
       {
         mode: (el) => playtestMenu({ mode: el.dataset.mode, id: null }),
         pick: (el) => playtestMenu({ id: el.dataset.id }),
-        preset: (el) => playtestMenu({ preset: el.dataset.preset }),
+        preset: (el) => {
+          const preset = el.dataset.preset;
+          playtestMenu({
+            preset,
+            depth: PRESETS[preset]?.depth ?? playtestPick.depth,
+            ascend: PRESETS[preset]?.ascend ?? playtestPick.ascend,
+            party: PRESETS[preset]?.party ?? playtestPick.party
+          });
+        },
+        party: (el) => {
+          const id = el.dataset.id;
+          const cur = [...playtestPick.party ?? []];
+          const next2 = cur.includes(id) ? cur.filter((x) => x !== id) : cur.length < 3 ? [...cur, id] : cur;
+          playtestMenu({ party: next2.length ? next2 : cur });
+        },
         jump: () => {
           const level = +screen.querySelector('[data-k="level"]').value;
           const depth = +screen.querySelector('[data-k="depth"]').value;
           const difficulty = screen.querySelector('[data-k="difficulty"]').value;
           const ascend3 = +screen.querySelector('[data-k="ascend"]').value;
-          startPlaytest({ ...playtestPick, level, depth, difficulty, ascend: ascend3 });
+          startPlaytest({ ...playtestPick, level, depth, difficulty, ascend: ascend3, party: playtestPick.party });
         },
         back: () => isPlaytest() ? leavePlaytest() : title()
       },
@@ -14986,7 +15282,7 @@ main.retro #tip {
       if (next) first = true;
       return `<button data-do="node" data-n="${i}" class="node ${next ? "next" : ""}" ${next ? "data-first" : ""} ${can2 ? "" : "disabled"}>
         <i>${icons[n.type]}</i><span><small>${kinds2[n.type]}</small><b>${can2 ? n.title : "\xB7 \xB7 \xB7"}</b></span>
-        <em>${best ? clock(best) : done ? "\u2713" : next ? "Next" : ""}</em></button>`;
+        <em>${best ? clock(best) : done ? "\u2713" : next ? "Next" : ""}</em>${n.enemy && (save.depth ?? 0) >= 2 ? `<span class="affixes">${affixBadges(scaleEnemy({ ...n.enemy, level: levelAt(at2, i) }, save.depth))}</span>` : ""}</button>`;
     }).join("");
     const road = t.nodes.at(-1).enemy?.road;
     const picture = t.who ? art(t.who + (isUp ? "-bright" : "-dark")) : art(at2 && save.done ? "cast-bright" : "cast-dark");
@@ -14995,6 +15291,7 @@ main.retro #tip {
       `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
       <button data-do="party">Party</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
+    <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? "up" : ""}">
       <img src="${picture}" alt="${t.who ? cast[t.who].name : "The seven"}" class="${t.who ? "" : "broad"}">
@@ -15155,7 +15452,7 @@ main.retro #tip {
     const lootRows = Object.entries(SLOTS).map(([slot, name]) => {
       const item = (save.loot ?? []).find((x) => x.id === worn[slot]);
       const spare = (save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]);
-      return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? "\u2605 " : "") + item.name : "Nothing"}
+      return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? "\u2605 " : "") + item.name + " \xB7 " + RARITY[item.rarity].name : "Nothing"}
         ${spare.map(
         (x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.locked ? "\u2605 " : ""}${x.name}${(() => {
           const wearer = order.find((who) => Object.values(save.wornLoot?.[who] ?? {}).includes(x.id));
@@ -15197,8 +15494,10 @@ main.retro #tip {
     <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join("")}</div>
     <button data-do="dummyrun">Run dummy \xB7 ${dummySec}s \xB7 Depth ${dummyDepth}</button>
     ${dummyHtml2(dummyReport)}
+    <p class="fine">${affixBadges(dummyEnemy(dummyDepth)) || "No dummy affixes at this Depth."}</p>
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
+    <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <h3>Specs \xB7 ${left} of ${specCap(save, id)} left \xB7 ${tree2.virtue} / ${tree2.sin}</h3>
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>

@@ -4,7 +4,7 @@ import { createBattle } from '../combat.js'
 import { vigor, force, total, levelOf, need, has, CAP } from '../growth.js'
 import { items, gear, embers, vows, vowLevels, foes } from './data.js'
 import { applyBuild, buildMods } from '../build.js'
-import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollCost, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, wornLootIds } from '../loot.js'
+import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollCost, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds } from '../loot.js'
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from '../loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from '../sets.js'
@@ -159,13 +159,14 @@ export function spoils(save, kind, team, luck = Math.random()) {
       from = levelOf(before)
     // Someone behind the foe's level catches up faster.
     const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18))
-    save.xp[id] = Math.min(total(CAP), before + Math.round(prize(kind) * share))
+    save.xp[id] = Math.min(total(CAP), before + depthXp(Math.round(prize(kind) * share), save.depth ?? 0))
     return { id, before, after: save.xp[id], from, to: levelOf(save.xp[id]) }
   })
   const purse = Math.max(0, ...save.party.map((id) => fighter(save, id).purse))
   const depth = DEPTHS.includes(save.depth) ? save.depth : 0
   const coins = depthCoins(Math.round(f.coins * (1 + purse)), depth)
   save.coins += coins
+  save.shards = (save.shards ?? 0) + depthShards(depth)
   const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null
   if (drop) save.bag[drop] = (save.bag[drop] ?? 0) + 1
   const loot = takeDrop(save, { foeLevel: f.level, depth, boss: !!f.boss, luck })
@@ -453,6 +454,7 @@ export function restore(text, maps = null) {
   if (raw.told && typeof raw.told === 'object') save.told = raw.told
   if (Array.isArray(raw.met)) save.met = people.filter((id) => raw.met.includes(id) || id === 'ash')
   if (raw.place === 'climb' || raw.place === 'world') save.place = raw.place
+  if (raw.playtestAll === true) save.playtestAll = true
   save.v = 2
   return save
 }

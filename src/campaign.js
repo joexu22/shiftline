@@ -9,6 +9,8 @@ import {
   DEPTHS,
   depthCoins,
   depthPower,
+  depthXp,
+  depthShards,
   emptyWornLoot,
   rerollCost,
   rerollItem,
@@ -740,6 +742,7 @@ export const fresh = () => ({
   wornLoot: emptyWornLoot(order),
   specs: emptySpecs(order),
   sockets: emptySockets(order),
+  embers: {},
   ascend: emptyAscend(order),
   loadouts: emptyLoadouts(order),
 })
@@ -751,6 +754,7 @@ export const climbed = (save, id) => {
   return cleared(save, s, stops[s].nodes.length - 1)
 }
 export function met(save) {
+  if (save.playtestAll) return [...order]
   if (save.unified) {
     const known = new Set(save.met ?? save.party ?? ['ash'])
     known.add('ash')
@@ -762,6 +766,7 @@ export function met(save) {
     }
     return order.filter((id) => known.has(id))
   }
+  if (save.playtestAll) return [...order]
   return order.filter((id) => {
     if (id === 'ash') return true
     if (id === 'io') return open(save, 1, 3)
@@ -882,7 +887,7 @@ export function award(save, s, n, ids) {
   const xp = { ...save.xp }
   const gains = met(save).map((id) => {
     const before = xpOf(save, id)
-    xp[id] = Math.min(total(CAP), before + Math.round(prize * (ids.includes(id) ? 1 : BENCH)))
+    xp[id] = Math.min(total(CAP), before + depthXp(Math.round(prize * (ids.includes(id) ? 1 : BENCH)), save.depth ?? 0))
     return { id, fought: ids.includes(id), before, after: xp[id], from: levelOf(before), to: levelOf(xp[id]) }
   })
   return { save: { ...save, xp }, gains }
@@ -939,6 +944,7 @@ export function restore(text) {
   const [s, n] = Array.isArray(raw.at) ? raw.at : []
   if (Number.isInteger(s) && Number.isInteger(n) && stops[s]?.nodes[n]) save.at = [s, n]
   save.done = raw.done === true
+  if (raw.playtestAll === true) save.playtestAll = true
   if (Object.hasOwn(levels, raw.level)) save.level = raw.level
   if (Array.isArray(raw.party)) {
     const party = [...new Set(raw.party)].filter((id) => order.includes(id))
@@ -972,6 +978,10 @@ export function restore(text) {
   save.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0
   save.lootSeq = Number.isFinite(raw.lootSeq) ? Math.max(1, Math.min(1e6, Math.round(raw.lootSeq))) : 1
   save.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : []
+  if (raw.embers && typeof raw.embers === 'object') {
+    save.embers = {}
+    for (const [k, who] of Object.entries(raw.embers)) if (typeof who === 'string' && order.includes(who)) save.embers[k] = who
+  }
   const ids = new Set(save.loot.map((x) => x.id))
   for (const id of order) {
     for (const slot of ['weapon', 'armor', 'relic']) {
@@ -994,7 +1004,7 @@ export function restore(text) {
 export function harvest(save, s, n, ids) {
   const depth = DEPTHS.includes(save.depth) ? save.depth : 0
   const coins = depthCoins(12 + levelAt(s, n) * 4 + (stops[s].nodes[n].type === 'boss' ? 20 : 0), depth)
-  const next = { ...save, coins: (save.coins ?? 0) + coins, loot: [...(save.loot ?? [])] }
+  const next = { ...save, coins: (save.coins ?? 0) + coins, shards: (save.shards ?? 0) + depthShards(depth), loot: [...(save.loot ?? [])] }
   let loot = null
   if (next.loot.length < BAG) {
     const seq = next.lootSeq ?? 1

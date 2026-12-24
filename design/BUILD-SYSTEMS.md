@@ -4,7 +4,7 @@ Recorded 2026-12-24. These are design decisions for the systems-first direction 
 
 ## Unified RPG, reusable combat engine
 
-`New journey` and `Battle climb` stay as two ways into the same rules for now. Over time they consolidate into one RPG campaign: walking, talking, and fighting on one save, with the climb as the campaign's spine rather than a separate game.
+`New journey` and the climb share one RPG save (`shiftline-rpg-v1`). Walking, talking, party, XP, specs, gear, coins, shards, Ascension, and Depth carry across. Once the stair is open, Saltfoot leads onto the Gate and the climb map can return to Saltfoot. Quick climb remains a combat sandbox.
 
 `src/combat.js` stays a clean, reusable battle engine. It is deterministic, runs at 20 Hz, and does not roll dice. Loot, affixes, spec trees, and Depth live outside it and hand the engine a roster of already-computed numbers. The same engine can later run a pure battle-tower mode, or another game, without carrying Saltfoot or the seven terraces with it.
 
@@ -30,11 +30,11 @@ Vows expand into a per-character passive tree. Each person has a Virtue branch a
 
 Embers are the socketable runes and keystones. Carrying an ember still strengthens its bearer and still lets it out once a fight. Socketing that ember as a keystone adds a second, build-defining bonus.
 
-The trees are written for all seven. The v1 prototype wires Ash, Io, and Cal into the playable journey, and the climb can allocate any of the seven once they have been met.
+All seven trees are live: Virtue, Sin, cross-role feats, and a rule-breaking capstone. Spec points come from levels and Ascension. Respec stays free.
 
 ### 3. Grind and scaling ladder (Disgaea)
 
-Fights can be repeated. Depth (Torment) tiers 0 through 5 scale enemy HP, incoming power, wards, armor, and chain resistance, and they raise loot rarity and item level. Depth 0 is the fight as it exists today.
+Fights can be repeated. Depth tiers 0 through 10 scale enemy HP, incoming power, wards, armor, and chain resistance, and they raise loot rarity, item level, XP, coins, and shard yield. Depth 0 is the fight as written, with no enemy affixes. Depth 2 and up roll deterministic enemy affixes from the encounter and Depth: Armored, Frenzy, Volatile, Vampiric, Warden's Barrier, and Quickcast. Depth 6–10 opens after an Ascension.
 
 A Build / Stat Sheet shows the exact computed multipliers: HP, effective ATK, ATB charge per second, per-role fit, chain and stagger modifiers, opening buffs, and the gear and spec traits that produced them.
 
@@ -44,14 +44,17 @@ The long-term target is Steam, starting with a tight vertical slice: one party, 
 
 The cast's tone and art stay open. One direction is a mainstream, high-appeal stylized cast. Another is an explicit 18+ presentation in the vein of Karryn's Prison. That is a tone and art call, not a systems call. The build systems do not depend on it.
 
-## v1 prototype, in this repo
+## Shipped systems, in this repo
 
-The playable slice lives beside the current game:
-
-- `src/loot.js` rolls, forges, and prices items with seedable RNG.
-- `src/specs.js` holds the seven trees, point spends, and ember keystones.
-- `src/build.js` turns a loadout into the numbers combat and the sheet both read.
-- `src/combat.js` reads optional roster fields (`chain`, `hold`, `stagger`, `overheal`, `shiftBonus`, `staggerCharge`) and otherwise behaves as before.
+- Unified RPG flow: New journey into the climb on one save, with Quick climb and Playtest as sandboxes.
+- `src/specs.js`: seven Virtue / Sin / feat trees, free respec, ember keystones.
+- Mythic uniques, five gear sets with 2pc/3pc bonuses, and Ember resonance.
+- Ascension at level 20: reset to level 1, keep a permanent stack, extra spec points, Depth up to 10.
+- Gear deltas, item lock, bulk salvage, and named loadout slots.
+- Build Sheet Target Dummy: deterministic 15/30/60s headless fights using `src/combat.js` and `src/bot.js`.
+- Depth 0 stays vanilla. Depth 2–10 adds seeded enemy affixes, shown on the map, in combat, and on the Target Dummy.
+- Playtest jump harness, including synergy showcases: Virtue Bastion, Sin Crit-Burst, Debuff-Stagger Engine, Shift-Strike Chain, and Ascended Depth 10 Mythic. Any of the seven can be fielded.
+- `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`).
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 
 Old `localStorage` saves keep working. Missing build fields fill with empty defaults. Damaged fields are dropped rather than trusted.

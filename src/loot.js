@@ -1,4 +1,5 @@
 // Rolled gear: rarities, affixes, forge costs, Depth loot. No DOM, no combat ticks.
+import { applyFoeAffixes } from './foeaffix.js'
 export const SLOTS = { weapon: 'Weapon', armor: 'Armor', relic: 'Relic' }
 export const RARITY = {
   common: { name: 'Common', affixes: 1, color: '#c8c0b0', shards: 1 },
@@ -213,7 +214,7 @@ function rarityFor(rand, depth, boss) {
   return 'common'
 }
 
-export function rollItem({ seed = 1, id, slot, rarity, ilvl = 1, depth = 0, boss = false } = {}) {
+export function rollItem({ seed = 1, id, slot, rarity, ilvl = 1, depth = 0, boss = false, unique: forcedUnique, set: forcedSet } = {}) {
   const rand = typeof seed === 'function' ? seed : rng(seed)
   const chosenSlot = slot && Object.hasOwn(SLOTS, slot) ? slot : pick(rand, Object.keys(SLOTS))
   const chosenRarity = rarity && Object.hasOwn(RARITY, rarity) ? rarity : rarityFor(rand, depth, boss)
@@ -222,9 +223,9 @@ export function rollItem({ seed = 1, id, slot, rarity, ilvl = 1, depth = 0, boss
   const affixes = []
   const n = RARITY[chosenRarity].affixes
   for (let i = 0; i < n; i++) affixes.push(rollAffix(rand, level, chosenRarity, used))
-  const unique = RARITY[chosenRarity].unique ? pick(rand, UNIQUE_KEYS) : null
+  const unique = forcedUnique && Object.hasOwn(UNIQUES, forcedUnique) ? forcedUnique : RARITY[chosenRarity].unique ? pick(rand, UNIQUE_KEYS) : null
   const setRoll = chosenRarity === 'mythic' || (chosenRarity === 'rare' && rand() < 0.28 + depth * 0.03)
-  const set = setRoll ? pick(rand, ['watch', 'infirmary', 'market', 'cistern', 'embercourt']) : null
+  const set = forcedSet && typeof forcedSet === 'string' ? forcedSet : setRoll ? pick(rand, ['watch', 'infirmary', 'market', 'cistern', 'embercourt']) : null
   return {
     id: id ?? `loot-${Math.floor(rand() * 1e9).toString(36)}`,
     name: unique ? UNIQUES[unique].name : NAMES[chosenSlot][chosenRarity],
@@ -301,7 +302,7 @@ export function scaleEnemy(enemy, depth = 0) {
       ward: Object.fromEntries(Object.entries(phase.ward).map(([k, v]) => [k, v < 1 ? Math.max(0.15, v - d * 0.05) : v + d * 0.04])),
     }
   })
-  return {
+  const scaled = {
     ...enemy,
     max: Math.round(enemy.max * (1 + 0.16 * d)),
     threshold: Math.round((enemy.threshold ?? 200) + d * 6),
@@ -311,10 +312,23 @@ export function scaleEnemy(enemy, depth = 0) {
     ward,
     phases,
     depth: d,
+    affixes: [],
   }
+  return d >= 2 ? applyFoeAffixes(scaled, d) : scaled
 }
 export const depthPower = (depth = 0) => 1 + 0.11 * Math.max(0, Math.min(10, depth | 0))
 export const depthCoins = (coins, depth = 0) => Math.round(coins * (1 + 0.18 * Math.max(0, Math.min(10, depth | 0))))
+export const depthXp = (xp, depth = 0) => Math.round(xp * (1 + 0.12 * Math.max(0, Math.min(10, depth | 0))))
+export const depthShards = (depth = 0) => {
+  const d = Math.max(0, Math.min(10, depth | 0))
+  return d ? 1 + Math.floor(d / 2) : 0
+}
+export function depthRewardTip(depth = 0) {
+  const d = Math.max(0, Math.min(10, depth | 0))
+  if (!d) return 'Depth 0 is the fight as written. No enemy affixes.'
+  const aff = d < 2 ? 'No enemy affixes yet.' : `${d < 4 ? 1 : d < 7 ? 2 : 3} enemy affix${d < 4 ? '' : 'es'}.`
+  return `XP +${Math.round(12 * d)}% · coins +${Math.round(18 * d)}% · +${depthShards(d)} shards · drop ${Math.round(dropChance(d, false) * 100)}% · ${aff}`
+}
 
 export function describeItem(item) {
   if (!validItem(item)) return ''

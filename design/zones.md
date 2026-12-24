@@ -49,12 +49,12 @@ The roster grows by one at each terrace. The field caps at three.
 | The gate | Ash | 1 |
 | Pride's prologue | Ash, and Io arrives for the boss | 2 |
 | Envy's prologue | Ash, Io | 2 |
-| Wrath's prologue | those two, plus Cal | 3, and this is the first fight the current constructor can run |
+| Wrath's prologue | those two, plus Cal | 3 |
 | Each later prologue | the last roster, plus the terrace's person | 3, chosen from whoever has been met |
 
 From Wrath on, the player picks the three. The terrace's own person has to be one of them on that terrace's boss, because the boss is their road out.
 
-`createBattle` and `validDeck` still require three people and six formations whose role lists match the party. The gate, Pride, and Envy need a smaller constructor. Wrath through the Warden can use the one that ships. Rin, Sol, and Tao stay the prototypes in `src/content.js` until a pass replaces that party on purpose.
+`createBattle` accepts a party of one, two, or three, with formations whose role lists match that party. The gate fields Ash alone. Pride and Envy field two. Wrath through the Warden field three, chosen from whoever has been met. The climb roster is Ash, Io, Cal, Vex, Nia, Rue, and Len.
 
 While the field is one, Ash uses two schemata, Sentinel and Medic, each with its own ATB. The one she is not in refills faster. That rule lives only at the gate. See `references.md`.
 

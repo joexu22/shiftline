@@ -301,6 +301,15 @@
   gap: 12px;
   margin: 8px 0 12px;
 }
+.playtest-party {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+#screen .node .affixes {
+  grid-column: 1 / -1;
+}
 #screen.playtest .playtest-opts label {
   display: grid;
   grid-template-columns: none;
@@ -441,6 +450,20 @@
 #screen .node.next {
   border: 2px solid var(--gold);
   background: white;
+}
+#screen .node {
+  flex-wrap: wrap;
+}
+#screen .node .affixes {
+  flex: 1 0 100%;
+  margin: 0;
+}
+#screen .node .affix {
+  flex: 0 0 auto;
+  width: auto;
+}
+#screen.map .fine {
+  color: #f4ecd6;
 }
 
 /* Story */

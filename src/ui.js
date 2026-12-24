@@ -438,6 +438,8 @@ function render() {
               : ''
   $('advice').textContent = hint()
   $('phase').textContent = chapter === 'gate' ? 'GATE' : road && !road.done && road.sealed ? 'SEALED' : 'PHASE ' + (f.phase + 1)
+  $('foeAffixes').innerHTML = (s.enemy.affixes ?? []).map((affix) => `<span class="affix" title="${affix.tip}">${affix.name}</span>`).join('')
+  $('foeAffixes').hidden = !(s.enemy.affixes ?? []).length
   const percent = Math.ceil((f.hp / e.max) * 100)
   $('hp').textContent = (e.level ? 'Lv ' + e.level + ' · ' : 'HP ') + num(f.hp) + ' / ' + num(e.max) + (e.level ? '' : ' · ' + percent + '%')
   $('bossGauge').setAttribute('aria-valuenow', f.hp)
@@ -807,7 +809,6 @@ function frame(now) {
       if (call) {
         $('message').textContent = call
         notice = visual + 0.9
-        pop(call)
       }
       if (chapter === 'gate' && beat === 0 && e.type === 'hit') {
         if (flags.armedEarly) flags.earlyHit = true

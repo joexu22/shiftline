@@ -65,7 +65,7 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
     })),
     foe: {
       ailments: { deprotect: 0, deshell: 0, slow: 0 },
-      barrier: 0,
+      barrier: enemy.startBarrier ?? 0,
       hp: enemy.max,
       chain: 100,
       stability: 0,
@@ -440,7 +440,7 @@ const actions = {
 export function castTime(s) {
   const { cast, ailments } = s.foe
   const slowed = Math.min(ailments.slow, cast / rules.slow)
-  return Math.round((cast + slowed * (1 - rules.slow)) * 1000) / 1000
+  return Math.round(((cast + slowed * (1 - rules.slow)) / (s.enemy.castRate ?? 1)) * 1000) / 1000
 }
 // Sentry is committed to the pending cast, even if stagger pauses that cast.
 // Prefer an existing Sentinel. Never shift to a formation with a KO tank.
@@ -478,7 +478,7 @@ function incoming(s) {
   const f = s.foe
   const cover = s.team.some((p) => p.hp && p.role === 'SEN')
   const defense = f.move.kind === 'magic' ? 'shell' : 'protect'
-  const power = f.move.power * s.power * (s.buffs[defense] ? rules[defense] : 1)
+  const power = f.move.power * s.power * (s.buffs[defense] ? rules[defense] : 1) * (f.move.danger ? (s.enemy.volatile ?? 1) : 1)
   const counters = []
   for (const p of targets(s)) {
     const taken = f.move.toll && p.name !== s.road?.who
@@ -501,6 +501,10 @@ function incoming(s) {
       ko: !p.hp,
       intercepted: s.sentry !== null,
     })
+    if (s.enemy.vamp && damage > 0 && f.hp) {
+      const drink = Math.max(1, Math.round(damage * s.enemy.vamp))
+      f.hp = Math.min(s.enemy.max, f.hp + drink)
+    }
   }
   if (s.sentry !== null) {
     emit(s, 'block', { source: s.sentry, name: f.move.name })
@@ -565,7 +569,7 @@ export function step(s) {
       f.chain = 100
       emit(s, 'drop')
     }
-    f.cast = Math.max(0, Math.round((f.cast - STEP * rate) * 1000) / 1000)
+    f.cast = Math.max(0, Math.round((f.cast - STEP * rate * (s.enemy.castRate ?? 1)) * 1000) / 1000)
   }
   for (const p of s.team) {
     if (!p.hp) continue

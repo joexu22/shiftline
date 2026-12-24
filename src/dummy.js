@@ -82,6 +82,7 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
     taken: bag.taken,
     mitigated: bag.mitigated,
     blocks: bag.blocks,
+    affixes: enemy.affixes ?? [],
     result: s.result,
     party: roster.map((p, i) => ({
       id: p.id ?? i,

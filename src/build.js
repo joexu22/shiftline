@@ -229,5 +229,5 @@ export function deltaBits(delta) {
 export function deltaHtml(delta) {
   return deltaBits(delta)
     .map((bit) => `<em class="${bit.up ? 'up' : 'down'}">${bit.text}</em>`)
-    .join('')
+    .join(' ')
 }

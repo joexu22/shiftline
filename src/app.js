@@ -42,10 +42,11 @@ import {
   loadLoadout,
   nameLoadout,
 } from './campaign.js'
-import { bulkSalvagePlan, BULK_RARITIES, describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from './loot.js'
+import { bulkSalvagePlan, BULK_RARITIES, describeItem, DEPTHS, depthRewardTip, RARITY, rerollCost, scaleEnemy, SLOTS, upgradeCost } from './loot.js'
+import { affixBadges } from './foeaffix.js'
 import { TREES } from './specs.js'
 import { compareLoot, deltaHtml, sheetOf } from './build.js'
-import { dummyFromClimb, DUMMY_TIMES } from './dummy.js'
+import { dummyEnemy, dummyFromClimb, DUMMY_TIMES } from './dummy.js'
 import { LOADOUT_SLOTS } from './loadouts.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
@@ -98,7 +99,8 @@ const dummyHtml = (report) =>
   report
     ? `<div class="dummy-report"><p><b>${report.damage}</b> damage · <b>${report.dps}</b> DPS · ${report.seconds}s · Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? ' · fastest ' + report.fastest.toFixed(2) + 's' : ''} · Heal ${report.heal} · Taken ${report.taken} · Mitigated ${report.mitigated} · Blocks ${report.blocks}</p>
-      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p></div>`
+      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p>
+      <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(' · ') || 'No enemy affixes'}</p></div>`
     : '<p class="fine">Run the dummy to score this party’s current build.</p>'
 try {
   save = restore(localStorage.getItem(climbSaveKey()))
@@ -261,7 +263,7 @@ function leaveClimbToTown() {
   unified = false
   travel(rpg)
 }
-let playtestPick = { mode: 'climb', id: 'climb:gate', preset: 'baseline', level: 1, depth: 0, difficulty: 'standard' }
+let playtestPick = { mode: 'climb', id: 'climb:gate', preset: 'baseline', level: 1, depth: 0, difficulty: 'standard', party: ['ash', 'io', 'cal'] }
 function playtestBar(showBar) {
   let bar = document.getElementById('playtest-bar')
   if (!bar) {
@@ -287,7 +289,7 @@ function leavePlaytest() {
 function startPlaytest(opts) {
   const point = checkpointOf(opts.id)
   if (!point) return playtestMenu()
-  playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? 'baseline', level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? 'standard', ascend: opts.ascend ?? 0 }
+  playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? 'baseline', level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? 'standard', ascend: opts.ascend ?? 0, party: opts.party ?? PRESETS[opts.preset]?.party ?? playtestPick.party }
   stopWalk()
   beginPlaytest()
   playtestBar(true)
@@ -320,18 +322,35 @@ function playtestMenu(next = {}) {
       <label>Ascension <input data-k="ascend" type="number" min="0" max="5" value="${playtestPick.ascend ?? 0}"></label>
       <label>Difficulty <select data-k="difficulty">${['gentle', 'standard', 'harsh'].map((d) => `<option value="${d}" ${d === playtestPick.difficulty ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
     </div>
+    <p class="fine">${depthRewardTip(playtestPick.depth)}</p>
+    <div class="playtest-party">${order.map((id) => `<button data-do="party" data-id="${id}" aria-pressed="${(playtestPick.party ?? []).includes(id)}">${cast[id].name}</button>`).join('')}</div>
+    <p class="fine">Pick up to three. Playtest can field any of the seven.</p>
     <div class="row">${Object.entries(PRESETS).map(([k, v]) => `<button data-do="preset" data-preset="${k}" aria-pressed="${playtestPick.preset === k}"><b>${v.name}</b><small>${v.tip}</small></button>`).join('')}</div>
     <div class="row"><button data-do="back">Back</button><button class="main" data-do="jump" data-first>Jump in</button></div></div>`,
     {
       mode: (el) => playtestMenu({ mode: el.dataset.mode, id: null }),
       pick: (el) => playtestMenu({ id: el.dataset.id }),
-      preset: (el) => playtestMenu({ preset: el.dataset.preset }),
+      preset: (el) => {
+        const preset = el.dataset.preset
+        playtestMenu({
+          preset,
+          depth: PRESETS[preset]?.depth ?? playtestPick.depth,
+          ascend: PRESETS[preset]?.ascend ?? playtestPick.ascend,
+          party: PRESETS[preset]?.party ?? playtestPick.party,
+        })
+      },
+      party: (el) => {
+        const id = el.dataset.id
+        const cur = [...(playtestPick.party ?? [])]
+        const next = cur.includes(id) ? cur.filter((x) => x !== id) : cur.length < 3 ? [...cur, id] : cur
+        playtestMenu({ party: next.length ? next : cur })
+      },
       jump: () => {
         const level = +screen.querySelector('[data-k="level"]').value
         const depth = +screen.querySelector('[data-k="depth"]').value
         const difficulty = screen.querySelector('[data-k="difficulty"]').value
         const ascend = +screen.querySelector('[data-k="ascend"]').value
-        startPlaytest({ ...playtestPick, level, depth, difficulty, ascend })
+        startPlaytest({ ...playtestPick, level, depth, difficulty, ascend, party: playtestPick.party })
       },
       back: () => (isPlaytest() ? leavePlaytest() : title()),
     },
@@ -435,7 +454,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       if (next) first = true
       return `<button data-do="node" data-n="${i}" class="node ${next ? 'next' : ''}" ${next ? 'data-first' : ''} ${can ? '' : 'disabled'}>
         <i>${icons[n.type]}</i><span><small>${kinds[n.type]}</small><b>${can ? n.title : '· · ·'}</b></span>
-        <em>${best ? clock(best) : done ? '✓' : next ? 'Next' : ''}</em></button>`
+        <em>${best ? clock(best) : done ? '✓' : next ? 'Next' : ''}</em>${n.enemy && (save.depth ?? 0) >= 2 ? `<span class="affixes">${affixBadges(scaleEnemy({ ...n.enemy, level: levelAt(at, i) }, save.depth))}</span>` : ''}</button>`
     })
     .join('')
   const road = t.nodes.at(-1).enemy?.road
@@ -447,6 +466,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
     `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
       <button data-do="party">Party</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
+    <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? 'up' : ''}">
       <img src="${picture}" alt="${t.who ? cast[t.who].name : 'The seven'}" class="${t.who ? '' : 'broad'}">
@@ -622,7 +642,7 @@ function climbBuild(id) {
     .map(([slot, name]) => {
       const item = (save.loot ?? []).find((x) => x.id === worn[slot])
       const spare = (save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot])
-      return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? '★ ' : '') + item.name : 'Nothing'}
+      return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? '★ ' : '') + item.name + ' · ' + RARITY[item.rarity].name : 'Nothing'}
         ${spare
           .map(
             (x) =>
@@ -670,8 +690,10 @@ function climbBuild(id) {
     <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
     <button data-do="dummyrun">Run dummy · ${dummySec}s · Depth ${dummyDepth}</button>
     ${dummyHtml(dummyReport)}
+    <p class="fine">${affixBadges(dummyEnemy(dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
+    <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <h3>Specs · ${left} of ${specCap(save, id)} left · ${tree.virtue} / ${tree.sin}</h3>
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>

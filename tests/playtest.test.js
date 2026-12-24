@@ -78,14 +78,19 @@ test('every journey checkpoint makes a playable room with the right roster and p
       const room = load(back, point.map)
       assert.equal(room.id, point.map)
       assert.ok(worldFighter(back, 'ash').max > 0)
-      if (point.stage === 'shore' || point.stage === 'town') assert.deepEqual(back.party, ['ash'])
-      if (point.stage === 'io') {
-        assert.deepEqual(back.party, ['ash', 'io'])
-        assert.equal(back.flags.key, true)
-      }
-      if (point.stage === 'cal' || point.stage === 'shrine' || point.stage === 'stair') {
-        assert.deepEqual(back.party, ['ash', 'io', 'cal'])
-        assert.equal(back.flags.cal, true)
+      if (!PRESETS[preset].showcase) {
+        if (point.stage === 'shore' || point.stage === 'town') assert.deepEqual(back.party, ['ash'])
+        if (point.stage === 'io') {
+          assert.deepEqual(back.party, ['ash', 'io'])
+          assert.equal(back.flags.key, true)
+        }
+        if (point.stage === 'cal' || point.stage === 'shrine' || point.stage === 'stair') {
+          assert.deepEqual(back.party, ['ash', 'io', 'cal'])
+          assert.equal(back.flags.cal, true)
+        }
+      } else {
+        assert.ok(back.party.includes('ash') && back.party.length === 3)
+        assert.equal(back.playtestAll, true)
       }
       if (point.stage === 'shrine' || point.stage === 'stair') assert.equal(back.flags.shrine, true)
       if (point.stage === 'stair') assert.equal(back.flags.stair, true)

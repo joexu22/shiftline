@@ -19,6 +19,77 @@ export const PRESETS = {
   baseline: { name: 'Baseline', tip: 'Level-matched, starter kit, no specs spent.' },
   matched: { name: 'Level-Matched', tip: 'Sensible specs, rolled gear, embers, coins and shards.' },
   mythic: { name: 'Decked Out', tip: 'Mythic affixes, extra purse, every spec point left free.' },
+  virtue: { name: 'Virtue Bastion', tip: 'Ash, Io, Nia. Last Watch and Second Room, Horn and Dew, overheal chain.', party: ['ash', 'io', 'nia'], showcase: true },
+  sin: { name: 'Sin Crit-Burst', tip: 'Cal, Vex, Len. Clean Order and Ember Court, Cinder resonance, full-spend burst.', party: ['cal', 'vex', 'len'], showcase: true },
+  debuff: { name: 'Debuff-Stagger Engine', tip: 'Rue, Vex, Io. Salt Bell, Rime and Toll, debuffs stretch stagger.', party: ['rue', 'vex', 'io'], showcase: true },
+  shift: { name: 'Shift-Strike Chain', tip: 'Ash, Cal, Len. Ember Court 3pc, shift strikes, Cinder chain.', party: ['ash', 'cal', 'len'], showcase: true },
+  ascended: { name: 'Ascended Depth 10 Mythic', tip: 'All seven ascended, Depth 10, Mythic sets and sockets.', party: ['ash', 'cal', 'len'], showcase: true, depth: 10, ascend: 2 },
+}
+export const SHOWCASES = {
+  virtue: {
+    party: ['ash', 'io', 'nia'],
+    specs: {
+      ash: ['ash-v1', 'ash-v2', 'ash-v3', 'ash-v4', 'ash-f1', 'ash-f4'],
+      io: ['io-v1', 'io-v2', 'io-v3', 'io-v4'],
+      nia: ['nia-v1', 'nia-v2', 'nia-v3', 'nia-v4', 'nia-f2', 'nia-f4'],
+    },
+    sets: { ash: 'watch', io: 'infirmary', nia: 'infirmary' },
+    uniques: { ash: 'lastwatch', io: 'overflow', nia: 'secondroom' },
+    embers: { horn: 'ash', dew: 'io', thistle: 'nia' },
+    sockets: { ash: 'horn', io: 'dew', nia: 'thistle' },
+  },
+  sin: {
+    party: ['cal', 'vex', 'len'],
+    specs: {
+      cal: ['cal-s1', 'cal-s2', 'cal-s3', 'cal-s4', 'cal-s5'],
+      vex: ['vex-v1', 'vex-v2', 'vex-f2', 'vex-f4'],
+      len: ['len-s1', 'len-s2', 'len-s3', 'len-s4', 'len-s5'],
+    },
+    sets: { cal: 'market', vex: 'embercourt', len: 'embercourt' },
+    uniques: { cal: 'cleanorder', vex: 'dryletter', len: 'fouropenings' },
+    embers: { cinder: 'len', toll: 'vex', rime: 'cal' },
+    sockets: { len: 'cinder', vex: 'toll' },
+  },
+  debuff: {
+    party: ['rue', 'vex', 'io'],
+    specs: {
+      rue: ['rue-s1', 'rue-s2', 'rue-s3', 'rue-s4', 'rue-f1', 'rue-f4'],
+      vex: ['vex-s1', 'vex-s2', 'vex-s3', 'vex-s4', 'vex-s5'],
+      io: ['io-f1', 'io-f4', 'io-s1', 'io-s2'],
+    },
+    sets: { rue: 'cistern', vex: 'cistern', io: 'cistern' },
+    uniques: { rue: 'rewritten', vex: 'heldbreath', io: 'barb' },
+    embers: { rime: 'rue', toll: 'vex', dew: 'io' },
+    sockets: { rue: 'rime', vex: 'toll' },
+  },
+  shift: {
+    party: ['ash', 'cal', 'len'],
+    specs: {
+      ash: ['ash-s1', 'ash-s2', 'ash-s3', 'ash-s4', 'ash-s5'],
+      cal: ['cal-s1', 'cal-s2', 'cal-f1', 'cal-f2', 'cal-f4'],
+      len: ['len-s1', 'len-s2', 'len-s3', 'len-s4', 'len-s5'],
+    },
+    sets: { ash: 'embercourt', cal: 'embercourt', len: 'embercourt' },
+    uniques: { ash: 'lastwatch', cal: 'firstshift', len: 'fouropenings' },
+    embers: { cinder: 'cal', horn: 'ash', rime: 'len' },
+    sockets: { cal: 'cinder', ash: 'horn' },
+  },
+  ascended: {
+    party: ['ash', 'cal', 'len'],
+    specs: {
+      ash: ['ash-v1', 'ash-v2', 'ash-s1', 'ash-s2', 'ash-s3', 'ash-s4', 'ash-s5'],
+      cal: ['cal-s1', 'cal-s2', 'cal-s3', 'cal-s4', 'cal-s5', 'cal-f4'],
+      len: ['len-s1', 'len-s2', 'len-s3', 'len-s4', 'len-s5', 'len-f4'],
+      io: ['io-v1', 'io-v2', 'io-v3', 'io-v4'],
+      vex: ['vex-v1', 'vex-v2', 'vex-f4'],
+      nia: ['nia-v1', 'nia-v2', 'nia-v3', 'nia-v4'],
+      rue: ['rue-s1', 'rue-s2', 'rue-s3', 'rue-f4'],
+    },
+    sets: { ash: 'watch', io: 'infirmary', cal: 'market', vex: 'cistern', nia: 'infirmary', rue: 'cistern', len: 'embercourt' },
+    uniques: { ash: 'lastwatch', io: 'overflow', cal: 'cleanorder', vex: 'dryletter', nia: 'secondroom', rue: 'lockedkitchen', len: 'fouropenings' },
+    embers: { cinder: 'len', thistle: 'io', dew: 'nia', toll: 'vex', rime: 'rue', horn: 'ash' },
+    sockets: { ash: 'horn', io: 'thistle', cal: 'cinder', vex: 'toll', nia: 'dew', rue: 'rime', len: 'cinder' },
+  },
 }
 export const DIFFICULTIES = ['gentle', 'standard', 'harsh']
 
@@ -117,8 +188,55 @@ function kit(ids, level, rarity, seed0) {
   return { loot, wornLoot, lootSeq: seq }
 }
 
+function takeList(id, nodes, level, stacks = 0) {
+  let taken = []
+  for (const node of nodes) taken = takeNode(id, node, taken, level, stacks)
+  return taken
+}
+
+function showcaseKit(ids, level, seed0, show) {
+  const loot = []
+  const wornLoot = emptyWornLoot(ids)
+  let seq = 1
+  for (const id of ids) {
+    for (const slot of ['weapon', 'armor', 'relic']) {
+      const item = rollItem({
+        seed: seed0 + seq * 17,
+        id: `loot-${seq}`,
+        slot,
+        rarity: 'mythic',
+        ilvl: Math.min(30, level + 2),
+        unique: slot === 'weapon' ? show.uniques?.[id] : undefined,
+        set: show.sets?.[id],
+      })
+      loot.push(item)
+      wornLoot[id][slot] = item.id
+      seq++
+    }
+  }
+  return { loot, wornLoot, lootSeq: seq }
+}
+
+function applyShowcase(save, ids, preset, level, seed0) {
+  const show = SHOWCASES[preset]
+  const stacks = Math.max(0, save.ascend?.ash ?? 0)
+  save.playtestAll = true
+  save.specs = emptySpecs(ids)
+  for (const id of ids) save.specs[id] = takeList(id, show.specs[id] ?? [], level, stacks)
+  Object.assign(save, showcaseKit(ids, level, seed0, show))
+  save.sockets = emptySockets(ids)
+  save.embers = { ...(save.embers ?? {}), ...show.embers }
+  for (const [id, ember] of Object.entries(show.sockets ?? {})) {
+    if (ids.includes(id) && save.embers[ember] === id) save.sockets[id] = ember
+  }
+  save.coins = Math.max(save.coins ?? 0, 500)
+  save.shards = Math.max(save.shards ?? 0, 40)
+  return save
+}
+
 function applyPreset(save, ids, preset, level, seed0) {
   save.depth = clampDepth(save.depth)
+  if (SHOWCASES[preset]) return applyShowcase(save, ids, preset, level, seed0)
   if (preset === 'baseline') {
     save.specs = emptySpecs(ids)
     save.loot = []
@@ -158,13 +276,17 @@ export function makeClimbSave(checkpoint, opts = {}) {
   save.at = [point.s, point.n]
   save.level = clampDiff(opts.difficulty)
   save.depth = clampDepth(opts.depth)
-  save.party = climbParty({ ...save, at: [point.s, point.n] }, point.s)
+  const preset = PRESETS[opts.preset] ? opts.preset : 'baseline'
+  const stacks = Math.max(0, Math.min(5, (opts.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0))
+  for (const id of order) save.ascend[id] = stacks
+  if (opts.depth == null && PRESETS[preset]?.depth != null) save.depth = clampDepth(PRESETS[preset].depth)
+  const picked = Array.isArray(opts.party) ? opts.party.filter((id) => order.includes(id)) : null
+  save.party = picked?.length === 3 ? picked : PRESETS[preset]?.showcase ? [...(SHOWCASES[preset].party)] : climbParty({ ...save, at: [point.s, point.n] }, point.s)
+  if (PRESETS[preset]?.showcase || picked) save.playtestAll = true
   const known = met(save)
   for (const id of known) save.xp[id] = total(level)
   if (stops[point.s].who && point.n > 0) save.told[stops[point.s].who] = true
-  applyPreset(save, order, opts.preset ?? 'baseline', level, 1000 + point.s * 20 + point.n)
-  const stacks = Math.max(0, Math.min(5, opts.ascend | 0))
-  for (const id of order) save.ascend[id] = stacks
+  applyPreset(save, order, preset, level, 1000 + point.s * 20 + point.n)
   return restoreClimb(JSON.stringify(save))
 }
 
@@ -205,6 +327,11 @@ const journeyFlags = {
     shortcut: true,
     drained: true,
   },
+}
+
+function journeyShowcaseParty(preset) {
+  const base = SHOWCASES[preset]?.party ?? ['ash', 'io', 'cal']
+  return base.includes('ash') ? base.slice(0, 3) : ['ash', ...base].slice(0, 3)
 }
 
 function journeyParty(stage) {
@@ -250,7 +377,13 @@ export function makeJourneySave(checkpoint, opts = {}) {
   const level = clampLevel(opts.level ?? point.level)
   const save = freshWorld()
   const stage = point.stage
-  save.party = journeyParty(stage)
+  const preset = PRESETS[opts.preset] ? opts.preset : 'baseline'
+  const picked = Array.isArray(opts.party) ? [...new Set(opts.party)].filter((id) => people.includes(id)) : null
+  save.party = picked?.length ? (picked.includes('ash') ? picked.slice(0, 3) : ['ash', ...picked].slice(0, 3)) : PRESETS[preset]?.showcase ? journeyShowcaseParty(preset) : journeyParty(stage)
+  if (PRESETS[preset]?.showcase || picked) {
+    save.playtestAll = true
+    save.met = [...people]
+  }
   save.flags = { ...journeyFlags[stage] }
   save.map = point.map
   save.at = [...point.at]
@@ -264,11 +397,13 @@ export function makeJourneySave(checkpoint, opts = {}) {
     save.hp[id] = 1
   }
   if (stage === 'shrine' || stage === 'stair') save.grace = 18
-  journeyGear(save, stage, opts.preset ?? 'baseline')
-  journeyEmbers(save, stage, opts.preset ?? 'baseline')
-  applyPreset(save, people, opts.preset ?? 'baseline', level, 2000 + point.level * 11)
-  const stacks = Math.max(0, Math.min(5, opts.ascend | 0))
+  journeyGear(save, stage, preset)
+  journeyEmbers(save, stage, preset)
+  if (opts.depth == null && PRESETS[preset]?.depth != null) save.depth = clampDepth(PRESETS[preset].depth)
+  const stacks = Math.max(0, Math.min(5, (opts.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0))
   for (const id of people) save.ascend[id] = stacks
+  for (const id of people) if (save.playtestAll) save.xp[id] = total(level)
+  applyPreset(save, people, preset, level, 2000 + point.level * 11)
   const ready = restoreWorld(JSON.stringify(save), maps)
   for (const id of ready.party) ready.hp[id] = 99999
   return restoreWorld(JSON.stringify(ready), maps)
@@ -291,8 +426,10 @@ export function parsePlaytestQuery(search = '') {
     id: point.id,
     preset: PRESETS[q.get('preset')] ? q.get('preset') : 'baseline',
     level: q.has('level') ? clampLevel(q.get('level')) : point.level,
-    depth: clampDepth(q.get('depth') ?? 0),
+    depth: q.has('depth') ? clampDepth(q.get('depth')) : (PRESETS[q.get('preset')]?.depth ?? 0),
     difficulty: clampDiff(q.get('difficulty') ?? 'standard'),
+    ascend: q.has('ascend') ? Math.max(0, Math.min(5, +q.get('ascend') || 0)) : (PRESETS[q.get('preset')]?.ascend ?? 0),
+    party: q.get('party') ? q.get('party').split(',').map((id) => id.trim()).filter(Boolean) : null,
   }
 }
 

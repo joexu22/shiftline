@@ -65,6 +65,9 @@ import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.
 import { templateDeck } from './paradigm.js'
 import { addRune, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
 import { guideHtml } from './guide.js'
+import { deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
+import { noteSession, resetSession, sessionHtml } from './session.js'
+import { lootCardHtml } from './quickloot.js'
 import { SHOP, buyShop, oddsTip, shopCost } from './shop.js'
 import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from './codes.js'
@@ -114,6 +117,8 @@ let dummySec = 15
 let dummyDepth = 0
 let dummyReport = null
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+let dummyBaseline = null
+let dummyShootout = null
 const dummyHtml = (report) =>
   report
     ? `<div class="dummy-report"><p><b>${report.damage}</b> damage · <b>${report.dps}</b> DPS · ${report.seconds}s · Depth ${report.depth}</p>
@@ -695,8 +700,8 @@ function runs(back) {
   show(
     'party',
     `<header><h2></h2><button data-do="back">Back</button></header>
-    <div class="sheet bounty-sheet"><h2>Recent runs</h2>${runsHtml(save.runs)}</div>`,
-    { back },
+    <div class="sheet bounty-sheet"><h2>Recent runs</h2>${sessionHtml()}${runsHtml(save.runs)}</div>`,
+    { back, resetsession: () => { resetSession(); runs(back) } },
     back,
   )
 }
@@ -756,7 +761,9 @@ function bounties(back) {
     {
       back,
       claim: (el) => {
+        const before = save
         store(claimContract(save, el.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0)))
+        if (save !== before) noteSession({ bounties: 1 })
         bounties(back)
       },
     },
@@ -941,8 +948,22 @@ function party(back, id = met(save)[0]) {
         dummyDepth = +el.dataset.depth
         party(back, id)
       },
+      pinbaseline: () => {
+        if (dummyReport) dummyBaseline = dummyReport
+        party(back, id)
+      },
+      shootout: () => {
+        dummyShootout = shootoutRows(save, {
+          seconds: dummySec,
+          depth: dummyDepth,
+          run: dummyFromClimb,
+          applySlot: (next, who, slot) => loadLoadout(next, who, slot),
+        })
+        party(back, id)
+      },
       dummyrun: () => {
         dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth })
+        dummyShootout = null
         const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
         if (unlocked.length) masteryBanner = masteryToast(unlocked)
         store(save)
@@ -1105,7 +1126,11 @@ function climbBuild(id) {
     <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
     <button data-do="dummyrun">Run dummy · ${dummySec}s · Depth ${dummyDepth}</button>
+    <button data-do="pinbaseline" ${dummyReport ? '' : 'disabled'}>Pin Baseline (A)</button>
+    <button data-do="shootout">Compare Saved Loadouts</button>
     ${dummyHtml(dummyReport)}
+    ${dummyBaseline && dummyReport ? deltaStripHtml(dummyDelta(dummyBaseline, dummyReport)) : ''}
+    ${shootoutHtml(dummyShootout)}
     <p class="fine">${affixBadges(dummyEnemy(dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
@@ -1142,10 +1167,28 @@ function spoils(gains, opened, done, haul = null) {
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ''}</div>`
       })
       .join('')}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` · ${haul.loot.name}` : ''}${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>` : ''}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>${lootCardHtml(save, haul.loot)}` : ''}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
-    { next: done, party: () => party(() => spoils(gains, opened, done, haul)) },
+    { next: done, party: () => party(() => spoils(gains, opened, done, haul)),
+      victorylock: (el) => {
+        store(lockLoot(save, el.dataset.item))
+        if (haul?.loot?.id === el.dataset.item) haul.loot = save.loot.find((item) => item.id === el.dataset.item) ?? haul.loot
+        spoils(gains, opened, done, haul)
+      },
+      victorysalvage: (el) => {
+        const before = save.shards ?? 0
+        const next = salvageLoot(save, el.dataset.item)
+        if (next !== save) {
+          store(next)
+          if (haul) {
+            haul.loot = null
+            haul.salvaged = { text: `Salvaged for +${Math.max(0, (next.shards ?? 0) - before)} shards` }
+          }
+        }
+        spoils(gains, opened, done, haul)
+      },
+    },
     done,
   )
   play('victory')
@@ -1364,6 +1407,7 @@ function fight(s, n, ids) {
       haul.save = filtered.save
       haul.loot = filtered.kept
       haul.salvaged = filtered.summary
+      noteSession({ win: true, coins: haul.coins ?? 0, shards: Math.max(0, (haul.save.shards ?? 0) - (next.shards ?? 0)), rune: !!haul.rune, mythic: haul.loot?.rarity === 'mythic', dps: summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }).dps })
       next = noteFight(structuredClone(haul.save), {
         win: true,
         climb: true,

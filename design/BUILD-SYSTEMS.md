@@ -76,6 +76,9 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Saltfoot Camp gives each met member of the Seven a short line that follows Virtue, Sin, an even build, or Ascension.
 - Rare gear has 1 Ember Rune socket and Mythic gear has 2. Common and Uncommon have none. Runes drop from bosses, Depth 2+ fights, and Gauntlet waves, and the Relic shop sells a Rune Pouch. The Forge sockets and unsockets with no penalty, and fuses 3 identical Runes into the next tier. Rune bonuses feed the Build Sheet, Party Matrix, and Target Dummy. Old saves and SL1 build codes still load.
 - Guide, or ?, opens controls and a one-screen overview of Specs, Forge and Runes, Depth, Ascension, Gauntlet, Bounties, and the Target Dummy from Saltfoot, the climb map, and combat.
+- The Target Dummy can pin a baseline and show an A vs B delta for DPS, damage, staggers, time-to-stagger, healing, and mitigation. Compare Saved Loadouts runs each filled loadout slot on the same dummy and ranks them.
+- The Runs view keeps a session ledger of fights, coins, shards, runes, mythics, best DPS, bounties, and masteries, with a reset.
+- Victory shows a loot card with rarity, grade, sockets, Lock, and Salvage. Locked or worn pieces cannot be salvaged. Combat cards use role-color borders, and gauge motion respects reduced motion.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

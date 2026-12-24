@@ -434,6 +434,18 @@ kbd {
 }
 .unit {
   gap: 12px;
+  border-left: 3px solid var(--role, #797494);
+  padding-left: 6px;
+}
+.unit .bar i,
+.unit .atb i {
+  transition: width 0.18s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .unit .bar i,
+  .unit .atb i {
+    transition: none;
+  }
 }
 .face {
   width: 46px;
@@ -1727,6 +1739,11 @@ main.danger-cast #cast.danger {
   gap: 6px;
   align-items: center;
 }
+.loot-card, .shootout { margin: 8px 0; }
+.shootout { width: 100%; border-collapse: collapse; }
+.shootout th, .shootout td { text-align: left; padding: 4px 6px; }
+.dummy-delta em.up { color: #1d7a45; }
+.dummy-delta em.down { color: #a33b32; }
 .mastery-toast {
   margin: 8px 12px;
   padding: 8px 12px;
@@ -9675,6 +9692,106 @@ main.retro #tip {
     <p>Depth 0 is the fight as written. Depth 2\u201310 adds enemy affixes and better rewards. Ascension at level 20 keeps a permanent stack. The Gauntlet is eight bosses in a row. Bounties pay for wins, staggers, and dummy runs. The Target Dummy scores the current build.</p>`;
   }
 
+  // src/compare.js
+  function dummyDelta(baseline, current) {
+    if (!baseline || !current) return null;
+    const pct2 = (from, to) => from ? Math.round((to - from) / from * 1e3) / 10 : 0;
+    const row = (key2, better = "high") => {
+      const delta = Math.round(((current[key2] ?? 0) - (baseline[key2] ?? 0)) * 10) / 10;
+      const change = pct2(baseline[key2] ?? 0, current[key2] ?? 0);
+      const up = better === "high" ? delta > 0 : delta < 0;
+      return { delta, pct: change, up, flat: delta === 0 };
+    };
+    return {
+      dps: row("dps"),
+      damage: row("damage"),
+      staggers: row("staggers"),
+      fastest: row("fastest", "low"),
+      heal: row("heal"),
+      mitigated: row("mitigated")
+    };
+  }
+  function deltaStripHtml(delta) {
+    if (!delta) return "";
+    const bit = (label, row, suffix = "") => {
+      if (!row) return "";
+      const sign2 = row.delta > 0 ? "+" : "";
+      const tone2 = row.flat ? "" : row.up ? "up" : "down";
+      return `<em class="${tone2}">${label} ${sign2}${row.delta}${suffix} (${sign2}${row.pct}%)</em>`;
+    };
+    return `<p class="fine dummy-delta">${bit("DPS", delta.dps)} ${bit("Damage", delta.damage)} ${bit("Staggers", delta.staggers)} ${bit("Time-to-stagger", delta.fastest, "s")} ${bit("Heal", delta.heal)} ${bit("Mitigation", delta.mitigated)}</p>`;
+  }
+  function shootoutRows(save2, { seconds, depth, run: run2, applySlot }) {
+    const rows2 = [];
+    for (let slot = 0; slot < 3; slot++) {
+      const names3 = (save2.party ?? []).map((id) => save2.loadouts?.[id]?.[slot]?.name).filter(Boolean);
+      if (!names3.length) continue;
+      let next = structuredClone(save2);
+      for (const id of save2.party ?? []) {
+        if (next.loadouts?.[id]?.[slot]) next = applySlot(next, id, slot);
+      }
+      const report = run2(next, { seconds, depth });
+      rows2.push({ slot: slot + 1, name: names3.join(" / "), dps: report.dps, damage: report.damage, staggers: report.staggers, report });
+    }
+    return rows2.sort((a, b2) => b2.dps - a.dps || b2.damage - a.damage || a.slot - b2.slot);
+  }
+  function shootoutHtml(rows2) {
+    if (!rows2?.length) return '<p class="fine">Save a loadout to run a shootout.</p>';
+    return `<table class="shootout"><thead><tr><th>Rank</th><th>Slot</th><th>Build</th><th>DPS</th><th>Damage</th><th>Staggers</th></tr></thead><tbody>${rows2.map((row, i) => `<tr><td>${i + 1}</td><td>${row.slot}</td><td>${row.name}</td><td>${row.dps}</td><td>${row.damage}</td><td>${row.staggers}</td></tr>`).join("")}</tbody></table>`;
+  }
+
+  // src/session.js
+  var emptySession = () => ({
+    fights: 0,
+    coins: 0,
+    shards: 0,
+    runes: 0,
+    mythics: 0,
+    bestDps: 0,
+    bounties: 0,
+    masteries: 0
+  });
+  var session = emptySession();
+  function sessionTotals() {
+    return { ...session };
+  }
+  function resetSession() {
+    session = emptySession();
+    return sessionTotals();
+  }
+  function noteSession(event = {}) {
+    if (event.win) session.fights++;
+    session.coins += Math.max(0, event.coins ?? 0);
+    session.shards += Math.max(0, event.shards ?? 0);
+    if (event.rune) session.runes++;
+    if (event.mythic) session.mythics++;
+    if (Number.isFinite(event.dps)) session.bestDps = Math.max(session.bestDps, event.dps);
+    session.bounties += Math.max(0, event.bounties ?? 0);
+    session.masteries += Math.max(0, event.masteries ?? 0);
+    return sessionTotals();
+  }
+  function sessionHtml() {
+    const row = sessionTotals();
+    return `<h3>Session ledger</h3>
+    <p class="fine">${row.fights} fight${row.fights === 1 ? "" : "s"} won \xB7 ${row.coins} coins \xB7 ${row.shards} shards \xB7 ${row.runes} runes \xB7 ${row.mythics} mythics \xB7 best ${row.bestDps} DPS \xB7 ${row.bounties} bounties \xB7 ${row.masteries} masteries</p>
+    <button data-do="resetsession">Reset session</button>`;
+  }
+
+  // src/quickloot.js
+  function bestGrade(item) {
+    const grades = (item?.affixes ?? []).map((affix) => rollGrade(affix, item).grade);
+    return ["S", "A", "B", "C"].find((grade) => grades.includes(grade)) ?? "C";
+  }
+  function lootCardHtml(save2, item) {
+    if (!item) return "";
+    const worn = Object.values(save2.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id));
+    const sockets = socketCount(item);
+    return `<div class="loot-card"><b style="color:${RARITY[item.rarity].color}">${item.name}</b>
+    <span>${RARITY[item.rarity].name} \xB7 grade ${bestGrade(item)} \xB7 ${sockets} socket${sockets === 1 ? "" : "s"}</span>
+    <button data-do="victorylock" data-item="${item.id}">${item.locked ? "Unlock" : "Lock"}</button>
+    <button data-do="victorysalvage" data-item="${item.id}" ${item.locked || worn ? "disabled" : ""}>Salvage</button></div>`;
+  }
+
   // src/shop.js
   var SHOP = {
     pouch: { name: "Shard Pouch", coins: 36, shards: 2, tip: "Two salvage shards for the Forge." },
@@ -12765,6 +12882,7 @@ main.retro #tip {
       if (s.favorOn) u.el.setAttribute("aria-pressed", s.focus === i);
       u.role.textContent = p.role;
       u.role.style.color = color(p.role);
+      u.el.style.setProperty("--role", color(p.role));
       const acting2 = p.action?.until > s.time;
       const current = !p.hp ? "KO" : acting2 ? p.action.name : p.guard ? "Guard" : p.atb === p.slots ? "Ready" : "ATB";
       u.status.textContent = (p === lead ? "LEAD \xB7 " : "") + current + (p.favor ? " \xB7 Favor " + Math.ceil(p.favor) + "s" : "") + (p.jam ? " \xB7 Jam " + Math.ceil(p.jam) + "s" : "");
@@ -15044,6 +15162,8 @@ main.retro #tip {
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p>
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(" \xB7 ") || "No enemy affixes"}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
+  var dummyBaseline = null;
+  var dummyShootout = null;
   var buildDraft = "";
   var buildNote = "";
   var loadoutHtml = (save2, who) => `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` + Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
@@ -15220,7 +15340,7 @@ main.retro #tip {
         return `<div class="who">${codexTabs(codexTab2)}</div>${codexHtml(save2, codexTab2, codexDepth2)}`;
       },
       runs() {
-        return runsHtml(save2.runs);
+        return sessionHtml() + runsHtml(save2.runs);
       },
       bounties() {
         return `<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} shards \xB7 ${save2.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
@@ -15266,8 +15386,12 @@ main.retro #tip {
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec2 === n}">${n}s</button>`).join("")}</div>
         <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth2 === d}">Depth ${d}</button>`).join("")}</div>
         <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec2}s at Depth ${dummyDepth2}</span></button>
+        <button data-do="pinbaseline" data-k="pin-baseline" ${dummyReport2 ? "" : "disabled"}>Pin Baseline (A)</button>
+        <button data-do="shootout" data-k="shootout">Compare Saved Loadouts</button>
         <p class="fine affixes">${affixBadges(dummyEnemy(dummyDepth2)) || "No dummy affixes at this Depth."}</p>
         ${dummyHtml(dummyReport2)}
+        ${dummyBaseline && dummyReport2 ? deltaStripHtml(dummyDelta(dummyBaseline, dummyReport2)) : ""}
+        ${shootoutHtml(dummyShootout)}
         <h3>Depth</h3>
         <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 2+ adds enemy affixes. Depth 6\u201310 opens after an Ascension.</p>
         <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save2.depth ?? 0) === d}" ${d > depthCap2(save2) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
@@ -15465,6 +15589,7 @@ main.retro #tip {
         },
         claim: (b2) => {
           const ok = claimContract2(save2, b2.dataset.bounty, (save2.lootSeq ?? 1) * 13 + (save2.coins ?? 0));
+          if (ok) noteSession({ bounties: 1 });
           note = ok ? "Contract paid." : "That contract is not finished.";
           ctx2.changed();
           return ok ? "coin" : false;
@@ -15541,6 +15666,21 @@ main.retro #tip {
         dummydepth: (b2) => {
           dummyDepth2 = +b2.dataset.depth;
         },
+        pinbaseline: () => {
+          if (dummyReport2) dummyBaseline = dummyReport2;
+        },
+        shootout: () => {
+          dummyShootout = shootoutRows(save2, {
+            seconds: dummySec2,
+            depth: dummyDepth2,
+            run: dummyFromWorld,
+            applySlot: (next, who2, slot2) => {
+              loadLoadout2(next, who2, slot2);
+              return next;
+            }
+          });
+        },
+        resetsession: () => resetSession(),
         dummyrun: () => {
           dummyReport2 = dummyFromWorld(save2, { seconds: dummySec2, depth: dummyDepth2 });
           noteMastery(save2, { dummyDps: dummyReport2.dps ?? 0 });
@@ -16032,6 +16172,8 @@ main.retro #tip {
                 boss: !!foes[kind]?.boss,
                 roles: rolesOf(save2.party, cast2)
               });
+              const beforeCoins = save2.coins ?? 0;
+              const beforeShards = save2.shards ?? 0;
               const unlocked = noteMastery(save2, { win: true, depth: save2.depth ?? 0, staggers: s2.stats?.staggers ?? 0, boss: !!foes[kind]?.boss, ids: save2.party });
               if (unlocked.length) masteryBanner = masteryToast(unlocked);
               const levels2 = Object.fromEntries(save2.party.map((id) => [id, levelIn(save2, id)]));
@@ -16039,6 +16181,15 @@ main.retro #tip {
               const filtered = applyAutoSalvage(save2, won.loot, settings.autoSalvage);
               won.loot = filtered.kept;
               won.salvaged = filtered.summary;
+              noteSession({
+                win: true,
+                coins: Math.max(0, (save2.coins ?? 0) - beforeCoins),
+                shards: Math.max(0, (save2.shards ?? 0) - beforeShards),
+                rune: !!won.rune,
+                mythic: won.loot?.rarity === "mythic",
+                dps: save2.runs?.[0]?.dps ?? 0,
+                masteries: unlocked.length
+              });
               back("won");
               await tally(won, levels2);
             }
@@ -16070,7 +16221,8 @@ main.retro #tip {
       sheet2.hidden = false;
       sheet2.className = "sheet tally";
       sheet2.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? "Level up!" : "Victory"}</h2>${rows2}
-      <p class="coins">+${won.coins} coins${won.drop ? " \xB7 " + nameOf(won.drop) : ""}${won.loot ? ` \xB7 ${won.loot.name}` : ""}${won.rune ? ` \xB7 ${won.rune}` : ""}${won.salvaged ? ` \xB7 ${won.salvaged.text}` : ""}</p>
+      <p class="coins">+${won.coins} coins${won.drop ? " \xB7 " + nameOf(won.drop) : ""}${won.rune ? ` \xB7 ${won.rune}` : ""}${won.salvaged ? ` \xB7 ${won.salvaged.text}` : ""}</p>
+      ${lootCardHtml(save2, won.loot)}
       ${breakdownHtml(save2.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names2[id]).join(" and ")} can choose a vow. Open the menu.</p>` : ""}
       <button class="done">Continue</button></div>`;
@@ -16078,6 +16230,22 @@ main.retro #tip {
       play(won.gains.some((g) => g.to > g.from) ? "great" : "coin");
       const b2 = sheet2.querySelector(".done");
       b2.focus({ preventScroll: true });
+      sheet2.onclick = (ev) => {
+        const lock = ev.target.closest('[data-do="victorylock"]');
+        const salvage = ev.target.closest('[data-do="victorysalvage"]');
+        if (lock) {
+          lockLoot2(save2, lock.dataset.item);
+          won.loot = save2.loot.find((item) => item.id === lock.dataset.item) ?? won.loot;
+        } else if (salvage && salvageLoot2(save2, salvage.dataset.item)) {
+          won.loot = null;
+          won.salvaged = { text: "Salvaged" };
+          const coins = sheet2.querySelector(".coins");
+          if (coins && !coins.textContent.includes("Salvaged")) coins.textContent += " \xB7 Salvaged";
+        } else return;
+        const card = sheet2.querySelector(".loot-card");
+        if (card) card.outerHTML = lootCardHtml(save2, won.loot);
+        else if (won.loot) sheet2.querySelector(".coins")?.insertAdjacentHTML("afterend", lootCardHtml(save2, won.loot));
+      };
       await new Promise((done) => b2.onclick = done);
       play("ui");
       sheet2.hidden = true;
@@ -16739,6 +16907,8 @@ main.retro #tip {
   var dummyDepth = 0;
   var dummyReport = null;
   var esc3 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
+  var dummyBaseline2 = null;
+  var dummyShootout2 = null;
   var dummyHtml2 = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p>
@@ -17296,8 +17466,11 @@ main.retro #tip {
     show(
       "party",
       `<header><h2></h2><button data-do="back">Back</button></header>
-    <div class="sheet bounty-sheet"><h2>Recent runs</h2>${runsHtml(save.runs)}</div>`,
-      { back },
+    <div class="sheet bounty-sheet"><h2>Recent runs</h2>${sessionHtml()}${runsHtml(save.runs)}</div>`,
+      { back, resetsession: () => {
+        resetSession();
+        runs(back);
+      } },
       back
     );
   }
@@ -17357,7 +17530,9 @@ main.retro #tip {
       {
         back,
         claim: (el) => {
+          const before2 = save;
           store(claimContract(save, el.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0)));
+          if (save !== before2) noteSession({ bounties: 1 });
           bounties(back);
         }
       },
@@ -17532,8 +17707,22 @@ main.retro #tip {
           dummyDepth = +el.dataset.depth;
           party2(back, id);
         },
+        pinbaseline: () => {
+          if (dummyReport) dummyBaseline2 = dummyReport;
+          party2(back, id);
+        },
+        shootout: () => {
+          dummyShootout2 = shootoutRows(save, {
+            seconds: dummySec,
+            depth: dummyDepth,
+            run: dummyFromClimb,
+            applySlot: (next, who, slot) => loadLoadout(next, who, slot)
+          });
+          party2(back, id);
+        },
         dummyrun: () => {
           dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth });
+          dummyShootout2 = null;
           const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 });
           if (unlocked.length) masteryBanner2 = masteryToast(unlocked);
           store(save);
@@ -17687,7 +17876,11 @@ main.retro #tip {
     <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join("")}</div>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join("")}</div>
     <button data-do="dummyrun">Run dummy \xB7 ${dummySec}s \xB7 Depth ${dummyDepth}</button>
+    <button data-do="pinbaseline" ${dummyReport ? "" : "disabled"}>Pin Baseline (A)</button>
+    <button data-do="shootout">Compare Saved Loadouts</button>
     ${dummyHtml2(dummyReport)}
+    ${dummyBaseline2 && dummyReport ? deltaStripHtml(dummyDelta(dummyBaseline2, dummyReport)) : ""}
+    ${shootoutHtml(dummyShootout2)}
     <p class="fine">${affixBadges(dummyEnemy(dummyDepth)) || "No dummy affixes at this Depth."}</p>
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
@@ -17720,10 +17913,30 @@ main.retro #tip {
         <b>${cast[g.id].name}<small>${g.fought ? "" : "watched"}</small></b><div class="xp"><u style="--from:${start * 100}%;width:${part2(g.after, g.to) * 100}%"></u></div>
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ""}</div>`;
       }).join("")}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` \xB7 ${haul.loot.name}` : ""}${haul.rune ? ` \xB7 ${runeName(haul.rune)}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>` : ""}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` \xB7 ${runeName(haul.rune)}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>${lootCardHtml(save, haul.loot)}` : ""}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
-      { next: done, party: () => party2(() => spoils2(gains, opened, done, haul)) },
+      {
+        next: done,
+        party: () => party2(() => spoils2(gains, opened, done, haul)),
+        victorylock: (el) => {
+          store(lockLoot(save, el.dataset.item));
+          if (haul?.loot?.id === el.dataset.item) haul.loot = save.loot.find((item) => item.id === el.dataset.item) ?? haul.loot;
+          spoils2(gains, opened, done, haul);
+        },
+        victorysalvage: (el) => {
+          const before2 = save.shards ?? 0;
+          const next = salvageLoot(save, el.dataset.item);
+          if (next !== save) {
+            store(next);
+            if (haul) {
+              haul.loot = null;
+              haul.salvaged = { text: `Salvaged for +${Math.max(0, (next.shards ?? 0) - before2)} shards` };
+            }
+          }
+          spoils2(gains, opened, done, haul);
+        }
+      },
       done
     );
     play("victory");
@@ -17924,6 +18137,7 @@ main.retro #tip {
         haul.save = filtered.save;
         haul.loot = filtered.kept;
         haul.salvaged = filtered.summary;
+        noteSession({ win: true, coins: haul.coins ?? 0, shards: Math.max(0, (haul.save.shards ?? 0) - (next.shards ?? 0)), rune: !!haul.rune, mythic: haul.loot?.rarity === "mythic", dps: summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }).dps });
         next = noteFight(structuredClone(haul.save), {
           win: true,
           climb: true,

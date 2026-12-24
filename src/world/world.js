@@ -16,6 +16,8 @@ import { noteFight, rolesOf } from '../bounties.js'
 import { cast } from '../campaign.js'
 import { breakdownHtml, recordRun, summarizeFight } from '../analytics.js'
 import { noteMastery, masteryToast } from '../mastery.js'
+import { noteSession } from '../session.js'
+import { lootCardHtml } from '../quickloot.js'
 let masteryBanner = ''
 
 const STEP_TIME = 0.17
@@ -436,6 +438,8 @@ export function journey(host) {
               boss: !!foes[kind]?.boss,
               roles: rolesOf(save.party, cast),
             })
+            const beforeCoins = save.coins ?? 0
+            const beforeShards = save.shards ?? 0
             const unlocked = noteMastery(save, { win: true, depth: save.depth ?? 0, staggers: s.stats?.staggers ?? 0, boss: !!foes[kind]?.boss, ids: save.party })
             if (unlocked.length) masteryBanner = masteryToast(unlocked)
             const levels = Object.fromEntries(save.party.map((id) => [id, S.levelIn(save, id)]))
@@ -443,6 +447,15 @@ export function journey(host) {
             const filtered = applyAutoSalvage(save, won.loot, settings.autoSalvage)
             won.loot = filtered.kept
             won.salvaged = filtered.summary
+            noteSession({
+              win: true,
+              coins: Math.max(0, (save.coins ?? 0) - beforeCoins),
+              shards: Math.max(0, (save.shards ?? 0) - beforeShards),
+              rune: !!won.rune,
+              mythic: won.loot?.rarity === 'mythic',
+              dps: save.runs?.[0]?.dps ?? 0,
+              masteries: unlocked.length,
+            })
             back('won')
             await tally(won, levels)
           },
@@ -476,7 +489,8 @@ export function journey(host) {
     sheet.hidden = false
     sheet.className = 'sheet tally'
     sheet.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
-      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.loot ? ` · ${won.loot.name}` : ''}${won.rune ? ` · ${won.rune}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
+      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.rune ? ` · ${won.rune}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
+      ${lootCardHtml(save, won.loot)}
       ${breakdownHtml(save.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}
       <button class="done">Continue</button></div>`
@@ -484,6 +498,22 @@ export function journey(host) {
     play(won.gains.some((g) => g.to > g.from) ? 'great' : 'coin')
     const b = sheet.querySelector('.done')
     b.focus({ preventScroll: true })
+    sheet.onclick = (ev) => {
+      const lock = ev.target.closest('[data-do="victorylock"]')
+      const salvage = ev.target.closest('[data-do="victorysalvage"]')
+      if (lock) {
+        S.lockLoot(save, lock.dataset.item)
+        won.loot = save.loot.find((item) => item.id === lock.dataset.item) ?? won.loot
+      } else if (salvage && S.salvageLoot(save, salvage.dataset.item)) {
+        won.loot = null
+        won.salvaged = { text: 'Salvaged' }
+        const coins = sheet.querySelector('.coins')
+        if (coins && !coins.textContent.includes('Salvaged')) coins.textContent += ' · Salvaged'
+      } else return
+      const card = sheet.querySelector('.loot-card')
+      if (card) card.outerHTML = lootCardHtml(save, won.loot)
+      else if (won.loot) sheet.querySelector('.coins')?.insertAdjacentHTML('afterend', lootCardHtml(save, won.loot))
+    }
     await new Promise((done) => (b.onclick = done))
     play('ui')
     sheet.hidden = true

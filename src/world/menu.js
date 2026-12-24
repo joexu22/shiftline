@@ -59,6 +59,10 @@ const dummyHtml = (report) =>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p>
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(' · ') || 'No enemy affixes'}</p></div>`
     : '<p class="fine">Run the dummy to score this party’s current build.</p>'
+import { deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from '../compare.js'
+import { noteSession, resetSession, sessionHtml } from '../session.js'
+let dummyBaseline = null
+let dummyShootout = null
 let buildDraft = ''
 let buildNote = ''
 const loadoutHtml = (save, who) =>
@@ -270,7 +274,7 @@ export function menu(el, ctx) {
       return `<div class="who">${codexTabs(codexTab)}</div>${codexHtml(save, codexTab, codexDepth)}`
     },
     runs() {
-      return runsHtml(save.runs)
+      return sessionHtml() + runsHtml(save.runs)
     },
     bounties() {
       return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
@@ -316,8 +320,12 @@ export function menu(el, ctx) {
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
         <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
         <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec}s at Depth ${dummyDepth}</span></button>
+        <button data-do="pinbaseline" data-k="pin-baseline" ${dummyReport ? '' : 'disabled'}>Pin Baseline (A)</button>
+        <button data-do="shootout" data-k="shootout">Compare Saved Loadouts</button>
         <p class="fine affixes">${affixBadges(dummyEnemy(dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
         ${dummyHtml(dummyReport)}
+        ${dummyBaseline && dummyReport ? deltaStripHtml(dummyDelta(dummyBaseline, dummyReport)) : ''}
+        ${shootoutHtml(dummyShootout)}
         <h3>Depth</h3>
         <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 2+ adds enemy affixes. Depth 6–10 opens after an Ascension.</p>
         <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > S.depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
@@ -530,6 +538,7 @@ export function menu(el, ctx) {
       },
       claim: (b) => {
         const ok = S.claimContract(save, b.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0))
+        if (ok) noteSession({ bounties: 1 })
         note = ok ? 'Contract paid.' : 'That contract is not finished.'
         ctx.changed()
         return ok ? 'coin' : false
@@ -606,6 +615,21 @@ export function menu(el, ctx) {
       dummydepth: (b) => {
         dummyDepth = +b.dataset.depth
       },
+      pinbaseline: () => {
+        if (dummyReport) dummyBaseline = dummyReport
+      },
+      shootout: () => {
+        dummyShootout = shootoutRows(save, {
+          seconds: dummySec,
+          depth: dummyDepth,
+          run: dummyFromWorld,
+          applySlot: (next, who, slot) => {
+            S.loadLoadout(next, who, slot)
+            return next
+          },
+        })
+      },
+      resetsession: () => resetSession(),
       dummyrun: () => {
         dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth })
         noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })

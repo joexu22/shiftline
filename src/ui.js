@@ -547,6 +547,7 @@ function render() {
     if (s.favorOn) u.el.setAttribute('aria-pressed', s.focus === i)
     u.role.textContent = p.role
     u.role.style.color = color(p.role)
+    u.el.style.setProperty('--role', color(p.role))
     const acting = p.action?.until > s.time
     const current = !p.hp
       ? 'KO'

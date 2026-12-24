@@ -428,6 +428,18 @@ kbd {
 }
 .unit {
   gap: 12px;
+  border-left: 3px solid var(--role, #797494);
+  padding-left: 6px;
+}
+.unit .bar i,
+.unit .atb i {
+  transition: width 0.18s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .unit .bar i,
+  .unit .atb i {
+    transition: none;
+  }
 }
 .face {
   width: 46px;

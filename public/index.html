@@ -264,6 +264,13 @@ small {
 #cast.danger {
   background: #8b2034;
   color: white;
+  animation: dangerPulse 0.7s ease-in-out infinite;
+}
+@keyframes dangerPulse {
+  50% {
+    filter: brightness(1.35);
+    box-shadow: 0 0 16px #ff6a7a;
+  }
 }
 #cast.stagger {
   background: #ffcd62;
@@ -1031,6 +1038,7 @@ select {
 }
 #cast.danger {
   background: #96223b;
+  animation: dangerPulse 0.7s ease-in-out infinite;
 }
 #cast.stagger {
   background: #ffcf70;
@@ -1252,12 +1260,69 @@ select {
 #pop {
   position: absolute;
   left: 50%;
-  top: 40%;
+  top: 26%;
   z-index: 3;
   width: min(62%, 460px);
   text-align: center;
   transform: translate(-50%, -50%);
   pointer-events: none;
+}
+#flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #fff6c8;
+  opacity: 0.28;
+  pointer-events: none;
+}
+#staggerBadge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 8px;
+  background: #ffcf65;
+  color: #281c3f;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+}
+#staggerBadge[hidden] {
+  display: none;
+}
+#shiftBanner {
+  position: absolute;
+  left: 3%;
+  top: 42%;
+  z-index: 4;
+  padding: 6px 14px;
+  background: #18142ae8;
+  color: #ffebc1;
+  font-weight: 700;
+  pointer-events: none;
+}
+#chainBox.pop {
+  animation: gaugePop 0.35s ease-out;
+}
+@keyframes gaugePop {
+  40% {
+    transform: scale(1.06);
+  }
+}
+main.hitstop #arena {
+  filter: brightness(1.18);
+}
+main.danger-cast #cast.danger {
+  animation: dangerPulse 0.55s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #cast.danger,
+  main.danger-cast #cast.danger,
+  #chainBox.pop,
+  #pop .letter {
+    animation: none !important;
+  }
+  #flash {
+    display: none;
+  }
 }
 #pop .letter {
   max-height: 92px;
@@ -2411,6 +2476,19 @@ select {
   align-items: center;
   margin: 0 0 8px;
 }
+.loot-slot em.up,
+#screen .pages em.up {
+  color: #1f7a3a;
+  font-style: normal;
+}
+.loot-slot em.down,
+#screen .pages em.down {
+  color: #a33a2a;
+  font-style: normal;
+}
+.dummy-report {
+  margin: 8px 0 12px;
+}
 .choices {
   display: flex;
   flex-wrap: wrap;
@@ -3332,19 +3410,26 @@ select {
   color: #ffe9b8;
 }
 .world .tab-sheet .split {
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 .world .tab-sheet .split > section {
   min-width: 0;
 }
 .world .tab-sheet .stat {
-  grid-template-columns: 8.6em minmax(0, 1fr) 8.4em;
+  grid-template-columns: 8.6em minmax(0, 1fr) minmax(8.4em, 12em);
 }
 .world .tab-sheet .stat span:last-child {
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 #screen.world .tab-sheet .jobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2) calc(var(--u) * 4);
   white-space: normal;
+}
+#screen.world .tab-sheet .jobs .job {
+  white-space: nowrap;
 }
 #screen.world .tab-sheet .who {
   flex-wrap: wrap;
@@ -3394,6 +3479,15 @@ select {
 }
 .world .panel em.down {
   color: #ff9a8a;
+}
+.world .dummy-report {
+  margin: calc(var(--u) * 3) 0;
+}
+.world .row.loadout {
+  align-items: center;
+}
+.world .row.loadout button {
+  margin-left: calc(var(--u) * 2);
 }
 #screen.world .panel .fine,
 #screen.world .panel .lead,
@@ -3902,12 +3996,15 @@ main.retro #tip {
 <div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i></div></div>
 <div class="conditions" id="ailments"></div>
 <div id="chainBox"><div class="line"><strong id="chainLabel">Chain</strong><small id="stability"></small><b id="chain"></b></div><div class="bar" id="chainMeter"><i id="progress"></i></div>
-<div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div></div>
+<div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div>
+<div id="staggerBadge" hidden>STAGGERED</div></div>
 </div>
 
 <button id="sentry" hidden><svg viewBox="0 0 20 20"><path d="M10 2L17 5V10Q17 15 10 18Q3 15 3 10V5Z"/></svg><span>Sentry</span><kbd>G</kbd></button>
 <div id="embers" hidden></div>
 <div id="message" hidden></div>
+<div id="flash" hidden></div>
+<div id="shiftBanner" hidden></div>
 <div id="pop" aria-hidden="true"></div>
 <div id="prompt">
 <div id="outcome"></div>
@@ -5454,7 +5551,7 @@ main.retro #tip {
   function validItem(item) {
     return item && typeof item === "object" && typeof item.id === "string" && item.id.length > 0 && item.id.length < 40 && Object.hasOwn(SLOTS, item.slot) && Object.hasOwn(RARITY, item.rarity) && Number.isInteger(item.ilvl) && item.ilvl >= 1 && item.ilvl <= MAX_ILVL && typeof item.name === "string" && Array.isArray(item.affixes) && item.affixes.length <= 4 && item.affixes.every(
       (a) => a && Object.hasOwn(AFFIXES, a.key) && Number.isFinite(a.value) && (a.key !== "fit" || ROLES.includes(a.role)) && (a.key !== "begin" || BUFFS.includes(a.buff))
-    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string");
+    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string") && (item.locked == null || item.locked === true || item.locked === false);
   }
   function rarityFor(rand, depth, boss2) {
     const d = Math.max(0, Math.min(10, depth | 0));
@@ -5506,10 +5603,26 @@ main.retro #tip {
   var rerollCost = (item) => ({ coins: 18 + item.ilvl * 4 + RARITY[item.rarity].shards * 6, shards: item.rarity === "common" ? 0 : 1 });
   var upgradeCost = (item) => ({ coins: 22 + item.ilvl * 8, shards: 1 + Math.floor(item.ilvl / 5) });
   var salvageValue = (item) => RARITY[item.rarity].shards + Math.floor(item.ilvl / 4);
+  var BULK_RARITIES = ["common", "uncommon", "rare"];
+  var wornLootIds = (save2) => {
+    const ids = /* @__PURE__ */ new Set();
+    for (const worn of Object.values(save2.wornLoot ?? {})) {
+      for (const slot of ["weapon", "armor", "relic"]) if (worn?.[slot]) ids.add(worn[slot]);
+    }
+    return ids;
+  };
+  function bulkSalvagePlan(save2, rarity) {
+    const worn = wornLootIds(save2);
+    const items2 = (save2.loot ?? []).filter(
+      (item) => item.rarity === rarity && BULK_RARITIES.includes(rarity) && !item.locked && !worn.has(item.id) && item.rarity !== "mythic"
+    );
+    return { items: items2, count: items2.length, shards: items2.reduce((n, item) => n + salvageValue(item), 0) };
+  }
   function rerollItem(item, seed = 1) {
     if (!validItem(item)) return null;
     const next = rollItem({ seed, id: item.id, slot: item.slot, rarity: item.rarity, ilvl: item.ilvl });
     next.ilvl = item.ilvl;
+    if (item.locked) next.locked = true;
     return next;
   }
   function upgradeItem(item, seed = 1) {
@@ -6211,6 +6324,139 @@ main.retro #tip {
       }
     }
     return mods;
+  }
+  var LOOT_SLOTS = ["weapon", "armor", "relic"];
+  var ROLE_KEYS = ["COM", "RAV", "SEN", "MED", "SYN", "SAB"];
+  function previewWornLoot(save2, id, slot, itemId) {
+    const next = structuredClone(save2);
+    next.wornLoot ??= {};
+    next.wornLoot[id] ??= { weapon: null, armor: null, relic: null };
+    if (itemId) {
+      for (const worn of Object.values(next.wornLoot)) {
+        if (worn?.[slot] === itemId) worn[slot] = null;
+      }
+    }
+    if (LOOT_SLOTS.includes(slot)) next.wornLoot[id][slot] = itemId || null;
+    return next;
+  }
+  function sheetDelta(before2, after2) {
+    const a = sheetOf(before2);
+    const b2 = sheetOf(after2);
+    const pct2 = (x, y) => Math.round((y - x) * 1e3) / 10;
+    const fit3 = {};
+    for (const role3 of ROLE_KEYS) {
+      const d = Math.round(((b2.fit[role3] ?? 0) - (a.fit[role3] ?? 0)) * 100);
+      if (d) fit3[role3] = d;
+    }
+    const lost = (from, to) => from.filter((x) => !to.includes(x));
+    const gained = (from, to) => to.filter((x) => !from.includes(x));
+    return {
+      hp: b2.hp - a.hp,
+      atk: pct2(a.atk, b2.atk),
+      charge: pct2(a.charge, b2.charge),
+      chain: Math.round((b2.chain - a.chain) * 100),
+      hold: Math.round((b2.hold - a.hold) * 100) / 100,
+      stagger: Math.round((b2.stagger - a.stagger) * 10) / 10,
+      regen: b2.regen - a.regen,
+      fit: fit3,
+      setsGained: gained(a.sets, b2.sets),
+      setsLost: lost(a.sets, b2.sets),
+      resonanceGained: gained(a.resonance, b2.resonance),
+      resonanceLost: lost(a.resonance, b2.resonance)
+    };
+  }
+  function compareLoot(save2, id, slot, itemId, fighterOf) {
+    const now = fighterOf(save2, id);
+    const next = fighterOf(previewWornLoot(save2, id, slot, itemId), id);
+    return sheetDelta(now, next);
+  }
+  function deltaBits(delta) {
+    if (!delta) return [];
+    const bits = [];
+    const add = (label, n, suffix = "") => {
+      if (!n) return;
+      bits.push({ up: n > 0, text: `${label} ${n > 0 ? "+" : ""}${n}${suffix}` });
+    };
+    add("HP", delta.hp);
+    add("ATK", delta.atk, "%");
+    add("SPD", delta.charge, "%");
+    add("Chain", delta.chain, "%");
+    add("Hold", delta.hold, "s");
+    add("Stagger", delta.stagger, "s");
+    add("Regen", delta.regen);
+    for (const [role3, n] of Object.entries(delta.fit ?? {})) add(role3, n, "%");
+    for (const name of delta.setsGained ?? []) bits.push({ up: true, text: "Set " + name });
+    for (const name of delta.setsLost ?? []) bits.push({ up: false, text: "Set " + name });
+    for (const name of delta.resonanceGained ?? []) bits.push({ up: true, text: name });
+    for (const name of delta.resonanceLost ?? []) bits.push({ up: false, text: name });
+    return bits;
+  }
+  function deltaHtml(delta) {
+    return deltaBits(delta).map((bit) => `<em class="${bit.up ? "up" : "down"}">${bit.text}</em>`).join("");
+  }
+
+  // src/loadouts.js
+  var LOADOUT_SLOTS = 3;
+  var SLOTS2 = ["weapon", "armor", "relic"];
+  var emptyLoadouts = (ids) => Object.fromEntries(ids.map((id) => [id, Array.from({ length: LOADOUT_SLOTS }, () => null)]));
+  var cleanName = (name, fallback = "Build") => {
+    const text = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+    return text || fallback;
+  };
+  function snapshotLoadout(save2, id, name) {
+    return {
+      name: cleanName(name, "Build"),
+      specs: [...save2.specs?.[id] ?? []],
+      wornLoot: {
+        weapon: save2.wornLoot?.[id]?.weapon ?? null,
+        armor: save2.wornLoot?.[id]?.armor ?? null,
+        relic: save2.wornLoot?.[id]?.relic ?? null
+      },
+      socket: save2.sockets?.[id] ?? null
+    };
+  }
+  function validLoadout(raw, id) {
+    if (!raw || typeof raw !== "object") return null;
+    const worn = raw.wornLoot && typeof raw.wornLoot === "object" ? raw.wornLoot : {};
+    return {
+      name: cleanName(raw.name, "Build"),
+      specs: validTaken(id, raw.specs),
+      wornLoot: Object.fromEntries(SLOTS2.map((slot) => [slot, typeof worn[slot] === "string" ? worn[slot] : null])),
+      socket: typeof raw.socket === "string" ? raw.socket : null
+    };
+  }
+  function validLoadouts(raw, ids) {
+    const out2 = emptyLoadouts(ids);
+    if (!raw || typeof raw !== "object") return out2;
+    for (const id of ids) {
+      const list = Array.isArray(raw[id]) ? raw[id] : [];
+      for (let i = 0; i < LOADOUT_SLOTS; i++) out2[id][i] = validLoadout(list[i], id);
+    }
+    return out2;
+  }
+  function applyLoadout(save2, id, pack, { level = 1, stacks = 0, people: people2 = [] } = {}) {
+    if (!pack) return false;
+    save2.specs ??= {};
+    save2.wornLoot ??= {};
+    save2.sockets ??= {};
+    save2.specs[id] = [];
+    for (const node of pack.specs ?? []) {
+      if (canTake(id, node, save2.specs[id], level, stacks)) save2.specs[id] = takeNode(id, node, save2.specs[id], level, stacks);
+    }
+    save2.wornLoot[id] ??= { weapon: null, armor: null, relic: null };
+    const bag = new Set((save2.loot ?? []).map((item) => item.id));
+    for (const slot of SLOTS2) {
+      const itemId = pack.wornLoot?.[slot];
+      const item = (save2.loot ?? []).find((x) => x.id === itemId);
+      if (itemId && item && item.slot === slot && bag.has(itemId)) {
+        for (const who of people2) {
+          if (save2.wornLoot[who]?.[slot] === itemId) save2.wornLoot[who][slot] = null;
+        }
+        save2.wornLoot[id][slot] = itemId;
+      } else save2.wornLoot[id][slot] = null;
+    }
+    save2.sockets[id] = pack.socket && (!save2.embers || save2.embers[pack.socket] === id) ? pack.socket : null;
+    return true;
   }
 
   // src/campaign.js
@@ -6923,7 +7169,8 @@ main.retro #tip {
     wornLoot: emptyWornLoot(order),
     specs: emptySpecs(order),
     sockets: emptySockets(order),
-    ascend: emptyAscend(order)
+    ascend: emptyAscend(order),
+    loadouts: emptyLoadouts(order)
   });
   var before = (a, b2) => a[0] < b2[0] || a[0] === b2[0] && a[1] < b2[1];
   var cleared = (save2, s2, n) => save2.done || before([s2, n], save2.at);
@@ -7125,7 +7372,7 @@ main.retro #tip {
         const item = (Array.isArray(raw.loot) ? raw.loot : []).find((x) => x?.id === itemId);
         save2.wornLoot[id][slot] = validItem(item) && item.slot === slot ? itemId : null;
       }
-      save2.sockets[id] = null;
+      save2.sockets[id] = typeof raw.sockets?.[id] === "string" ? raw.sockets[id] : null;
       const stacks = raw.ascend?.[id];
       save2.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0;
     }
@@ -7139,6 +7386,15 @@ main.retro #tip {
       for (const slot of ["weapon", "armor", "relic"]) {
         const itemId = save2.wornLoot[id][slot];
         if (itemId && !ids.has(itemId)) save2.wornLoot[id][slot] = null;
+      }
+    }
+    save2.loadouts = validLoadouts(raw.loadouts, order);
+    for (const id of order) {
+      for (const pack of save2.loadouts[id]) {
+        if (!pack) continue;
+        for (const slot of ["weapon", "armor", "relic"]) {
+          if (pack.wornLoot[slot] && !ids.has(pack.wornLoot[slot])) pack.wornLoot[slot] = null;
+        }
       }
     }
     return save2;
@@ -7180,10 +7436,41 @@ main.retro #tip {
     const i = loot.findIndex((x) => x.id === itemId);
     if (i < 0) return save2;
     const item = loot[i];
+    if (item.locked || wornLootIds(save2).has(itemId)) return save2;
     loot.splice(i, 1);
-    const wornLoot = structuredClone(save2.wornLoot ?? emptyWornLoot(order));
-    for (const who of order) for (const slot of ["weapon", "armor", "relic"]) if (wornLoot[who]?.[slot] === itemId) wornLoot[who][slot] = null;
-    return { ...save2, loot, wornLoot, shards: (save2.shards ?? 0) + salvageValue(item) };
+    return { ...save2, loot, shards: (save2.shards ?? 0) + salvageValue(item) };
+  }
+  function lockLoot(save2, itemId) {
+    const loot = (save2.loot ?? []).map((item) => item.id === itemId ? { ...item, locked: !item.locked } : item);
+    if (loot.every((item, i) => item === save2.loot[i])) return save2;
+    return { ...save2, loot };
+  }
+  function bulkSalvage(save2, rarity) {
+    const plan = bulkSalvagePlan(save2, rarity);
+    if (!plan.count) return save2;
+    const drop = new Set(plan.items.map((item) => item.id));
+    return { ...save2, loot: (save2.loot ?? []).filter((item) => !drop.has(item.id)), shards: (save2.shards ?? 0) + plan.shards };
+  }
+  function saveLoadout(save2, id, index, name) {
+    if (!order.includes(id) || index < 0 || index >= LOADOUT_SLOTS) return save2;
+    const loadouts = structuredClone(save2.loadouts ?? emptyLoadouts(order));
+    loadouts[id] ??= emptyLoadouts(order)[id];
+    loadouts[id][index] = snapshotLoadout(save2, id, name);
+    return { ...save2, loadouts };
+  }
+  function nameLoadout(save2, id, index, name) {
+    const pack = save2.loadouts?.[id]?.[index];
+    if (!pack) return save2;
+    const loadouts = structuredClone(save2.loadouts);
+    loadouts[id][index] = { ...pack, name: cleanName(name, pack.name) };
+    return { ...save2, loadouts };
+  }
+  function loadLoadout(save2, id, index) {
+    const pack = save2.loadouts?.[id]?.[index];
+    if (!pack) return save2;
+    const next = structuredClone(save2);
+    applyLoadout(next, id, pack, { level: fighter(next, id).level, stacks: next.ascend?.[id] ?? 0, people: order });
+    return next;
   }
   function payClimb(save2, cost) {
     if ((save2.coins ?? 0) < cost.coins || (save2.shards ?? 0) < cost.shards) return null;
@@ -7235,6 +7522,588 @@ main.retro #tip {
     };
   }
 
+  // src/bot.js
+  function decide(s2, { pace: pace2 = 1.5, road = true } = {}) {
+    const every = Math.round(pace2 / STEP);
+    const name = (n) => s2.deck.findIndex((f2) => f2.name === n);
+    const solo2 = s2.team.length === 1;
+    const attack = solo2 ? 0 : name("Assault");
+    const burst = solo2 ? 0 : name("Execution");
+    const heal = solo2 ? 2 : s2.team.length === 2 ? name("Shelter") : name("Recovery");
+    const wall2 = solo2 ? 1 : s2.team.length === 2 ? name("Shelter") : name("Bulwark");
+    const buff = s2.team.length === 2 ? name("Blessing") : name("Disrupt");
+    const f = s2.foe, r = road && s2.road && !s2.road.done ? s2.road : null;
+    const early = (s2.enemy.mirror || r?.kind === "flawed") && !f.stagger;
+    if (early && s2.tick % 10 === 0 && s2.team.some((p) => p.atb >= 1.9 && p.atb < p.slots)) commit(s2);
+    if (s2.tick % every === 0) {
+      const danger = f.move.danger && !f.stagger;
+      const low2 = s2.team.some((p) => p.hp / p.max < (s2.active === heal ? 0.8 : 0.42));
+      const dead = s2.team.some((p) => !p.hp);
+      let want = attack;
+      if (f.stagger) want = burst;
+      if (s2.time < 6 && !solo2 && s2.time > 1) want = buff;
+      if (f.barrier && s2.team.length === 3) want = buff;
+      if (r?.kind === "favor") {
+        const l = leader(s2);
+        if (l && s2.focus !== l.id) focus(s2, l.id);
+        if (l && !low2) want = buff;
+      }
+      if (low2) want = heal;
+      if (r?.kind === "down" && dead) want = attack;
+      if (r?.kind === "stay" && f.stagger) want = burst;
+      if (danger && castTime(s2) < (solo2 ? 5 : 3.2)) want = r?.kind === "yield" ? name("Step aside") : wall2;
+      if (r?.kind === "break" && breaker(s2)?.name === r.who && f.chain > 130) breakChain(s2);
+      else if (s2.breakOn && f.chain > 150 && f.stability < 1 && breaker(s2)) breakChain(s2);
+      if (want >= 0) shift(s2, want);
+      if (danger && sentryOption(s2)?.index === s2.active) sentry(s2);
+    }
+  }
+
+  // src/world/state.js
+  var people = ["ash", "io", "cal", "vex", "nia", "rue", "len"];
+  var plain = (hand) => ({ hand, coat: null, charm: null });
+  var fresh2 = () => ({
+    v: 2,
+    map: "shore",
+    at: [14, 17],
+    face: "up",
+    party: ["ash"],
+    xp: {},
+    hp: {},
+    worn: {
+      ash: plain("worn"),
+      io: plain("wardbook"),
+      cal: plain("watch"),
+      vex: plain("spark"),
+      nia: plain("kit"),
+      rue: plain("ringkeys"),
+      len: plain("foil")
+    },
+    bag: { broth: 1 },
+    // Gear owned but not worn, as counts.
+    trunk: {},
+    embers: {},
+    vows: { ash: {}, io: {}, cal: {}, vex: {}, nia: {}, rue: {}, len: {} },
+    decks: {},
+    flags: {},
+    beaten: {},
+    seen: {},
+    coins: 20,
+    shards: 0,
+    depth: 0,
+    lootSeq: 1,
+    loot: [],
+    wornLoot: emptyWornLoot(people),
+    specs: emptySpecs(people),
+    sockets: emptySockets(people),
+    ascend: emptyAscend(people),
+    loadouts: emptyLoadouts(people),
+    grace: 12,
+    lamp: null,
+    level: "standard",
+    time: 0,
+    climbAt: [0, 0],
+    climbDone: false,
+    climbParty: ["ash", "io", "cal"],
+    climbVows: {},
+    best: {},
+    told: {},
+    met: ["ash"],
+    place: "world"
+  });
+  var graceMax = (save2) => 12 + (save2.flags.shrine ? 6 : 0);
+  var xpOf2 = (save2, id) => save2.xp[id] ?? 0;
+  var levelIn = (save2, id) => levelOf(xpOf2(save2, id));
+  var carried = (save2, id) => Object.keys(embers).filter((e) => save2.embers[e] === id);
+  var found = (save2) => Object.keys(embers).filter((e) => e in save2.embers);
+  function fighter2(save2, id, worn = save2.worn[id]) {
+    const p = cast[id], level = levelIn(save2, id), stacks = save2.ascend?.[id] ?? 0, grown = ascendGrowth(stacks);
+    const parts = [
+      ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
+      ...carried(save2, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp }))
+    ];
+    const sworn = Object.entries(save2.vows[id]).map(([n, pick2]) => vows2[id][n][pick2]);
+    const sum = (list, k) => list.reduce((n, x) => n + (x[k] ?? 0), 0);
+    const fit3 = {
+      [p.home]: has("home", level) ? 1.25 : 1.15,
+      [p.second]: has("second", level) ? 1.15 : 1,
+      ...has("third", level) ? { [p.third]: 1 } : {}
+    };
+    const begin2 = {};
+    for (const part3 of [...parts, ...sworn]) {
+      for (const [k, v] of Object.entries(part3.begin ?? {})) begin2[k] = Math.max(begin2[k] ?? 0, v);
+      if (part3.fit) fit3[part3.fit[0]] = (fit3[part3.fit[0]] ?? 0.75) + part3.fit[1];
+    }
+    const max = Math.round((p.max * vigor(level) * grown + sum(parts, "hp") + (save2.flags.supper ? 60 : 0)) * (1 + sum(sworn, "hp") / 100));
+    return applyBuild(
+      {
+        ...p,
+        id,
+        level,
+        ascend: stacks,
+        max,
+        now: Math.min(max, save2.hp[id] ?? max),
+        attack: p.attack * force(level) * grown * (1 + (sum(parts, "atk") + sum(sworn, "atk")) / 100),
+        charge: p.charge * (1 + (sum(parts, "chg") + sum(sworn, "chg")) / 100),
+        mend: vigor(level),
+        regen: sum(parts, "mend"),
+        calm: parts.some((x) => x.calm),
+        purse: sum(parts, "purse"),
+        slots: save2.flags.shrine ? 3 : 2,
+        fit: fit3,
+        begin: begin2
+      },
+      buildMods(save2, id)
+    );
+  }
+  function openVows(save2, id) {
+    return vowLevels.filter((n, i) => levelIn(save2, id) >= n && save2.vows[id][i] == null).length;
+  }
+  var openSpecs2 = (save2, id) => freePoints(id, levelIn(save2, id), save2.specs?.[id] ?? [], save2.ascend?.[id] ?? 0);
+  var specCap2 = (save2, id) => specPoints(levelIn(save2, id), save2.ascend?.[id] ?? 0);
+  var depthCap2 = (save2) => Math.max(...save2.party.map((id) => maxDepthFor(save2.ascend?.[id] ?? 0)), 5);
+  var deckKey2 = (ids) => ids.join("-");
+  function deckOf(save2) {
+    const kept = save2.decks[deckKey2(save2.party)];
+    return structuredClone(fits(kept, save2.party) ? kept : defaultDeck(save2.party));
+  }
+  function keepDeck2(save2, d) {
+    save2.decks[deckKey2(save2.party)] = structuredClone(d);
+  }
+  function battle(save2, kind, { edge: edge2 = false } = {}) {
+    const base = foes[kind];
+    const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
+    const enemy = scaleEnemy({ ...base, max: Math.round(base.max * force(base.level)), kind }, depth);
+    const roster = save2.party.map((id) => fighter2(save2, id));
+    const s2 = createBattle(deckOf(save2), enemy, {
+      roster,
+      schemaGauges: roster.length === 1,
+      favor: !!save2.flags.shrine,
+      break: save2.party.includes("cal"),
+      power: levels[save2.level].power * vigor(base.level) * depthPower(depth)
+    });
+    s2.team.forEach((p, i) => {
+      p.hp = Math.max(1, roster[i].now);
+      if (edge2) p.atb = p.slots;
+    });
+    for (const p of roster) for (const [k, v] of Object.entries(p.begin)) s2.buffs[k] = Math.max(s2.buffs[k], v);
+    s2.embers = save2.party.flatMap((id, i) => carried(save2, id).map((k) => ({ key: k, who: i, spent: false })));
+    s2.chorus = false;
+    return s2;
+  }
+  var prize = (kind) => {
+    const f = foes[kind];
+    return Math.round(need(f.level) * (f.boss ? 1.4 : 0.5));
+  };
+  function spoils(save2, kind, team, luck = Math.random()) {
+    const f = foes[kind];
+    const gains = save2.party.map((id) => {
+      const before2 = xpOf2(save2, id), from = levelOf(before2);
+      const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18));
+      save2.xp[id] = Math.min(total(CAP), before2 + Math.round(prize(kind) * share));
+      return { id, before: before2, after: save2.xp[id], from, to: levelOf(save2.xp[id]) };
+    });
+    const purse = Math.max(0, ...save2.party.map((id) => fighter2(save2, id).purse));
+    const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
+    const coins = depthCoins(Math.round(f.coins * (1 + purse)), depth);
+    save2.coins += coins;
+    const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null;
+    if (drop) save2.bag[drop] = (save2.bag[drop] ?? 0) + 1;
+    const loot = takeDrop(save2, { foeLevel: f.level, depth, boss: !!f.boss, luck });
+    save2.seen[kind] = (save2.seen[kind] ?? 0) + 1;
+    keepHp(save2, team);
+    for (const g of gains) if (g.to > g.from) save2.hp[g.id] = Math.min(fighter2(save2, g.id).max, save2.hp[g.id] + Math.round(fighter2(save2, g.id).max * 0.3));
+    return { gains, coins, drop, loot };
+  }
+  function takeDrop(save2, { foeLevel: foeLevel2, depth, boss: boss2, luck }) {
+    if ((save2.loot?.length ?? 0) >= BAG) return null;
+    const seq = save2.lootSeq ?? 1;
+    save2.lootSeq = seq + 1;
+    const seed = seq * 997 + Math.floor((luck ?? Math.random()) * 1e6) + foeLevel2 * 13 + depth * 17 >>> 0;
+    const item = rollDrop({ seed, id: `loot-${seq}`, foeLevel: foeLevel2, depth, boss: boss2 });
+    if (!item) return null;
+    save2.loot.push(item);
+    return item;
+  }
+  function keepHp(save2, team) {
+    for (const p of team) save2.hp[nameToId(p.name)] = Math.max(Math.ceil(p.max * 0.1), p.hp);
+  }
+  var nameToId = (name) => people.find((id) => cast[id].name === name);
+  function rest(save2) {
+    for (const id of save2.party) save2.hp[id] = fighter2(save2, id).max;
+    save2.grace = graceMax(save2);
+    save2.beaten = {};
+  }
+  function use(save2, item, id) {
+    if (!save2.bag[item]) return false;
+    const all = save2.party.map((k) => fighter2(save2, k));
+    if (item === "broth") {
+      if (all.every((p) => p.now >= p.max)) return false;
+      all.forEach((p) => save2.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max / 2)));
+    } else if (item === "candle") {
+      const p = all.find((q) => q.id === id);
+      if (!p || p.now >= p.max) return false;
+      save2.hp[id] = p.max;
+    } else if (item === "tonic") {
+      if (save2.grace >= graceMax(save2)) return false;
+      save2.grace = graceMax(save2);
+    } else return false;
+    if (!--save2.bag[item]) delete save2.bag[item];
+    return true;
+  }
+  var MEND = 3;
+  function mend(save2) {
+    const all = save2.party.map((k) => fighter2(save2, k));
+    if (save2.grace < MEND || all.every((p) => p.now >= p.max)) return false;
+    save2.grace -= MEND;
+    all.forEach((p) => save2.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max * 0.3)));
+    return true;
+  }
+  var canWear = (id, k) => !gear[k].who || gear[k].who === id;
+  function wear(save2, id, slot, k) {
+    if (k && (!save2.trunk[k] || gear[k].slot !== slot || !canWear(id, k))) return false;
+    const old = save2.worn[id][slot];
+    if (!k && slot === "hand") return false;
+    if (old) save2.trunk[old] = (save2.trunk[old] ?? 0) + 1;
+    if (k && !--save2.trunk[k]) delete save2.trunk[k];
+    save2.worn[id][slot] = k;
+    const p = fighter2(save2, id);
+    if (save2.hp[id] != null) save2.hp[id] = Math.min(p.max, save2.hp[id]);
+    return true;
+  }
+  var priceOf = (k) => (items[k] ?? gear[k]).price ?? 0;
+  var worthOf = (k) => Math.round((priceOf(k) || (gear[k] ? 120 : 0)) * 0.4);
+  function buy(save2, k) {
+    const price = priceOf(k);
+    if (!price || save2.coins < price) return false;
+    save2.coins -= price;
+    give(save2, k);
+    return true;
+  }
+  function sell(save2, k) {
+    if (!save2.trunk[k]) return false;
+    if (!--save2.trunk[k]) delete save2.trunk[k];
+    save2.coins += worthOf(k);
+    return true;
+  }
+  function wearLoot2(save2, id, slot, itemId) {
+    if (!people.includes(id) || !Object.hasOwn({ weapon: 1, armor: 1, relic: 1 }, slot)) return false;
+    save2.wornLoot[id] ??= { weapon: null, armor: null, relic: null };
+    if (itemId) {
+      const item = save2.loot.find((x) => x.id === itemId);
+      if (!item || item.slot !== slot) return false;
+      for (const who of people) {
+        if (save2.wornLoot[who]?.[slot] === itemId) save2.wornLoot[who][slot] = null;
+      }
+    }
+    save2.wornLoot[id][slot] = itemId || null;
+    const p = fighter2(save2, id);
+    if (save2.hp[id] != null) save2.hp[id] = Math.min(p.max, save2.hp[id]);
+    return true;
+  }
+  function salvageLoot2(save2, itemId) {
+    const i = save2.loot.findIndex((x) => x.id === itemId);
+    if (i < 0) return false;
+    const item = save2.loot[i];
+    if (item.locked || wornLootIds(save2).has(itemId)) return false;
+    save2.loot.splice(i, 1);
+    save2.shards = (save2.shards ?? 0) + salvageValue(item);
+    return true;
+  }
+  function lockLoot2(save2, itemId) {
+    const item = save2.loot.find((x) => x.id === itemId);
+    if (!item) return false;
+    item.locked = !item.locked;
+    return true;
+  }
+  function bulkSalvage2(save2, rarity) {
+    const plan = bulkSalvagePlan(save2, rarity);
+    if (!plan.count) return { count: 0, shards: 0 };
+    const drop = new Set(plan.items.map((item) => item.id));
+    save2.loot = save2.loot.filter((item) => !drop.has(item.id));
+    save2.shards = (save2.shards ?? 0) + plan.shards;
+    return { count: plan.count, shards: plan.shards };
+  }
+  function saveLoadout2(save2, id, index, name) {
+    if (!people.includes(id) || index < 0 || index >= LOADOUT_SLOTS) return false;
+    save2.loadouts ??= emptyLoadouts(people);
+    save2.loadouts[id] ??= emptyLoadouts(people)[id];
+    save2.loadouts[id][index] = snapshotLoadout(save2, id, name);
+    return true;
+  }
+  function nameLoadout2(save2, id, index, name) {
+    const pack = save2.loadouts?.[id]?.[index];
+    if (!pack) return false;
+    pack.name = cleanName(name, pack.name);
+    return true;
+  }
+  function loadLoadout2(save2, id, index) {
+    const pack = save2.loadouts?.[id]?.[index];
+    if (!pack) return false;
+    return applyLoadout(save2, id, pack, { level: levelIn(save2, id), stacks: save2.ascend?.[id] ?? 0, people });
+  }
+  function pay(save2, cost) {
+    if ((save2.coins ?? 0) < cost.coins || (save2.shards ?? 0) < cost.shards) return false;
+    save2.coins -= cost.coins;
+    save2.shards -= cost.shards;
+    return true;
+  }
+  function rerollLoot2(save2, itemId, seed = Date.now()) {
+    const i = save2.loot.findIndex((x) => x.id === itemId);
+    if (i < 0) return false;
+    const cost = rerollCost(save2.loot[i]);
+    if (!pay(save2, cost)) return false;
+    save2.loot[i] = rerollItem(save2.loot[i], seed);
+    return true;
+  }
+  function upgradeLoot2(save2, itemId, seed = Date.now()) {
+    const i = save2.loot.findIndex((x) => x.id === itemId);
+    if (i < 0) return false;
+    const next = upgradeItem(save2.loot[i], seed);
+    if (!next) return false;
+    const cost = upgradeCost(save2.loot[i]);
+    if (!pay(save2, cost)) return false;
+    save2.loot[i] = next;
+    return true;
+  }
+  function spendSpec2(save2, id, nodeId) {
+    if (!people.includes(id) && !save2.specs?.[id]) return false;
+    save2.specs[id] = validTaken(id, save2.specs[id] ?? []);
+    if (!canTake(id, nodeId, save2.specs[id], levelIn(save2, id), save2.ascend?.[id] ?? 0)) return false;
+    save2.specs[id] = takeNode(id, nodeId, save2.specs[id], levelIn(save2, id), save2.ascend?.[id] ?? 0);
+    return true;
+  }
+  function resetSpecs2(save2, id) {
+    if (!save2.specs?.[id] && !people.includes(id)) return false;
+    save2.specs[id] = [];
+    return true;
+  }
+  function socketEmber(save2, id, key2) {
+    if (!people.includes(id)) return false;
+    if (key2 && save2.embers[key2] !== id) return false;
+    save2.sockets[id] = key2 || null;
+    return true;
+  }
+  function setDepth2(save2, depth, { force: force2 = false } = {}) {
+    if (!DEPTHS.includes(depth)) return false;
+    if (!force2 && depth > depthCap2(save2)) return false;
+    save2.depth = depth;
+    return true;
+  }
+  function canAscend2(save2, id) {
+    return people.includes(id) && levelIn(save2, id) >= CAP && (save2.ascend?.[id] ?? 0) < ASCEND_CAP;
+  }
+  function ascend2(save2, id) {
+    if (!canAscend2(save2, id)) return false;
+    save2.ascend[id] = (save2.ascend[id] ?? 0) + 1;
+    save2.xp[id] = 0;
+    save2.hp[id] = fighter2(save2, id).max;
+    return true;
+  }
+  function give(save2, k, n = 1) {
+    if (embers[k]) {
+      save2.embers[k] ??= save2.party.reduce((a, b2) => carried(save2, b2).length < carried(save2, a).length ? b2 : a);
+    } else if (gear[k]) save2.trunk[k] = (save2.trunk[k] ?? 0) + n;
+    else save2.bag[k] = (save2.bag[k] ?? 0) + n;
+  }
+  function join(save2, id) {
+    if (save2.party.includes(id)) return;
+    save2.party.push(id);
+    save2.xp[id] = Math.max(xpOf2(save2, id), Math.round(xpOf2(save2, "ash") * 0.92));
+    save2.hp[id] = fighter2(save2, id).max;
+  }
+  function restore2(text, maps2 = null) {
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+    }
+    if (!raw || raw.v !== 1 && raw.v !== 2) return null;
+    const save2 = fresh2();
+    const obj = (x) => x && typeof x === "object" && !Array.isArray(x) ? x : {};
+    const num2 = (x, a, b2) => Number.isFinite(x) ? Math.max(a, Math.min(b2, x)) : null;
+    if (Array.isArray(raw.party)) {
+      const party3 = people.filter((id) => raw.party.includes(id));
+      if (party3.includes("ash")) save2.party = party3;
+    }
+    for (const id of people) {
+      const xp = num2(raw.xp?.[id], 0, total(CAP));
+      if (xp != null) save2.xp[id] = Math.round(xp);
+      for (const slot of ["hand", "coat", "charm"]) {
+        const k = raw.worn?.[id]?.[slot];
+        if (Object.hasOwn(gear, k ?? "") && gear[k].slot === slot && canWear(id, k)) save2.worn[id][slot] = k;
+      }
+      for (const [n, pick2] of Object.entries(obj(raw.vows?.[id]))) if (vows2[id][n]?.[pick2]) save2.vows[id][n] = pick2;
+    }
+    const counts = (from, table) => Object.fromEntries(Object.entries(obj(from)).filter(([k, n]) => Object.hasOwn(table, k) && Number.isInteger(n) && n > 0 && n < 1e3));
+    if (raw.bag) save2.bag = counts(raw.bag, items);
+    save2.trunk = counts(raw.trunk, gear);
+    save2.seen = counts(raw.seen, foes);
+    for (const k of Object.keys(embers)) if (save2.party.includes(raw.embers?.[k])) save2.embers[k] = raw.embers[k];
+    for (const [k, v] of Object.entries(obj(raw.flags))) if (v === true || Number.isFinite(v)) save2.flags[k] = v;
+    for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save2.beaten[k] = true;
+    for (const [k, d] of Object.entries(obj(raw.decks))) if (k.split("-").every((id) => people.includes(id)) && fits(d, k.split("-"))) save2.decks[k] = d;
+    save2.coins = Math.round(num2(raw.coins, 0, 99999) ?? 20);
+    save2.shards = Math.round(num2(raw.shards, 0, 9999) ?? 0);
+    save2.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0;
+    save2.lootSeq = Math.round(num2(raw.lootSeq, 1, 1e6) ?? 1);
+    save2.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : [];
+    const ids = new Set(save2.loot.map((x) => x.id));
+    for (const id of people) {
+      save2.specs[id] = validTaken(id, raw.specs?.[id]);
+      const worn = obj(raw.wornLoot?.[id]);
+      for (const slot of ["weapon", "armor", "relic"]) {
+        const itemId = worn[slot];
+        const item = save2.loot.find((x) => x.id === itemId);
+        save2.wornLoot[id][slot] = item && item.slot === slot && ids.has(itemId) ? itemId : null;
+      }
+      const socket = raw.sockets?.[id];
+      save2.sockets[id] = typeof socket === "string" && Object.hasOwn(embers, socket) && save2.embers[socket] === id ? socket : null;
+      const stacks = raw.ascend?.[id];
+      save2.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0;
+    }
+    save2.loadouts = validLoadouts(raw.loadouts, people);
+    for (const id of people) {
+      for (const pack of save2.loadouts[id]) {
+        if (!pack) continue;
+        for (const slot of ["weapon", "armor", "relic"]) {
+          if (pack.wornLoot[slot] && !ids.has(pack.wornLoot[slot])) pack.wornLoot[slot] = null;
+        }
+      }
+    }
+    save2.grace = Math.round(num2(raw.grace, 0, graceMax(save2)) ?? 12);
+    save2.time = num2(raw.time, 0, 1e8) ?? 0;
+    if (Object.hasOwn(levels, raw.level ?? "")) save2.level = raw.level;
+    const place = (map2, at2) => (!maps2 || maps2[map2]) && Array.isArray(at2) && at2.length === 2 && at2.every(Number.isInteger);
+    if (place(raw.map, raw.at)) Object.assign(save2, { map: raw.map, at: raw.at, face: ["up", "down", "left", "right"].includes(raw.face) ? raw.face : "down" });
+    if (raw.lamp && place(raw.lamp.map, raw.lamp.at)) save2.lamp = { map: raw.lamp.map, at: raw.lamp.at };
+    for (const id of save2.party) {
+      const hp = num2(raw.hp?.[id], 1, 1e6);
+      if (hp != null) save2.hp[id] = Math.min(fighter2(save2, id).max, Math.round(hp));
+    }
+    if (Array.isArray(raw.climbAt) && raw.climbAt.length === 2 && raw.climbAt.every(Number.isInteger)) save2.climbAt = raw.climbAt;
+    save2.climbDone = raw.climbDone === true;
+    if (Array.isArray(raw.climbParty)) {
+      const climbParty2 = [...new Set(raw.climbParty)].filter((id) => people.includes(id));
+      if (climbParty2.length === 3) save2.climbParty = climbParty2;
+    }
+    if (raw.climbVows && typeof raw.climbVows === "object") save2.climbVows = raw.climbVows;
+    if (raw.best && typeof raw.best === "object") save2.best = raw.best;
+    if (raw.told && typeof raw.told === "object") save2.told = raw.told;
+    if (Array.isArray(raw.met)) save2.met = people.filter((id) => raw.met.includes(id) || id === "ash");
+    if (raw.place === "climb" || raw.place === "world") save2.place = raw.place;
+    save2.v = 2;
+    return save2;
+  }
+
+  // src/dummy.js
+  var DUMMY_TIMES = [15, 30, 60];
+  function dummyEnemy(depth = 0) {
+    const base = {
+      name: "Target Dummy",
+      max: 24e4,
+      limit: 90,
+      threshold: 200,
+      stagger: 9,
+      chainResistance: 0,
+      phases: [{ at: 1, pattern: [0, 1, 0, 2] }],
+      moves: [
+        { name: "Tap", kind: "physical", time: 4.2, power: 90, all: false },
+        { name: "Sweep", kind: "physical", time: 5, power: 120, all: true },
+        { name: "Pulse", kind: "magic", time: 5.6, power: 210, all: true, danger: true }
+      ]
+    };
+    return scaleEnemy(base, DEPTHS.includes(depth) ? depth : 0);
+  }
+  function harvest2(s2, seen2, bag) {
+    for (const e of s2.events) {
+      if (e.id <= seen2.n) continue;
+      seen2.n = e.id;
+      if (e.type === "hit") {
+        bag.damage += e.damage ?? 0;
+        bag.by[e.source] = (bag.by[e.source] ?? 0) + (e.damage ?? 0);
+      } else if (e.type === "heal") {
+        bag.heal += e.heal ?? 0;
+      } else if (e.type === "hurt") {
+        bag.taken += e.damage ?? 0;
+        if (e.intercepted) bag.mitigated += e.damage ?? 0;
+      } else if (e.type === "block") {
+        bag.blocks++;
+      } else if (e.type === "stagger") {
+        bag.staggers++;
+        const gap = s2.time - bag.window;
+        if (bag.fastest == null || gap < bag.fastest) bag.fastest = gap;
+      } else if (e.type === "recover" || e.type === "drop") {
+        bag.window = s2.time;
+      }
+    }
+  }
+  function runDummy({ roster, formations: formations2, depth = 0, seconds = 15, power: power2 = 1, favor = false, breakOn = false } = {}) {
+    const time = DUMMY_TIMES.includes(seconds) ? seconds : 15;
+    const d = DEPTHS.includes(depth) ? depth : 0;
+    const enemy = dummyEnemy(d);
+    const s2 = createBattle(formations2, enemy, {
+      roster,
+      schemaGauges: roster.length === 1,
+      favor,
+      break: breakOn,
+      power: power2 * depthPower(d)
+    });
+    const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, fastest: null, window: 0, by: {} };
+    const seen2 = { n: 0 };
+    while (!s2.result && s2.time < time) {
+      decide(s2, { road: false });
+      step(s2);
+      harvest2(s2, seen2, bag);
+    }
+    const elapsed = Math.max(STEP, Math.min(time, s2.time || STEP));
+    return {
+      seconds: time,
+      depth: d,
+      elapsed,
+      damage: bag.damage,
+      dps: Math.round(bag.damage / elapsed * 10) / 10,
+      staggers: bag.staggers,
+      fastest: bag.fastest,
+      heal: bag.heal,
+      taken: bag.taken,
+      mitigated: bag.mitigated,
+      blocks: bag.blocks,
+      result: s2.result,
+      party: roster.map((p, i) => ({
+        id: p.id ?? i,
+        name: p.name,
+        damage: bag.by[i] ?? 0
+      }))
+    };
+  }
+  function dummyFromWorld(save2, { seconds = 15, depth = save2.depth ?? 0 } = {}) {
+    const ids = save2.party;
+    const roster = ids.map((id) => fighter2(save2, id));
+    return runDummy({
+      roster,
+      formations: deckOf(save2),
+      depth,
+      seconds,
+      power: (levels[save2.level]?.power ?? 1) * vigor(8),
+      favor: !!save2.flags?.shrine,
+      breakOn: ids.includes("cal")
+    });
+  }
+  function dummyFromClimb(save2, { seconds = 15, depth = save2.depth ?? 0 } = {}) {
+    const ids = save2.party;
+    const roster = ids.map((id) => fighter(save2, id));
+    return runDummy({
+      roster,
+      formations: deckFor(save2, ids),
+      depth,
+      seconds,
+      power: (levels[save2.level]?.power ?? 1) * vigor(8),
+      favor: !!save2.flags?.shrine || !!save2.unified,
+      breakOn: ids.includes("cal")
+    });
+  }
+
   // src/letters.js
   var slug = (s2) => s2.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   var shout = (line) => line.match(/(?:^|[.!?…] )([^.!?…]{1,13}!)/)?.[1] ?? null;
@@ -7243,7 +8112,7 @@ main.retro #tip {
   // src/pixel.js
   var ink = "#131126";
   var c;
-  var use = (ctx2) => c = ctx2;
+  var use2 = (ctx2) => c = ctx2;
   function box(x, y, w, h, k) {
     c.fillStyle = k;
     c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -8119,7 +8988,7 @@ main.retro #tip {
     box(-5, -22, 10, 2, a);
   }
   function portrait(canvas, i, person4 = party[i]) {
-    use(canvas.getContext("2d"));
+    use2(canvas.getContext("2d"));
     c.setTransform(1, 0, 0, 1, 17, 40);
     hero(person4, i, 0);
   }
@@ -8228,19 +9097,25 @@ main.retro #tip {
       if (reset2) events = [];
       if (place !== scene) {
         scene = place;
-        use(bg.getContext("2d"));
+        use2(bg.getContext("2d"));
         scenery(place);
       }
       events = events.filter((e) => t - e.start < 0.85);
       for (const e of news) events.push({ ...e, start: t });
-      use(canvas.getContext("2d"));
+      use2(canvas.getContext("2d"));
       c.save();
       const jolt = events.find(
         (e) => t - e.start < 0.22 && (e.type === "stagger" || e.big || e.type === "hurt" && e.damage > 450)
       );
       c.drawImage(bg, 0, 0);
-      if (jolt && !still.matches)
-        c.translate(Math.round(Math.sin(t * 90) * 2), Math.round(Math.cos(t * 70)));
+      if (jolt && !still.matches) {
+        const amp = jolt.type === "stagger" ? 4 : 2;
+        c.translate(Math.round(Math.sin(t * 90) * amp), Math.round(Math.cos(t * 70) * (amp - 1)));
+      }
+      if (!still.matches && events.some((e) => e.type === "stagger" && t - e.start < 0.12)) {
+        c.fillStyle = "#fff6c888";
+        c.fillRect(0, 0, W, H);
+      }
       const f = s2.foe;
       for (let i = 0; i < 35; i++)
         box((i * 131 + t * 8) % W, 140 - (i * 19 + t * 5) % 76, 1, 1, "#ffdc99");
@@ -8370,11 +9245,12 @@ main.retro #tip {
           }
           for (let j = 0; j < 5; j++) box(x - 12 + j * 6, y - 36 * a - j % 3 * 4, 2, 4, shade);
         }
-        if (e.damage || e.heal) {
+        if (e.damage || e.heal || e.overflow) {
           const out2 = e.type === "hit";
           const [x, y] = spots[out2 ? 3 : e.target];
-          const color2 = out2 ? roles[e.role].color : e.heal ? "#77ffac" : "#ff8d79";
-          if (a < 0.23 && !e.heal) {
+          const staggered = out2 && s2.foe.stagger;
+          const color2 = out2 ? staggered ? "#ffcf65" : e.big ? "#fff4d6" : roles[e.role].color : e.heal || e.overflow ? "#77ffac" : e.intercepted ? "#9ad7ff" : "#ff8d79";
+          if (a < 0.23 && !e.heal && !e.overflow) {
             if (out2) {
               const [u, v] = spots[e.source];
               ray(u + 10, v - 20, x - 6, y - 4, 1, color2);
@@ -8382,14 +9258,25 @@ main.retro #tip {
             } else if (!e.intercepted) ray(405, 127, x, y - 16, 3, "#ff6956");
           }
           const x0 = x + (out2 ? (e.source - 1) * 32 : 0), y0 = y - (out2 ? 41 : 39) - a * 22 + (out2 ? e.id % 3 * 6 : 0);
-          c.font = (e.big ? "bold 17px" : "bold 10px") + " monospace";
+          c.font = (e.big ? "bold 16px" : staggered ? "bold 13px" : "bold 11px") + " monospace";
           c.textAlign = "center";
-          c.lineWidth = 2;
-          const value = e.heal ? "+" + e.heal : e.parried ? "parry " + e.damage : out2 ? e.damage + (e.big ? "!" : "") : "\u2212" + e.damage;
+          c.lineWidth = 3;
+          const value = e.overflow && !e.heal ? "OVER +" + e.overflow : e.heal ? "+" + e.heal : e.parried ? "parry " + e.damage : out2 ? e.damage + (staggered ? "!" : e.big ? "!" : "") : e.intercepted ? "shield " + e.damage : "\u2212" + e.damage;
           c.strokeStyle = ink;
           c.strokeText(value, x0, y0);
           c.fillStyle = color2;
           c.fillText(value, x0, y0);
+        }
+        if (e.type === "block" || e.type === "effect") {
+          const [x, y] = spots[e.type === "block" ? e.source : e.enemy ? 3 : e.source];
+          c.font = "bold 11px monospace";
+          c.textAlign = "center";
+          c.lineWidth = 3;
+          const word = e.type === "block" ? "BLOCK" : e.name;
+          c.strokeStyle = ink;
+          c.strokeText(word, x, y - 52 - a * 16);
+          c.fillStyle = e.type === "block" ? "#9ad7ff" : e.enemy ? "#cc98ff" : "#84ffcb";
+          c.fillText(word, x, y - 52 - a * 16);
         }
         c.restore();
       }
@@ -8432,18 +9319,18 @@ main.retro #tip {
     const back = document.createElement("canvas");
     back.width = W2;
     back.height = H2;
-    use(back.getContext("2d"));
+    use2(back.getContext("2d"));
     backdrop();
-    const still4 = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still5 = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const to = canvas.getContext("2d");
     let last3 = 0;
     const frame2 = (now) => {
       if (!canvas.isConnected) return;
-      if (!still4) requestAnimationFrame(frame2);
+      if (!still5) requestAnimationFrame(frame2);
       if (now - last3 < 83) return;
       last3 = now;
-      const t = still4 ? 0 : now / 1e3;
-      use(to);
+      const t = still5 ? 0 : now / 1e3;
+      use2(to);
       c.drawImage(back, 0, 0);
       for (let i = 0; i < 34; i++)
         if ((i * 7 + Math.floor(t * 2)) % 9) box(i * 61 % W2, i * 29 % 62, 1, 1, "#fff4d6");
@@ -8813,403 +9700,6 @@ main.retro #tip {
     else if (e.type === "favor" || e.type === "dispel" || e.type === "cleanse") play("effect");
     else if (e.type === "timeout") play("defeat");
     else play(e.type);
-  }
-
-  // src/world/state.js
-  var people = ["ash", "io", "cal", "vex", "nia", "rue", "len"];
-  var plain = (hand) => ({ hand, coat: null, charm: null });
-  var fresh2 = () => ({
-    v: 2,
-    map: "shore",
-    at: [14, 17],
-    face: "up",
-    party: ["ash"],
-    xp: {},
-    hp: {},
-    worn: {
-      ash: plain("worn"),
-      io: plain("wardbook"),
-      cal: plain("watch"),
-      vex: plain("spark"),
-      nia: plain("kit"),
-      rue: plain("ringkeys"),
-      len: plain("foil")
-    },
-    bag: { broth: 1 },
-    // Gear owned but not worn, as counts.
-    trunk: {},
-    embers: {},
-    vows: { ash: {}, io: {}, cal: {}, vex: {}, nia: {}, rue: {}, len: {} },
-    decks: {},
-    flags: {},
-    beaten: {},
-    seen: {},
-    coins: 20,
-    shards: 0,
-    depth: 0,
-    lootSeq: 1,
-    loot: [],
-    wornLoot: emptyWornLoot(people),
-    specs: emptySpecs(people),
-    sockets: emptySockets(people),
-    ascend: emptyAscend(people),
-    grace: 12,
-    lamp: null,
-    level: "standard",
-    time: 0,
-    climbAt: [0, 0],
-    climbDone: false,
-    climbParty: ["ash", "io", "cal"],
-    climbVows: {},
-    best: {},
-    told: {},
-    met: ["ash"],
-    place: "world"
-  });
-  var graceMax = (save2) => 12 + (save2.flags.shrine ? 6 : 0);
-  var xpOf2 = (save2, id) => save2.xp[id] ?? 0;
-  var levelIn = (save2, id) => levelOf(xpOf2(save2, id));
-  var carried = (save2, id) => Object.keys(embers).filter((e) => save2.embers[e] === id);
-  var found = (save2) => Object.keys(embers).filter((e) => e in save2.embers);
-  function fighter2(save2, id, worn = save2.worn[id]) {
-    const p = cast[id], level = levelIn(save2, id), stacks = save2.ascend?.[id] ?? 0, grown = ascendGrowth(stacks);
-    const parts = [
-      ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
-      ...carried(save2, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp }))
-    ];
-    const sworn = Object.entries(save2.vows[id]).map(([n, pick2]) => vows2[id][n][pick2]);
-    const sum = (list, k) => list.reduce((n, x) => n + (x[k] ?? 0), 0);
-    const fit3 = {
-      [p.home]: has("home", level) ? 1.25 : 1.15,
-      [p.second]: has("second", level) ? 1.15 : 1,
-      ...has("third", level) ? { [p.third]: 1 } : {}
-    };
-    const begin2 = {};
-    for (const part3 of [...parts, ...sworn]) {
-      for (const [k, v] of Object.entries(part3.begin ?? {})) begin2[k] = Math.max(begin2[k] ?? 0, v);
-      if (part3.fit) fit3[part3.fit[0]] = (fit3[part3.fit[0]] ?? 0.75) + part3.fit[1];
-    }
-    const max = Math.round((p.max * vigor(level) * grown + sum(parts, "hp") + (save2.flags.supper ? 60 : 0)) * (1 + sum(sworn, "hp") / 100));
-    return applyBuild(
-      {
-        ...p,
-        id,
-        level,
-        ascend: stacks,
-        max,
-        now: Math.min(max, save2.hp[id] ?? max),
-        attack: p.attack * force(level) * grown * (1 + (sum(parts, "atk") + sum(sworn, "atk")) / 100),
-        charge: p.charge * (1 + (sum(parts, "chg") + sum(sworn, "chg")) / 100),
-        mend: vigor(level),
-        regen: sum(parts, "mend"),
-        calm: parts.some((x) => x.calm),
-        purse: sum(parts, "purse"),
-        slots: save2.flags.shrine ? 3 : 2,
-        fit: fit3,
-        begin: begin2
-      },
-      buildMods(save2, id)
-    );
-  }
-  function openVows(save2, id) {
-    return vowLevels.filter((n, i) => levelIn(save2, id) >= n && save2.vows[id][i] == null).length;
-  }
-  var openSpecs2 = (save2, id) => freePoints(id, levelIn(save2, id), save2.specs?.[id] ?? [], save2.ascend?.[id] ?? 0);
-  var specCap2 = (save2, id) => specPoints(levelIn(save2, id), save2.ascend?.[id] ?? 0);
-  var depthCap2 = (save2) => Math.max(...save2.party.map((id) => maxDepthFor(save2.ascend?.[id] ?? 0)), 5);
-  var deckKey2 = (ids) => ids.join("-");
-  function deckOf(save2) {
-    const kept = save2.decks[deckKey2(save2.party)];
-    return structuredClone(fits(kept, save2.party) ? kept : defaultDeck(save2.party));
-  }
-  function keepDeck2(save2, d) {
-    save2.decks[deckKey2(save2.party)] = structuredClone(d);
-  }
-  function battle(save2, kind, { edge: edge2 = false } = {}) {
-    const base = foes[kind];
-    const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
-    const enemy = scaleEnemy({ ...base, max: Math.round(base.max * force(base.level)), kind }, depth);
-    const roster = save2.party.map((id) => fighter2(save2, id));
-    const s2 = createBattle(deckOf(save2), enemy, {
-      roster,
-      schemaGauges: roster.length === 1,
-      favor: !!save2.flags.shrine,
-      break: save2.party.includes("cal"),
-      power: levels[save2.level].power * vigor(base.level) * depthPower(depth)
-    });
-    s2.team.forEach((p, i) => {
-      p.hp = Math.max(1, roster[i].now);
-      if (edge2) p.atb = p.slots;
-    });
-    for (const p of roster) for (const [k, v] of Object.entries(p.begin)) s2.buffs[k] = Math.max(s2.buffs[k], v);
-    s2.embers = save2.party.flatMap((id, i) => carried(save2, id).map((k) => ({ key: k, who: i, spent: false })));
-    s2.chorus = false;
-    return s2;
-  }
-  var prize = (kind) => {
-    const f = foes[kind];
-    return Math.round(need(f.level) * (f.boss ? 1.4 : 0.5));
-  };
-  function spoils(save2, kind, team, luck = Math.random()) {
-    const f = foes[kind];
-    const gains = save2.party.map((id) => {
-      const before2 = xpOf2(save2, id), from = levelOf(before2);
-      const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18));
-      save2.xp[id] = Math.min(total(CAP), before2 + Math.round(prize(kind) * share));
-      return { id, before: before2, after: save2.xp[id], from, to: levelOf(save2.xp[id]) };
-    });
-    const purse = Math.max(0, ...save2.party.map((id) => fighter2(save2, id).purse));
-    const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
-    const coins = depthCoins(Math.round(f.coins * (1 + purse)), depth);
-    save2.coins += coins;
-    const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null;
-    if (drop) save2.bag[drop] = (save2.bag[drop] ?? 0) + 1;
-    const loot = takeDrop(save2, { foeLevel: f.level, depth, boss: !!f.boss, luck });
-    save2.seen[kind] = (save2.seen[kind] ?? 0) + 1;
-    keepHp(save2, team);
-    for (const g of gains) if (g.to > g.from) save2.hp[g.id] = Math.min(fighter2(save2, g.id).max, save2.hp[g.id] + Math.round(fighter2(save2, g.id).max * 0.3));
-    return { gains, coins, drop, loot };
-  }
-  function takeDrop(save2, { foeLevel: foeLevel2, depth, boss: boss2, luck }) {
-    if ((save2.loot?.length ?? 0) >= BAG) return null;
-    const seq = save2.lootSeq ?? 1;
-    save2.lootSeq = seq + 1;
-    const seed = seq * 997 + Math.floor((luck ?? Math.random()) * 1e6) + foeLevel2 * 13 + depth * 17 >>> 0;
-    const item = rollDrop({ seed, id: `loot-${seq}`, foeLevel: foeLevel2, depth, boss: boss2 });
-    if (!item) return null;
-    save2.loot.push(item);
-    return item;
-  }
-  function keepHp(save2, team) {
-    for (const p of team) save2.hp[nameToId(p.name)] = Math.max(Math.ceil(p.max * 0.1), p.hp);
-  }
-  var nameToId = (name) => people.find((id) => cast[id].name === name);
-  function rest(save2) {
-    for (const id of save2.party) save2.hp[id] = fighter2(save2, id).max;
-    save2.grace = graceMax(save2);
-    save2.beaten = {};
-  }
-  function use2(save2, item, id) {
-    if (!save2.bag[item]) return false;
-    const all = save2.party.map((k) => fighter2(save2, k));
-    if (item === "broth") {
-      if (all.every((p) => p.now >= p.max)) return false;
-      all.forEach((p) => save2.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max / 2)));
-    } else if (item === "candle") {
-      const p = all.find((q) => q.id === id);
-      if (!p || p.now >= p.max) return false;
-      save2.hp[id] = p.max;
-    } else if (item === "tonic") {
-      if (save2.grace >= graceMax(save2)) return false;
-      save2.grace = graceMax(save2);
-    } else return false;
-    if (!--save2.bag[item]) delete save2.bag[item];
-    return true;
-  }
-  var MEND = 3;
-  function mend(save2) {
-    const all = save2.party.map((k) => fighter2(save2, k));
-    if (save2.grace < MEND || all.every((p) => p.now >= p.max)) return false;
-    save2.grace -= MEND;
-    all.forEach((p) => save2.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max * 0.3)));
-    return true;
-  }
-  var canWear = (id, k) => !gear[k].who || gear[k].who === id;
-  function wear(save2, id, slot, k) {
-    if (k && (!save2.trunk[k] || gear[k].slot !== slot || !canWear(id, k))) return false;
-    const old = save2.worn[id][slot];
-    if (!k && slot === "hand") return false;
-    if (old) save2.trunk[old] = (save2.trunk[old] ?? 0) + 1;
-    if (k && !--save2.trunk[k]) delete save2.trunk[k];
-    save2.worn[id][slot] = k;
-    const p = fighter2(save2, id);
-    if (save2.hp[id] != null) save2.hp[id] = Math.min(p.max, save2.hp[id]);
-    return true;
-  }
-  var priceOf = (k) => (items[k] ?? gear[k]).price ?? 0;
-  var worthOf = (k) => Math.round((priceOf(k) || (gear[k] ? 120 : 0)) * 0.4);
-  function buy(save2, k) {
-    const price = priceOf(k);
-    if (!price || save2.coins < price) return false;
-    save2.coins -= price;
-    give(save2, k);
-    return true;
-  }
-  function sell(save2, k) {
-    if (!save2.trunk[k]) return false;
-    if (!--save2.trunk[k]) delete save2.trunk[k];
-    save2.coins += worthOf(k);
-    return true;
-  }
-  function wearLoot2(save2, id, slot, itemId) {
-    if (!people.includes(id) || !Object.hasOwn({ weapon: 1, armor: 1, relic: 1 }, slot)) return false;
-    save2.wornLoot[id] ??= { weapon: null, armor: null, relic: null };
-    if (itemId) {
-      const item = save2.loot.find((x) => x.id === itemId);
-      if (!item || item.slot !== slot) return false;
-      for (const who of people) {
-        if (save2.wornLoot[who]?.[slot] === itemId) save2.wornLoot[who][slot] = null;
-      }
-    }
-    save2.wornLoot[id][slot] = itemId || null;
-    const p = fighter2(save2, id);
-    if (save2.hp[id] != null) save2.hp[id] = Math.min(p.max, save2.hp[id]);
-    return true;
-  }
-  function salvageLoot2(save2, itemId) {
-    const i = save2.loot.findIndex((x) => x.id === itemId);
-    if (i < 0) return false;
-    const item = save2.loot[i];
-    for (const who of people) {
-      for (const slot of ["weapon", "armor", "relic"]) if (save2.wornLoot[who]?.[slot] === itemId) save2.wornLoot[who][slot] = null;
-    }
-    save2.loot.splice(i, 1);
-    save2.shards = (save2.shards ?? 0) + salvageValue(item);
-    return true;
-  }
-  function pay(save2, cost) {
-    if ((save2.coins ?? 0) < cost.coins || (save2.shards ?? 0) < cost.shards) return false;
-    save2.coins -= cost.coins;
-    save2.shards -= cost.shards;
-    return true;
-  }
-  function rerollLoot2(save2, itemId, seed = Date.now()) {
-    const i = save2.loot.findIndex((x) => x.id === itemId);
-    if (i < 0) return false;
-    const cost = rerollCost(save2.loot[i]);
-    if (!pay(save2, cost)) return false;
-    save2.loot[i] = rerollItem(save2.loot[i], seed);
-    return true;
-  }
-  function upgradeLoot2(save2, itemId, seed = Date.now()) {
-    const i = save2.loot.findIndex((x) => x.id === itemId);
-    if (i < 0) return false;
-    const next = upgradeItem(save2.loot[i], seed);
-    if (!next) return false;
-    const cost = upgradeCost(save2.loot[i]);
-    if (!pay(save2, cost)) return false;
-    save2.loot[i] = next;
-    return true;
-  }
-  function spendSpec2(save2, id, nodeId) {
-    if (!people.includes(id) && !save2.specs?.[id]) return false;
-    save2.specs[id] = validTaken(id, save2.specs[id] ?? []);
-    if (!canTake(id, nodeId, save2.specs[id], levelIn(save2, id), save2.ascend?.[id] ?? 0)) return false;
-    save2.specs[id] = takeNode(id, nodeId, save2.specs[id], levelIn(save2, id), save2.ascend?.[id] ?? 0);
-    return true;
-  }
-  function resetSpecs2(save2, id) {
-    if (!save2.specs?.[id] && !people.includes(id)) return false;
-    save2.specs[id] = [];
-    return true;
-  }
-  function socketEmber(save2, id, key2) {
-    if (!people.includes(id)) return false;
-    if (key2 && save2.embers[key2] !== id) return false;
-    save2.sockets[id] = key2 || null;
-    return true;
-  }
-  function setDepth2(save2, depth, { force: force2 = false } = {}) {
-    if (!DEPTHS.includes(depth)) return false;
-    if (!force2 && depth > depthCap2(save2)) return false;
-    save2.depth = depth;
-    return true;
-  }
-  function canAscend2(save2, id) {
-    return people.includes(id) && levelIn(save2, id) >= CAP && (save2.ascend?.[id] ?? 0) < ASCEND_CAP;
-  }
-  function ascend2(save2, id) {
-    if (!canAscend2(save2, id)) return false;
-    save2.ascend[id] = (save2.ascend[id] ?? 0) + 1;
-    save2.xp[id] = 0;
-    save2.hp[id] = fighter2(save2, id).max;
-    return true;
-  }
-  function give(save2, k, n = 1) {
-    if (embers[k]) {
-      save2.embers[k] ??= save2.party.reduce((a, b2) => carried(save2, b2).length < carried(save2, a).length ? b2 : a);
-    } else if (gear[k]) save2.trunk[k] = (save2.trunk[k] ?? 0) + n;
-    else save2.bag[k] = (save2.bag[k] ?? 0) + n;
-  }
-  function join(save2, id) {
-    if (save2.party.includes(id)) return;
-    save2.party.push(id);
-    save2.xp[id] = Math.max(xpOf2(save2, id), Math.round(xpOf2(save2, "ash") * 0.92));
-    save2.hp[id] = fighter2(save2, id).max;
-  }
-  function restore2(text, maps2 = null) {
-    let raw;
-    try {
-      raw = JSON.parse(text);
-    } catch {
-    }
-    if (!raw || raw.v !== 1 && raw.v !== 2) return null;
-    const save2 = fresh2();
-    const obj = (x) => x && typeof x === "object" && !Array.isArray(x) ? x : {};
-    const num2 = (x, a, b2) => Number.isFinite(x) ? Math.max(a, Math.min(b2, x)) : null;
-    if (Array.isArray(raw.party)) {
-      const party3 = people.filter((id) => raw.party.includes(id));
-      if (party3.includes("ash")) save2.party = party3;
-    }
-    for (const id of people) {
-      const xp = num2(raw.xp?.[id], 0, total(CAP));
-      if (xp != null) save2.xp[id] = Math.round(xp);
-      for (const slot of ["hand", "coat", "charm"]) {
-        const k = raw.worn?.[id]?.[slot];
-        if (Object.hasOwn(gear, k ?? "") && gear[k].slot === slot && canWear(id, k)) save2.worn[id][slot] = k;
-      }
-      for (const [n, pick2] of Object.entries(obj(raw.vows?.[id]))) if (vows2[id][n]?.[pick2]) save2.vows[id][n] = pick2;
-    }
-    const counts = (from, table) => Object.fromEntries(Object.entries(obj(from)).filter(([k, n]) => Object.hasOwn(table, k) && Number.isInteger(n) && n > 0 && n < 1e3));
-    if (raw.bag) save2.bag = counts(raw.bag, items);
-    save2.trunk = counts(raw.trunk, gear);
-    save2.seen = counts(raw.seen, foes);
-    for (const k of Object.keys(embers)) if (save2.party.includes(raw.embers?.[k])) save2.embers[k] = raw.embers[k];
-    for (const [k, v] of Object.entries(obj(raw.flags))) if (v === true || Number.isFinite(v)) save2.flags[k] = v;
-    for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save2.beaten[k] = true;
-    for (const [k, d] of Object.entries(obj(raw.decks))) if (k.split("-").every((id) => people.includes(id)) && fits(d, k.split("-"))) save2.decks[k] = d;
-    save2.coins = Math.round(num2(raw.coins, 0, 99999) ?? 20);
-    save2.shards = Math.round(num2(raw.shards, 0, 9999) ?? 0);
-    save2.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0;
-    save2.lootSeq = Math.round(num2(raw.lootSeq, 1, 1e6) ?? 1);
-    save2.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : [];
-    const ids = new Set(save2.loot.map((x) => x.id));
-    for (const id of people) {
-      save2.specs[id] = validTaken(id, raw.specs?.[id]);
-      const worn = obj(raw.wornLoot?.[id]);
-      for (const slot of ["weapon", "armor", "relic"]) {
-        const itemId = worn[slot];
-        const item = save2.loot.find((x) => x.id === itemId);
-        save2.wornLoot[id][slot] = item && item.slot === slot && ids.has(itemId) ? itemId : null;
-      }
-      const socket = raw.sockets?.[id];
-      save2.sockets[id] = typeof socket === "string" && Object.hasOwn(embers, socket) && save2.embers[socket] === id ? socket : null;
-      const stacks = raw.ascend?.[id];
-      save2.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0;
-    }
-    save2.grace = Math.round(num2(raw.grace, 0, graceMax(save2)) ?? 12);
-    save2.time = num2(raw.time, 0, 1e8) ?? 0;
-    if (Object.hasOwn(levels, raw.level ?? "")) save2.level = raw.level;
-    const place = (map2, at2) => (!maps2 || maps2[map2]) && Array.isArray(at2) && at2.length === 2 && at2.every(Number.isInteger);
-    if (place(raw.map, raw.at)) Object.assign(save2, { map: raw.map, at: raw.at, face: ["up", "down", "left", "right"].includes(raw.face) ? raw.face : "down" });
-    if (raw.lamp && place(raw.lamp.map, raw.lamp.at)) save2.lamp = { map: raw.lamp.map, at: raw.lamp.at };
-    for (const id of save2.party) {
-      const hp = num2(raw.hp?.[id], 1, 1e6);
-      if (hp != null) save2.hp[id] = Math.min(fighter2(save2, id).max, Math.round(hp));
-    }
-    if (Array.isArray(raw.climbAt) && raw.climbAt.length === 2 && raw.climbAt.every(Number.isInteger)) save2.climbAt = raw.climbAt;
-    save2.climbDone = raw.climbDone === true;
-    if (Array.isArray(raw.climbParty)) {
-      const climbParty2 = [...new Set(raw.climbParty)].filter((id) => people.includes(id));
-      if (climbParty2.length === 3) save2.climbParty = climbParty2;
-    }
-    if (raw.climbVows && typeof raw.climbVows === "object") save2.climbVows = raw.climbVows;
-    if (raw.best && typeof raw.best === "object") save2.best = raw.best;
-    if (raw.told && typeof raw.told === "object") save2.told = raw.told;
-    if (Array.isArray(raw.met)) save2.met = people.filter((id) => raw.met.includes(id) || id === "ash");
-    if (raw.place === "climb" || raw.place === "world") save2.place = raw.place;
-    save2.v = 2;
-    return save2;
   }
 
   // src/world/maps.js
@@ -10200,6 +10690,15 @@ main.retro #tip {
   var notice = 0;
   var warned = null;
   var resume = false;
+  var freeze = 0;
+  var banner = 0;
+  var still2 = matchMedia("(prefers-reduced-motion: reduce)");
+  var CAPSTONE = {
+    "Shift strike": "Shift Strike",
+    "Full spend": "Full-ATB",
+    Counter: "Counter Chain",
+    Overflow: "Overheal"
+  };
   function mount(state) {
     $("team").replaceChildren();
     units = state.team.map((p, i) => {
@@ -10274,6 +10773,7 @@ main.retro #tip {
     lesson = null;
     blankFlags();
     $("pop").replaceChildren();
+    freeze = banner = 0;
     s = setupBeat(index);
     mode = "ready";
     music(false, true);
@@ -10311,6 +10811,7 @@ main.retro #tip {
   var make = () => cfg.make ? cfg.make() : createBattle(formations);
   function reset() {
     $("pop").replaceChildren();
+    freeze = banner = 0;
     s = make();
     mode = "ready";
     music(false, true);
@@ -10473,7 +10974,12 @@ main.retro #tip {
     const remaining = f.stagger || f.stability;
     const limit = f.stagger ? e.stagger : rules.stabilityCap;
     const critical = remaining > 0 && remaining <= 2;
-    $("chainBox").className = (f.stagger ? "burst " : "") + (critical ? "critical" : "");
+    $("chainBox").className = (f.stagger ? "burst " : "") + (critical ? "critical" : "") + (f.stagger && banner > visual ? " pop" : "");
+    $("staggerBadge").hidden = !f.stagger;
+    $("shiftBanner").hidden = visual >= banner || !$("shiftBanner").textContent;
+    $("flash").hidden = still2.matches || freeze <= 0;
+    document.querySelector("main").classList.toggle("hitstop", freeze > 0 && !still2.matches);
+    document.querySelector("main").classList.toggle("danger-cast", !!(f.move.danger && !f.stagger && mode === "live"));
     $("holdMeter").setAttribute("aria-valuemax", limit);
     $("holdMeter").setAttribute("aria-valuenow", remaining);
     $("holdMeter").setAttribute(
@@ -10719,14 +11225,17 @@ main.retro #tip {
       visual += dt;
       let changes = false;
       if (mode === "live") {
-        acc += dt * speed;
-        while (acc >= STEP && !s.result && mode === "live") {
-          step(s);
-          acc -= STEP;
-          changes = true;
-          if (chapter === "gate") {
-            const card = beatStatus(beat, s, flags);
-            if (card.done || card.failed) break;
+        if (freeze > 0) freeze = Math.max(0, freeze - dt);
+        else {
+          acc += dt * speed;
+          while (acc >= STEP && !s.result && mode === "live") {
+            step(s);
+            acc -= STEP;
+            changes = true;
+            if (chapter === "gate") {
+              const card = beatStatus(beat, s, flags);
+              if (card.done || card.failed) break;
+            }
           }
         }
       }
@@ -10737,15 +11246,29 @@ main.retro #tip {
       warned = wind;
       for (const e of news) {
         hear(e);
-        if (e.type === "stagger") pop("Stagger!");
+        if (e.type === "stagger") {
+          if (!still2.matches) freeze = Math.max(freeze, 0.09);
+          banner = visual + 0.9;
+        }
         if (e.type === "hit" && e.big && !e.quiet) pop("Break!");
         if (e.type === "block") pop("Blocked!");
         if (e.type === "road") pop("The road is open");
+        if (e.type === "shift") {
+          $("shiftBanner").textContent = e.name + (e.refill ? " \xB7 ATB refill" : "");
+          banner = visual + 0.85;
+          if (!still2.matches) freeze = Math.max(freeze, 0.04);
+        }
+        const call = CAPSTONE[e.name] || (e.type === "effect" && e.enemy && s.team[e.source]?.debuffStagger ? "Debuff Stagger" : "");
+        if (call) {
+          $("message").textContent = call;
+          notice = visual + 0.9;
+          pop(call);
+        }
         if (chapter === "gate" && beat === 0 && e.type === "hit") {
           if (flags.armedEarly) flags.earlyHit = true;
           else flags.auto = true;
         }
-        if (["shift", "phase", "drop", "recover", "dispel", "sealed", "ember", "chorus"].includes(e.type)) {
+        if (["phase", "drop", "recover", "dispel", "sealed", "ember", "chorus"].includes(e.type)) {
           notice = visual + (e.type === "sealed" || e.type === "phase" && s.enemy.phases[e.phase - 1].say ? 2.4 : e.type === "ember" ? 1.3 : 0.85);
           $("message").textContent = describe(e);
         }
@@ -10770,7 +11293,7 @@ main.retro #tip {
 
   // src/novel.js
   var VIEW = [300, 128];
-  var still2 = matchMedia("(prefers-reduced-motion: reduce)");
+  var still3 = matchMedia("(prefers-reduced-motion: reduce)");
   var person2 = (id) => cast[id] ?? players[id];
   var names = Object.keys({ ...cast, ...players });
   var esc = (s2) => s2.replaceAll("<", "&lt;");
@@ -10791,7 +11314,7 @@ main.retro #tip {
     const back = document.createElement("canvas");
     back.width = W;
     back.height = H;
-    use(back.getContext("2d"));
+    use2(back.getContext("2d"));
     scenery(tale.place);
     const actors = {};
     const enter2 = (stage2) => {
@@ -10824,7 +11347,7 @@ main.retro #tip {
       hush();
       speaker = actors[who] ? who : null;
       line = text;
-      shown = still2.matches ? text.length : 0;
+      shown = still3.matches ? text.length : 0;
       words.textContent = text.slice(0, shown);
       const seen2 = !!speaker;
       const cry = seen2 && shout(text);
@@ -10929,7 +11452,7 @@ main.retro #tip {
       }
       const focus2 = speaker ? actors[speaker].x * 0.65 + middle() * 0.35 : middle();
       camera += (focus2 - camera) * Math.min(1, dt * 2.2);
-      use(world.getContext("2d"));
+      use2(world.getContext("2d"));
       c.drawImage(back, 0, 0);
       if (mood === "fire")
         for (const [x, y] of [[215, 121], [262, 126], [318, 119]])
@@ -12559,11 +13082,24 @@ main.retro #tip {
   ].filter(Boolean).join(" \xB7 ");
   var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", sheet: "Sheet", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
   var pct = (n) => Math.round(n * 100) + "%";
-  var lootLine = (item) => item ? `<b style="color:${RARITY[item.rarity].color}">${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
+  var lootLine = (item) => item ? `<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
+  var esc2 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
+  var dummyHtml = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
+      <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
+      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
+  var loadoutHtml = (save2, who) => `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` + Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
+    const pack = save2.loadouts?.[who]?.[i];
+    return `<div class="row loadout"><b>${pack ? esc2(pack.name) : "Empty slot " + (i + 1)}</b>
+      <button data-do="saveloadout" data-slot="${i}" data-k="save-loadout-${i}">Save</button>
+      ${pack ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
+      <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ""}</div>`;
+  }).join("");
   function live(el, render2, on, keep2 = null) {
+    let resetScroll = false;
     const paint3 = () => {
       const was = el.contains(document.activeElement) ? document.activeElement.dataset.k : null;
-      const top = el.querySelector(".body")?.scrollTop ?? 0;
+      const top = resetScroll ? 0 : el.querySelector(".body")?.scrollTop ?? 0;
+      resetScroll = false;
       el.innerHTML = render2();
       keep2?.(el);
       const body = el.querySelector(".body");
@@ -12574,6 +13110,7 @@ main.retro #tip {
       const b2 = ev.target.closest("[data-do]");
       if (!b2 || b2.disabled) return;
       const r = on[b2.dataset.do]?.(b2);
+      if (b2.dataset.do === "tab" || b2.dataset.do === "who") resetScroll = true;
       if (r !== "gone") {
         play(r === false ? "no" : typeof r === "string" && r || "ui");
         paint3();
@@ -12593,6 +13130,10 @@ main.retro #tip {
     let who = save2.party[0];
     let slot = null;
     let note = "";
+    let inspect = null;
+    let dummySec2 = 15;
+    let dummyDepth2 = save2.depth ?? 0;
+    let dummyReport2 = null;
     const person4 = (id, extra = "") => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? "on" : ""}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names3[id]}</span>${extra}</button>`;
     const people2 = () => `<nav class="people">${save2.party.map((id) => person4(id, openVows(save2, id) || openSpecs2(save2, id) ? "<em>!</em>" : "")).join("")}</nav>`;
     const pages = {
@@ -12622,15 +13163,14 @@ main.retro #tip {
         }).join("");
         const can2 = slot && !String(slot).startsWith("loot-") ? Object.keys(save2.trunk).filter((k) => gear[k].slot === slot && canWear(who, k)) : [];
         const lootSlot = String(slot ?? "").startsWith("loot-") ? slot.slice(5) : null;
-        const spare = lootSlot ? save2.loot.filter((item) => item.slot === lootSlot) : [];
-        const diff = (k) => {
-          const next = fighter2(save2, who, { ...worn, [slot]: k });
-          const d = (name, a, b2) => a === b2 ? "" : `<em class="${b2 > a ? "up" : "down"}">${name} ${b2 > a ? "+" : ""}${b2 - a}</em>`;
-          return d("HP", now.max, next.max) + d("Power", Math.round(now.attack * 100), Math.round(next.attack * 100)) + d("Speed", Math.round(now.charge * 100), Math.round(next.charge * 100));
-        };
+        const spare = lootSlot ? save2.loot.filter((item) => item.slot === lootSlot && item.id !== save2.wornLoot[who]?.[lootSlot]) : [];
+        const diff = (k) => deltaHtml(sheetDelta(now, fighter2(save2, who, { ...worn, [slot]: k })));
         return `${people2()}<div class="split"><section><h3>${names3[who]}</h3>${rows2}${lootRows}
         <p class="fine">HP ${now.max} \xB7 Power ${Math.round(now.attack * 100)} \xB7 Speed ${Math.round(now.charge * 100)}</p></section>
-        <section><h3>${slot ? "In the pack" : "Pick a slot"}</h3>${lootSlot ? spare.map((item) => `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${lootLine(item)}</button>`).join("") + (save2.wornLoot[who]?.[lootSlot] ? '<button data-do="wearloot" data-k="loot-off" class="row"><b>Take it off</b></button>' : "") + (!spare.length ? '<p class="fine">No rolled gear for this slot yet. Win fights, then visit the Forge.</p>' : "") : slot ? can2.map((k) => `<button data-do="wear" data-item="${k}" data-k="wear-${k}" class="row"><b>${gear[k].name}${save2.trunk[k] > 1 ? " \xD7" + save2.trunk[k] : ""}</b><span>${boon(gear[k])}</span>${diff(k)}</button>`).join("") + (worn[slot] && slot !== "hand" ? '<button data-do="wear" data-k="off" class="row"><b>Take it off</b></button>' : "") + (!can2.length ? '<p class="fine">Nothing else that fits here.</p>' : "") : ""}</section></div>`;
+        <section><h3>${slot ? "In the pack" : "Pick a slot"}</h3>${lootSlot ? spare.map((item) => {
+          const wearer = Object.keys(save2.wornLoot ?? {}).find((id) => Object.values(save2.wornLoot[id] ?? {}).includes(item.id));
+          return `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${lootLine(item)}${wearer ? `<em>Worn by ${names3[wearer] ?? cast[wearer]?.name ?? wearer}</em>` : ""}${deltaHtml(compareLoot(save2, who, lootSlot, item.id, fighter2))}</button>`;
+        }).join("") + (save2.wornLoot[who]?.[lootSlot] ? '<button data-do="wearloot" data-k="loot-off" class="row"><b>Take it off</b></button>' : "") + (!spare.length ? '<p class="fine">No rolled gear for this slot yet. Win fights, then visit the Forge.</p>' : "") : slot ? can2.map((k) => `<button data-do="wear" data-item="${k}" data-k="wear-${k}" class="row"><b>${gear[k].name}${save2.trunk[k] > 1 ? " \xD7" + save2.trunk[k] : ""}</b><span>${boon(gear[k])}</span>${diff(k)}</button>`).join("") + (worn[slot] && slot !== "hand" ? '<button data-do="wear" data-k="off" class="row"><b>Take it off</b></button>' : "") + (!can2.length ? '<p class="fine">Nothing else that fits here.</p>' : "") : ""}</section></div>`;
       },
       specs() {
         const tree2 = TREES[who];
@@ -12653,15 +13193,25 @@ main.retro #tip {
       },
       forge() {
         const bag = save2.loot ?? [];
-        return `<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} salvage shards. Reroll keeps rarity and item level. Upgrade raises item level and can lift affixes. Salvage turns a piece into shards.</p>
+        const looking2 = bag.find((item) => item.id === inspect);
+        const bulk = BULK_RARITIES.map((rarity) => {
+          const plan = bulkSalvagePlan(save2, rarity);
+          return `<button data-do="bulk" data-rarity="${rarity}" data-k="bulk-${rarity}" ${plan.count ? "" : "disabled"}>Salvage ${RARITY[rarity].name} \xB7 ${plan.count} \xB7 +${plan.shards} shards</button>`;
+        }).join("");
+        return `${people2()}<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} salvage shards. Compare against ${names3[who]}\u2019s worn piece. Lock protects a piece. Bulk salvage skips worn, locked, and Mythic gear.</p>
+        <div class="who">${bulk}</div>
+        ${looking2 ? `<p class="fine">If ${names3[who]} wears ${looking2.name}: ${deltaHtml(compareLoot(save2, who, looking2.slot, looking2.id, fighter2)) || "no change"}</p>` : ""}
         ${bag.map((item) => {
           const reroll = rerollCost(item);
           const up = upgradeCost(item);
-          return `<div class="row loot ${item.rarity}"><b style="color:${RARITY[item.rarity].color}">${item.name}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>
+          return `<div class="row loot ${item.rarity} ${inspect === item.id ? "on" : ""}"><b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>
+                ${deltaHtml(compareLoot(save2, who, item.slot, item.id, fighter2))}
                 <div class="who">
+                  <button data-do="inspect" data-item="${item.id}" data-k="inspect-${item.id}">Compare</button>
+                  <button data-do="lock" data-item="${item.id}" data-k="lock-${item.id}">${item.locked ? "Unlock" : "Lock"}</button>
                   <button data-do="reroll" data-item="${item.id}" data-k="reroll-${item.id}">Reroll ${reroll.coins}c${reroll.shards ? " +" + reroll.shards + "s" : ""}</button>
                   <button data-do="upgrade" data-item="${item.id}" data-k="upgrade-${item.id}">Upgrade ${up.coins}c +${up.shards}s</button>
-                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}">Salvage</button>
+                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || Object.values(save2.wornLoot ?? {}).some((worn) => Object.values(worn ?? {}).includes(item.id)) ? "disabled" : ""}>Salvage</button>
                 </div></div>`;
         }).join("") || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'}`;
       },
@@ -12681,14 +13231,21 @@ main.retro #tip {
         ${row("Regen", sheet2.regen + " / s")}
         ${row("Jam", sheet2.calm ? "Immune" : "Open")}
         ${row("Overheal", sheet2.overheal ? "Builds chain" : "None")}
-        <p class="jobs">${Object.entries(sheet2.fit).map(([r, v]) => `${role(r)} ${pct(v)}`).join(" &nbsp; ")}</p>
+        <p class="jobs">${Object.entries(sheet2.fit).map(([r, v]) => `<span class="job">${role(r)} ${pct(v)}</span>`).join("")}</p>
         <p class="fine">Opens with ${Object.keys(sheet2.begin).length ? Object.entries(sheet2.begin).map(([k, v]) => `${k} ${v}s`).join(", ") : "no buffs"}.</p>
         <p class="fine">${sheet2.traits.length ? sheet2.traits.join(" \xB7 ") : "No spec or unique traits yet."}</p>
         <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."}</p>
         <p class="fine">${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."}</p>
         <p class="fine">Ascension ${sheet2.ascend ?? 0}${canAscend2(save2, who) ? " \xB7 ready to ascend" : (sheet2.ascend ?? 0) >= 5 ? " \xB7 capped" : sheet2.level >= 20 ? "" : " \xB7 reach level 20 to ascend"}.</p>
         ${canAscend2(save2, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ""}
+        ${loadoutHtml(save2, who)}
         </section><section>
+        <h3>Target Dummy</h3>
+        <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
+        <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec2 === n}">${n}s</button>`).join("")}</div>
+        <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth2 === d}">Depth ${d}</button>`).join("")}</div>
+        <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec2}s at Depth ${dummyDepth2}</span></button>
+        ${dummyHtml(dummyReport2)}
         <h3>Depth</h3>
         <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 6\u201310 opens after an Ascension.</p>
         <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save2.depth ?? 0) === d}" ${d > depthCap2(save2) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
@@ -12809,8 +13366,55 @@ main.retro #tip {
         },
         salvage: (b2) => {
           const ok = salvageLoot2(save2, b2.dataset.item);
+          note = ok ? "" : "Take it off or unlock it before salvaging.";
           ctx2.changed();
           return ok ? "coin" : false;
+        },
+        lock: (b2) => {
+          const ok = lockLoot2(save2, b2.dataset.item);
+          ctx2.changed();
+          return ok ? "ui" : false;
+        },
+        inspect: (b2) => {
+          inspect = b2.dataset.item;
+        },
+        bulk: (b2) => {
+          const plan = bulkSalvagePlan(save2, b2.dataset.rarity);
+          const got = bulkSalvage2(save2, b2.dataset.rarity);
+          note = got.count ? `Salvaged ${got.count} \xB7 +${got.shards} shards.` : "Nothing unlocked and spare in that rarity.";
+          ctx2.changed();
+          return plan.count ? "coin" : false;
+        },
+        saveloadout: (b2) => {
+          const name = prompt("Name this loadout", save2.loadouts?.[who]?.[+b2.dataset.slot]?.name || names3[who] + " build");
+          if (name == null) return false;
+          const ok = saveLoadout2(save2, who, +b2.dataset.slot, name);
+          ctx2.changed();
+          return ok ? "effect" : false;
+        },
+        loadloadout: (b2) => {
+          const ok = loadLoadout2(save2, who, +b2.dataset.slot);
+          dummyReport2 = null;
+          ctx2.changed();
+          return ok ? "effect" : false;
+        },
+        nameloadout: (b2) => {
+          const pack = save2.loadouts?.[who]?.[+b2.dataset.slot];
+          const name = prompt("Rename loadout", pack?.name || "");
+          if (name == null) return false;
+          const ok = nameLoadout2(save2, who, +b2.dataset.slot, name);
+          ctx2.changed();
+          return ok ? "ui" : false;
+        },
+        dummytime: (b2) => {
+          dummySec2 = +b2.dataset.sec;
+        },
+        dummydepth: (b2) => {
+          dummyDepth2 = +b2.dataset.depth;
+        },
+        dummyrun: () => {
+          dummyReport2 = dummyFromWorld(save2, { seconds: dummySec2, depth: dummyDepth2 });
+          return "effect";
         },
         depth: (b2) => {
           const ok = setDepth2(save2, +b2.dataset.depth, { force: isPlaytest() });
@@ -12834,7 +13438,7 @@ main.retro #tip {
         },
         defaults: () => keepDeck2(save2, defaultDeck(save2.party)),
         use: (b2) => {
-          const ok = use2(save2, b2.dataset.item, b2.dataset.id);
+          const ok = use(save2, b2.dataset.item, b2.dataset.id);
           note = ok ? "" : "Nobody needs that right now.";
           ctx2.changed();
           return ok ? "heal" : false;
@@ -12980,6 +13584,7 @@ main.retro #tip {
       coins: climb.coins ?? rpg2.coins,
       shards: climb.shards ?? rpg2.shards,
       depth: climb.depth ?? rpg2.depth,
+      loadouts: climb.loadouts ?? rpg2.loadouts,
       level: climb.level ?? rpg2.level,
       decks: { ...rpg2.decks, ...climb.decks },
       climbAt: climb.at ?? rpg2.climbAt,
@@ -13024,7 +13629,7 @@ main.retro #tip {
   // src/world/world.js
   var STEP_TIME = 0.17;
   var RUN_TIME = 0.115;
-  var still3 = matchMedia("(prefers-reduced-motion: reduce)");
+  var still4 = matchMedia("(prefers-reduced-motion: reduce)");
   var wait2 = (ms) => new Promise((done) => setTimeout(done, ms));
   var nameOf = (k) => (items[k] ?? gear[k] ?? embers[k]).name;
   var touched = () => document.documentElement.classList.add("touch");
@@ -13141,7 +13746,7 @@ main.retro #tip {
       for (const o of others()) list.push({ x: o.x, y: o.y, look: o.id, face: o.face, frame: o.moving ? 1 + walkFrame % 2 : 0 });
       const flicker = invincible > now && Math.floor(now * 12) % 2 ? 0.45 : void 0;
       list.push({ x: hx, y: hy + 0.2, lift: lift2, look: "ash", face: save2.face, frame: moving ? 1 + walkFrame % 2 : 0, alpha: flicker });
-      const s2 = jolt > now && !still3.matches ? [Math.sin(now * 80) * 2, Math.cos(now * 71) * 2] : [0, 0];
+      const s2 = jolt > now && !still4.matches ? [Math.sin(now * 80) * 2, Math.cos(now * 71) * 2] : [0, 0];
       paint2(ctx2, room, baked, { cam: [Math.round(cam[0] + s2[0]), Math.round(cam[1] + s2[1])], w: view[0], h: view[1], t: now, actors: list, fx, hero: [hx, hy], place: at2 });
     }
     function quest(t) {
@@ -13234,7 +13839,7 @@ main.retro #tip {
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.remove("on"), 2600);
     }
-    function banner() {
+    function banner2() {
       const el = $2(".place");
       el.textContent = room.map.name;
       el.classList.remove("on");
@@ -13342,7 +13947,7 @@ main.retro #tip {
         };
         const start = async () => {
           play("into");
-          if (!still3.matches) screen2.classList.add("swirl");
+          if (!still4.matches) screen2.classList.add("swirl");
           await dark2(true, 420);
           screen2.classList.remove("swirl");
           if (!alive) return;
@@ -13612,7 +14217,7 @@ main.retro #tip {
         await wait2(60);
         dark2(false, 260);
         busy--;
-        banner();
+        banner2();
         if (r.to === "road" && f().io && !f()["tip-foe"]) {
           f()["tip-foe"] = true;
           say2("none", ["Creatures on the road can be seen before they see you. Walk into one from behind, or talk to it first, and the party starts with full ATB."]);
@@ -13978,7 +14583,7 @@ main.retro #tip {
         else hint2();
         roam();
       }
-      follow(still3.matches ? 1 : 0.16);
+      follow(still4.matches ? 1 : 0.16);
       fx = fx.filter((e) => now - e.start < e.life);
       draw2();
     }
@@ -14028,10 +14633,10 @@ main.retro #tip {
         dark2(false, 1600);
         await wait2(900);
         await act2(scenes.arrive);
-        banner();
+        banner2();
         toast("Arrows or WASD to walk. Space to talk. Shift to hurry.");
       }, 50);
-    } else if (!kept) banner();
+    } else if (!kept) banner2();
     const self = {
       get state() {
         return { map: room.id, at: [...save2.at], face: save2.face, busy, talking: !box2.hidden, menu: !sheet2.hidden, moving: !!moving, save: save2, room };
@@ -14055,6 +14660,13 @@ main.retro #tip {
   var save = null;
   var rpg = null;
   var unified = false;
+  var dummySec = 15;
+  var dummyDepth = 0;
+  var dummyReport = null;
+  var esc3 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
+  var dummyHtml2 = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
+      <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
+      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
   try {
     save = restore(localStorage.getItem(climbSaveKey()));
   } catch {
@@ -14413,6 +15025,7 @@ main.retro #tip {
   }
   var part2 = (xp, level) => level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level));
   function party2(back, id = met(save)[0]) {
+    if (!dummyReport) dummyDepth = save.depth ?? dummyDepth;
     const keep2 = screen.querySelector(".pages section")?.scrollTop ?? 0;
     const known = met(save), p = fighter(save, id), up = climbed(save, id), t = stops.find((x) => x.who === id), xp = xpOf(save, id), top = p.level >= CAP;
     const hp = (n) => Math.round(cast[id].max * vigor(n)), power2 = (n) => Math.round(cast[id].attack * force(n) * 100);
@@ -14474,6 +15087,44 @@ main.retro #tip {
           store(salvageLoot(save, el.dataset.item));
           party2(back, id);
         },
+        lock: (el) => {
+          store(lockLoot(save, el.dataset.item));
+          party2(back, id);
+        },
+        bulk: (el) => {
+          store(bulkSalvage(save, el.dataset.rarity));
+          party2(back, id);
+        },
+        saveloadout: (el) => {
+          const name = prompt("Name this loadout", save.loadouts?.[id]?.[+el.dataset.slot]?.name || cast[id].name + " build");
+          if (name == null) return;
+          store(saveLoadout(save, id, +el.dataset.slot, name));
+          party2(back, id);
+        },
+        loadloadout: (el) => {
+          store(loadLoadout(save, id, +el.dataset.slot));
+          dummyReport = null;
+          party2(back, id);
+        },
+        nameloadout: (el) => {
+          const pack = save.loadouts?.[id]?.[+el.dataset.slot];
+          const name = prompt("Rename loadout", pack?.name || "");
+          if (name == null) return;
+          store(nameLoadout(save, id, +el.dataset.slot, name));
+          party2(back, id);
+        },
+        dummytime: (el) => {
+          dummySec = +el.dataset.sec;
+          party2(back, id);
+        },
+        dummydepth: (el) => {
+          dummyDepth = +el.dataset.depth;
+          party2(back, id);
+        },
+        dummyrun: () => {
+          dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth });
+          party2(back, id);
+        },
         depth: (el) => {
           store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
           party2(back, id);
@@ -14503,18 +15154,35 @@ main.retro #tip {
     const worn = save.wornLoot?.[id] ?? {};
     const lootRows = Object.entries(SLOTS).map(([slot, name]) => {
       const item = (save.loot ?? []).find((x) => x.id === worn[slot]);
-      const spare = (save.loot ?? []).filter((x) => x.slot === slot);
-      return `<div class="loot-slot"><b>${name}</b> ${item ? item.name : "Nothing"}
-        ${spare.map((x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.name}</button>`).join("")}
+      const spare = (save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]);
+      return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? "\u2605 " : "") + item.name : "Nothing"}
+        ${spare.map(
+        (x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.locked ? "\u2605 " : ""}${x.name}${(() => {
+          const wearer = order.find((who) => Object.values(save.wornLoot?.[who] ?? {}).includes(x.id));
+          return wearer ? ` \xB7 worn by ${cast[wearer].name}` : "";
+        })()}${deltaHtml(compareLoot(save, id, slot, x.id, fighter))}</button>`
+      ).join("")}
         ${item ? `<button data-do="wearloot" data-slot="${slot}">Take off</button>` : ""}</div>`;
     }).join("");
     const forge = (save.loot ?? []).map((item) => {
       const reroll = rerollCost(item);
       const up = upgradeCost(item);
-      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.name}</b> ${describeItem(item)}
+      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b> ${describeItem(item)}
+        ${deltaHtml(compareLoot(save, id, item.slot, item.id, fighter))}
+        <button data-do="lock" data-item="${item.id}">${item.locked ? "Unlock" : "Lock"}</button>
         <button data-do="reroll" data-item="${item.id}">Reroll ${reroll.coins}c</button>
         <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
-        <button data-do="salvage" data-item="${item.id}">Salvage</button></div>`;
+        <button data-do="salvage" data-item="${item.id}" ${item.locked || Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id)) ? "disabled" : ""}>Salvage</button></div>`;
+    }).join("");
+    const bulk = BULK_RARITIES.map((rarity) => {
+      const plan = bulkSalvagePlan(save, rarity);
+      return `<button data-do="bulk" data-rarity="${rarity}" ${plan.count ? "" : "disabled"}>Salvage ${RARITY[rarity].name} \xB7 ${plan.count} \xB7 +${plan.shards} shards</button>`;
+    }).join("");
+    const loadouts = Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
+      const pack = save.loadouts?.[id]?.[i];
+      return `<div class="loot-slot"><b>${pack ? esc3(pack.name) : "Empty slot " + (i + 1)}</b>
+      <button data-do="saveloadout" data-slot="${i}">Save</button>
+      ${pack ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ""}</div>`;
     }).join("");
     return `<h3>Build sheet</h3>
     <p class="fine">HP ${sheet2.hp} \xB7 ATK ${sheet2.atk.toFixed(3)}\xD7 \xB7 ATB ${sheet2.chargePerSec.toFixed(3)}/s \xB7 Chain ${pct2(sheet2.chain)} \xB7 Hold +${sheet2.hold.toFixed(2)}s \xB7 Stagger +${sheet2.stagger.toFixed(1)}s \xB7 Regen ${sheet2.regen}/s \xB7 ${sheet2.calm ? "Jam immune" : "Can be Jammed"}${sheet2.overheal ? " \xB7 Overheal builds chain" : ""}</p>
@@ -14522,13 +15190,22 @@ main.retro #tip {
     <p class="fine">${sheet2.traits.length ? sheet2.traits.join(" \xB7 ") : "No spec traits yet."} \xB7 ${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards</p>
     <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."} \xB7 ${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."} \xB7 Ascension ${sheet2.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ""}
+    <h3>Loadouts</h3>${loadouts}
+    <h3>Target Dummy</h3>
+    <p class="fine">Deterministic headless fight. Same combat ticks and bot as the tests.</p>
+    <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join("")}</div>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join("")}</div>
+    <button data-do="dummyrun">Run dummy \xB7 ${dummySec}s \xB7 Depth ${dummyDepth}</button>
+    ${dummyHtml2(dummyReport)}
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <h3>Specs \xB7 ${left} of ${specCap(save, id)} left \xB7 ${tree2.virtue} / ${tree2.sin}</h3>
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
     <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
-    <h3>Forge</h3>${forge || '<p class="fine">The forge is empty.</p>'}`;
+    <h3>Forge</h3>
+    <div class="choices">${bulk}</div>
+    ${forge || '<p class="fine">The forge is empty.</p>'}`;
   }
   function spoils2(gains, opened, done, haul = null) {
     const rose = gains.filter((g) => g.to > g.from);

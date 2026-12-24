@@ -109,7 +109,16 @@ let s,
   seen = 0,
   notice = 0,
   warned = null,
-  resume = false
+  resume = false,
+  freeze = 0,
+  banner = 0
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+const CAPSTONE = {
+  'Shift strike': 'Shift Strike',
+  'Full spend': 'Full-ATB',
+  Counter: 'Counter Chain',
+  Overflow: 'Overheal',
+}
 function mount(state) {
   $('team').replaceChildren()
   units = state.team.map((p, i) => {
@@ -189,6 +198,7 @@ function beginBeat(index) {
   lesson = null
   blankFlags()
   $('pop').replaceChildren()
+  freeze = banner = 0
   s = setupBeat(index)
   mode = 'ready'
   music(false, true)
@@ -227,6 +237,7 @@ function pop(words) {
 const make = () => (cfg.make ? cfg.make() : createBattle(formations))
 function reset() {
   $('pop').replaceChildren()
+  freeze = banner = 0
   s = make()
   mode = 'ready'
   music(false, true)
@@ -435,7 +446,12 @@ function render() {
   const remaining = f.stagger || f.stability
   const limit = f.stagger ? e.stagger : rules.stabilityCap
   const critical = remaining > 0 && remaining <= 2
-  $('chainBox').className = (f.stagger ? 'burst ' : '') + (critical ? 'critical' : '')
+  $('chainBox').className = (f.stagger ? 'burst ' : '') + (critical ? 'critical' : '') + (f.stagger && banner > visual ? ' pop' : '')
+  $('staggerBadge').hidden = !f.stagger
+  $('shiftBanner').hidden = visual >= banner || ! $('shiftBanner').textContent
+  $('flash').hidden = still.matches || freeze <= 0
+  document.querySelector('main').classList.toggle('hitstop', freeze > 0 && !still.matches)
+  document.querySelector('main').classList.toggle('danger-cast', !!(f.move.danger && !f.stagger && mode === 'live'))
   $('holdMeter').setAttribute('aria-valuemax', limit)
   $('holdMeter').setAttribute('aria-valuenow', remaining)
   $('holdMeter').setAttribute(
@@ -754,14 +770,17 @@ function frame(now) {
     visual += dt
     let changes = false
     if (mode === 'live') {
-      acc += dt * speed
-      while (acc >= STEP && !s.result && mode === 'live') {
-        step(s)
-        acc -= STEP
-        changes = true
-        if (chapter === 'gate') {
-          const card = beatStatus(beat, s, flags)
-          if (card.done || card.failed) break
+      if (freeze > 0) freeze = Math.max(0, freeze - dt)
+      else {
+        acc += dt * speed
+        while (acc >= STEP && !s.result && mode === 'live') {
+          step(s)
+          acc -= STEP
+          changes = true
+          if (chapter === 'gate') {
+            const card = beatStatus(beat, s, flags)
+            if (card.done || card.failed) break
+          }
         }
       }
     }
@@ -772,15 +791,29 @@ function frame(now) {
     warned = wind
     for (const e of news) {
       hear(e)
-      if (e.type === 'stagger') pop('Stagger!')
+      if (e.type === 'stagger') {
+        if (!still.matches) freeze = Math.max(freeze, 0.09)
+        banner = visual + 0.9
+      }
       if (e.type === 'hit' && e.big && !e.quiet) pop('Break!')
       if (e.type === 'block') pop('Blocked!')
       if (e.type === 'road') pop('The road is open')
+      if (e.type === 'shift') {
+        $('shiftBanner').textContent = e.name + (e.refill ? ' · ATB refill' : '')
+        banner = visual + 0.85
+        if (!still.matches) freeze = Math.max(freeze, 0.04)
+      }
+      const call = CAPSTONE[e.name] || (e.type === 'effect' && e.enemy && s.team[e.source]?.debuffStagger ? 'Debuff Stagger' : '')
+      if (call) {
+        $('message').textContent = call
+        notice = visual + 0.9
+        pop(call)
+      }
       if (chapter === 'gate' && beat === 0 && e.type === 'hit') {
         if (flags.armedEarly) flags.earlyHit = true
         else flags.auto = true
       }
-      if (['shift', 'phase', 'drop', 'recover', 'dispel', 'sealed', 'ember', 'chorus'].includes(e.type)) {
+      if (['phase', 'drop', 'recover', 'dispel', 'sealed', 'ember', 'chorus'].includes(e.type)) {
         notice = visual + (e.type === 'sealed' || (e.type === 'phase' && s.enemy.phases[e.phase - 1].say) ? 2.4 : e.type === 'ember' ? 1.3 : 0.85)
         $('message').textContent = describe(e)
       }

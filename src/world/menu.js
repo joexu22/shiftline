@@ -1,13 +1,15 @@
 // The panels: party, gear, embers, bag, formations, journal, and Hask's counter.
 import { roles } from '../content.js'
 import { total, CAP } from '../growth.js'
-import { defaultDeck } from '../campaign.js'
+import { cast, defaultDeck } from '../campaign.js'
 import * as S from './state.js'
 import { items, gear, slots, embers, vows, vowLevels, foes, shop } from './data.js'
 import { play } from '../sfx.js'
-import { describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from '../loot.js'
+import { bulkSalvagePlan, BULK_RARITIES, describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from '../loot.js'
 import { KEYSTONES, TREES } from '../specs.js'
-import { sheetOf } from '../build.js'
+import { compareLoot, deltaHtml, sheetDelta, sheetOf } from '../build.js'
+import { dummyFromWorld, DUMMY_TIMES } from '../dummy.js'
+import { LOADOUT_SLOTS } from '../loadouts.js'
 import { isPlaytest } from '../playtest.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
@@ -29,14 +31,32 @@ const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', she
 const pct = (n) => Math.round(n * 100) + '%'
 const lootLine = (item) =>
   item
-    ? `<b style="color:${RARITY[item.rarity].color}">${item.name}</b><span>${RARITY[item.rarity].name} · i${item.ilvl} · ${describeItem(item)}</span>`
+    ? `<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}</b><span>${RARITY[item.rarity].name} · i${item.ilvl} · ${describeItem(item)}</span>`
     : '<b>Nothing</b>'
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const dummyHtml = (report) =>
+  report
+    ? `<div class="dummy-report"><p><b>${report.damage}</b> damage · <b>${report.dps}</b> DPS · ${report.seconds}s · Depth ${report.depth}</p>
+      <p>Staggers ${report.staggers}${report.fastest != null ? ' · fastest ' + report.fastest.toFixed(2) + 's' : ''} · Heal ${report.heal} · Taken ${report.taken} · Mitigated ${report.mitigated} · Blocks ${report.blocks}</p>
+      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p></div>`
+    : '<p class="fine">Run the dummy to score this party’s current build.</p>'
+const loadoutHtml = (save, who) =>
+  `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` +
+  Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
+    const pack = save.loadouts?.[who]?.[i]
+    return `<div class="row loadout"><b>${pack ? esc(pack.name) : 'Empty slot ' + (i + 1)}</b>
+      <button data-do="saveloadout" data-slot="${i}" data-k="save-loadout-${i}">Save</button>
+      ${pack ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
+      <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ''}</div>`
+  }).join('')
 
 // Draws, listens, and draws again, putting the highlight back where it was.
 function live(el, render, on, keep = null) {
+  let resetScroll = false
   const paint = () => {
     const was = el.contains(document.activeElement) ? document.activeElement.dataset.k : null
-    const top = el.querySelector('.body')?.scrollTop ?? 0
+    const top = resetScroll ? 0 : (el.querySelector('.body')?.scrollTop ?? 0)
+    resetScroll = false
     el.innerHTML = render()
     keep?.(el)
     const body = el.querySelector('.body')
@@ -47,6 +67,7 @@ function live(el, render, on, keep = null) {
     const b = ev.target.closest('[data-do]')
     if (!b || b.disabled) return
     const r = on[b.dataset.do]?.(b)
+    if (b.dataset.do === 'tab' || b.dataset.do === 'who') resetScroll = true
     if (r !== 'gone') {
       play(r === false ? 'no' : (typeof r === 'string' && r) || 'ui')
       paint()
@@ -66,6 +87,10 @@ export function menu(el, ctx) {
   let who = save.party[0]
   let slot = null
   let note = ''
+  let inspect = null
+  let dummySec = 15
+  let dummyDepth = save.depth ?? 0
+  let dummyReport = null
   const person = (id, extra = '') => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? 'on' : ''}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names[id]}</span>${extra}</button>`
   const people = () => `<nav class="people">${save.party.map((id) => person(id, S.openVows(save, id) || S.openSpecs(save, id) ? '<em>!</em>' : '')).join('')}</nav>`
   const pages = {
@@ -104,17 +129,16 @@ export function menu(el, ctx) {
         .join('')
       const can = slot && !String(slot).startsWith('loot-') ? Object.keys(save.trunk).filter((k) => gear[k].slot === slot && S.canWear(who, k)) : []
       const lootSlot = String(slot ?? '').startsWith('loot-') ? slot.slice(5) : null
-      const spare = lootSlot ? save.loot.filter((item) => item.slot === lootSlot) : []
-      const diff = (k) => {
-        const next = S.fighter(save, who, { ...worn, [slot]: k })
-        const d = (name, a, b) => (a === b ? '' : `<em class="${b > a ? 'up' : 'down'}">${name} ${b > a ? '+' : ''}${b - a}</em>`)
-        return d('HP', now.max, next.max) + d('Power', Math.round(now.attack * 100), Math.round(next.attack * 100)) + d('Speed', Math.round(now.charge * 100), Math.round(next.charge * 100))
-      }
+      const spare = lootSlot ? save.loot.filter((item) => item.slot === lootSlot && item.id !== save.wornLoot[who]?.[lootSlot]) : []
+      const diff = (k) => deltaHtml(sheetDelta(now, S.fighter(save, who, { ...worn, [slot]: k })))
       return `${people()}<div class="split"><section><h3>${names[who]}</h3>${rows}${lootRows}
         <p class="fine">HP ${now.max} · Power ${Math.round(now.attack * 100)} · Speed ${Math.round(now.charge * 100)}</p></section>
         <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3>${
           lootSlot
-            ? spare.map((item) => `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${lootLine(item)}</button>`).join('') +
+            ? spare.map((item) => {
+                const wearer = Object.keys(save.wornLoot ?? {}).find((id) => Object.values(save.wornLoot[id] ?? {}).includes(item.id))
+                return `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${lootLine(item)}${wearer ? `<em>Worn by ${names[wearer] ?? cast[wearer]?.name ?? wearer}</em>` : ''}${deltaHtml(compareLoot(save, who, lootSlot, item.id, S.fighter))}</button>`
+              }).join('') +
               (save.wornLoot[who]?.[lootSlot] ? '<button data-do="wearloot" data-k="loot-off" class="row"><b>Take it off</b></button>' : '') +
               (!spare.length ? '<p class="fine">No rolled gear for this slot yet. Win fights, then visit the Forge.</p>' : '')
             : slot
@@ -152,17 +176,27 @@ export function menu(el, ctx) {
     },
     forge() {
       const bag = save.loot ?? []
-      return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards. Reroll keeps rarity and item level. Upgrade raises item level and can lift affixes. Salvage turns a piece into shards.</p>
+      const looking = bag.find((item) => item.id === inspect)
+      const bulk = BULK_RARITIES.map((rarity) => {
+        const plan = bulkSalvagePlan(save, rarity)
+        return `<button data-do="bulk" data-rarity="${rarity}" data-k="bulk-${rarity}" ${plan.count ? '' : 'disabled'}>Salvage ${RARITY[rarity].name} · ${plan.count} · +${plan.shards} shards</button>`
+      }).join('')
+      return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards. Compare against ${names[who]}’s worn piece. Lock protects a piece. Bulk salvage skips worn, locked, and Mythic gear.</p>
+        <div class="who">${bulk}</div>
+        ${looking ? `<p class="fine">If ${names[who]} wears ${looking.name}: ${deltaHtml(compareLoot(save, who, looking.slot, looking.id, S.fighter)) || 'no change'}</p>` : ''}
         ${
           bag
             .map((item) => {
               const reroll = rerollCost(item)
               const up = upgradeCost(item)
-              return `<div class="row loot ${item.rarity}"><b style="color:${RARITY[item.rarity].color}">${item.name}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
+              return `<div class="row loot ${item.rarity} ${inspect === item.id ? 'on' : ''}"><b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
+                ${deltaHtml(compareLoot(save, who, item.slot, item.id, S.fighter))}
                 <div class="who">
+                  <button data-do="inspect" data-item="${item.id}" data-k="inspect-${item.id}">Compare</button>
+                  <button data-do="lock" data-item="${item.id}" data-k="lock-${item.id}">${item.locked ? 'Unlock' : 'Lock'}</button>
                   <button data-do="reroll" data-item="${item.id}" data-k="reroll-${item.id}">Reroll ${reroll.coins}c${reroll.shards ? ' +' + reroll.shards + 's' : ''}</button>
                   <button data-do="upgrade" data-item="${item.id}" data-k="upgrade-${item.id}">Upgrade ${up.coins}c +${up.shards}s</button>
-                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}">Salvage</button>
+                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || Object.values(save.wornLoot ?? {}).some((worn) => Object.values(worn ?? {}).includes(item.id)) ? 'disabled' : ''}>Salvage</button>
                 </div></div>`
             })
             .join('') || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'
@@ -184,14 +218,21 @@ export function menu(el, ctx) {
         ${row('Regen', sheet.regen + ' / s')}
         ${row('Jam', sheet.calm ? 'Immune' : 'Open')}
         ${row('Overheal', sheet.overheal ? 'Builds chain' : 'None')}
-        <p class="jobs">${Object.entries(sheet.fit).map(([r, v]) => `${role(r)} ${pct(v)}`).join(' &nbsp; ')}</p>
+        <p class="jobs">${Object.entries(sheet.fit).map(([r, v]) => `<span class="job">${role(r)} ${pct(v)}</span>`).join('')}</p>
         <p class="fine">Opens with ${Object.keys(sheet.begin).length ? Object.entries(sheet.begin).map(([k, v]) => `${k} ${v}s`).join(', ') : 'no buffs'}.</p>
         <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec or unique traits yet.'}</p>
         <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'}</p>
         <p class="fine">${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'}</p>
         <p class="fine">Ascension ${sheet.ascend ?? 0}${S.canAscend(save, who) ? ' · ready to ascend' : (sheet.ascend ?? 0) >= 5 ? ' · capped' : sheet.level >= 20 ? '' : ' · reach level 20 to ascend'}.</p>
         ${S.canAscend(save, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ''}
+        ${loadoutHtml(save, who)}
         </section><section>
+        <h3>Target Dummy</h3>
+        <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
+        <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
+        <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
+        <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec}s at Depth ${dummyDepth}</span></button>
+        ${dummyHtml(dummyReport)}
         <h3>Depth</h3>
         <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 6–10 opens after an Ascension.</p>
         <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > S.depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
@@ -331,8 +372,55 @@ export function menu(el, ctx) {
       },
       salvage: (b) => {
         const ok = S.salvageLoot(save, b.dataset.item)
+        note = ok ? '' : 'Take it off or unlock it before salvaging.'
         ctx.changed()
         return ok ? 'coin' : false
+      },
+      lock: (b) => {
+        const ok = S.lockLoot(save, b.dataset.item)
+        ctx.changed()
+        return ok ? 'ui' : false
+      },
+      inspect: (b) => {
+        inspect = b.dataset.item
+      },
+      bulk: (b) => {
+        const plan = bulkSalvagePlan(save, b.dataset.rarity)
+        const got = S.bulkSalvage(save, b.dataset.rarity)
+        note = got.count ? `Salvaged ${got.count} · +${got.shards} shards.` : 'Nothing unlocked and spare in that rarity.'
+        ctx.changed()
+        return plan.count ? 'coin' : false
+      },
+      saveloadout: (b) => {
+        const name = prompt('Name this loadout', save.loadouts?.[who]?.[+b.dataset.slot]?.name || names[who] + ' build')
+        if (name == null) return false
+        const ok = S.saveLoadout(save, who, +b.dataset.slot, name)
+        ctx.changed()
+        return ok ? 'effect' : false
+      },
+      loadloadout: (b) => {
+        const ok = S.loadLoadout(save, who, +b.dataset.slot)
+        dummyReport = null
+        ctx.changed()
+        return ok ? 'effect' : false
+      },
+      nameloadout: (b) => {
+        const pack = save.loadouts?.[who]?.[+b.dataset.slot]
+        const name = prompt('Rename loadout', pack?.name || '')
+        if (name == null) return false
+        const ok = S.nameLoadout(save, who, +b.dataset.slot, name)
+        ctx.changed()
+        return ok ? 'ui' : false
+      },
+      dummytime: (b) => {
+        dummySec = +b.dataset.sec
+      },
+      dummydepth: (b) => {
+        dummyDepth = +b.dataset.depth
+      },
+      dummyrun: () => {
+        dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth })
+        return 'effect'
       },
       depth: (b) => {
         const ok = S.setDepth(save, +b.dataset.depth, { force: isPlaytest() })

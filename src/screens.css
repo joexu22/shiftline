@@ -1118,6 +1118,19 @@
   align-items: center;
   margin: 0 0 8px;
 }
+.loot-slot em.up,
+#screen .pages em.up {
+  color: #1f7a3a;
+  font-style: normal;
+}
+.loot-slot em.down,
+#screen .pages em.down {
+  color: #a33a2a;
+  font-style: normal;
+}
+.dummy-report {
+  margin: 8px 0 12px;
+}
 .choices {
   display: flex;
   flex-wrap: wrap;

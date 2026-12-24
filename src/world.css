@@ -492,19 +492,26 @@
   color: #ffe9b8;
 }
 .world .tab-sheet .split {
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 .world .tab-sheet .split > section {
   min-width: 0;
 }
 .world .tab-sheet .stat {
-  grid-template-columns: 8.6em minmax(0, 1fr) 8.4em;
+  grid-template-columns: 8.6em minmax(0, 1fr) minmax(8.4em, 12em);
 }
 .world .tab-sheet .stat span:last-child {
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 #screen.world .tab-sheet .jobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2) calc(var(--u) * 4);
   white-space: normal;
+}
+#screen.world .tab-sheet .jobs .job {
+  white-space: nowrap;
 }
 #screen.world .tab-sheet .who {
   flex-wrap: wrap;
@@ -554,6 +561,15 @@
 }
 .world .panel em.down {
   color: #ff9a8a;
+}
+.world .dummy-report {
+  margin: calc(var(--u) * 3) 0;
+}
+.world .row.loadout {
+  align-items: center;
+}
+.world .row.loadout button {
+  margin-left: calc(var(--u) * 2);
 }
 #screen.world .panel .fine,
 #screen.world .panel .lead,

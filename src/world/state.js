@@ -4,7 +4,8 @@ import { createBattle } from '../combat.js'
 import { vigor, force, total, levelOf, need, has, CAP } from '../growth.js'
 import { items, gear, embers, vows, vowLevels, foes } from './data.js'
 import { applyBuild, buildMods } from '../build.js'
-import { BAG, DEPTHS, emptyWornLoot, rerollCost, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins } from '../loot.js'
+import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollCost, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, wornLootIds } from '../loot.js'
+import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from '../loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from '../sets.js'
 
@@ -46,6 +47,7 @@ export const fresh = () => ({
   specs: emptySpecs(people),
   sockets: emptySockets(people),
   ascend: emptyAscend(people),
+  loadouts: emptyLoadouts(people),
   grace: 12,
   lamp: null,
   level: 'standard',
@@ -262,12 +264,42 @@ export function salvageLoot(save, itemId) {
   const i = save.loot.findIndex((x) => x.id === itemId)
   if (i < 0) return false
   const item = save.loot[i]
-  for (const who of people) {
-    for (const slot of ['weapon', 'armor', 'relic']) if (save.wornLoot[who]?.[slot] === itemId) save.wornLoot[who][slot] = null
-  }
+  if (item.locked || wornLootIds(save).has(itemId)) return false
   save.loot.splice(i, 1)
   save.shards = (save.shards ?? 0) + salvageValue(item)
   return true
+}
+export function lockLoot(save, itemId) {
+  const item = save.loot.find((x) => x.id === itemId)
+  if (!item) return false
+  item.locked = !item.locked
+  return true
+}
+export function bulkSalvage(save, rarity) {
+  const plan = bulkSalvagePlan(save, rarity)
+  if (!plan.count) return { count: 0, shards: 0 }
+  const drop = new Set(plan.items.map((item) => item.id))
+  save.loot = save.loot.filter((item) => !drop.has(item.id))
+  save.shards = (save.shards ?? 0) + plan.shards
+  return { count: plan.count, shards: plan.shards }
+}
+export function saveLoadout(save, id, index, name) {
+  if (!people.includes(id) || index < 0 || index >= LOADOUT_SLOTS) return false
+  save.loadouts ??= emptyLoadouts(people)
+  save.loadouts[id] ??= emptyLoadouts(people)[id]
+  save.loadouts[id][index] = snapshotLoadout(save, id, name)
+  return true
+}
+export function nameLoadout(save, id, index, name) {
+  const pack = save.loadouts?.[id]?.[index]
+  if (!pack) return false
+  pack.name = cleanName(name, pack.name)
+  return true
+}
+export function loadLoadout(save, id, index) {
+  const pack = save.loadouts?.[id]?.[index]
+  if (!pack) return false
+  return applyLoadout(save, id, pack, { level: levelIn(save, id), stacks: save.ascend?.[id] ?? 0, people })
 }
 function pay(save, cost) {
   if ((save.coins ?? 0) < cost.coins || (save.shards ?? 0) < cost.shards) return false
@@ -390,6 +422,15 @@ export function restore(text, maps = null) {
     save.sockets[id] = typeof socket === 'string' && Object.hasOwn(embers, socket) && save.embers[socket] === id ? socket : null
     const stacks = raw.ascend?.[id]
     save.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0
+  }
+  save.loadouts = validLoadouts(raw.loadouts, people)
+  for (const id of people) {
+    for (const pack of save.loadouts[id]) {
+      if (!pack) continue
+      for (const slot of ['weapon', 'armor', 'relic']) {
+        if (pack.wornLoot[slot] && !ids.has(pack.wornLoot[slot])) pack.wornLoot[slot] = null
+      }
+    }
   }
   save.grace = Math.round(num(raw.grace, 0, graceMax(save)) ?? 12)
   save.time = num(raw.time, 0, 1e8) ?? 0

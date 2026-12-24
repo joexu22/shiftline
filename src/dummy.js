@@ -1,0 +1,120 @@
+// Headless target-dummy fights. Same combat ticks and bot as a live battle.
+import { createBattle, step, STEP } from './combat.js'
+import { decide } from './bot.js'
+import { DEPTHS, depthPower, scaleEnemy } from './loot.js'
+import { fighter as worldFighter, deckOf } from './world/state.js'
+import { fighter as climbFighter, deckFor } from './campaign.js'
+import { levels } from './campaign.js'
+import { vigor } from './growth.js'
+
+export const DUMMY_TIMES = [15, 30, 60]
+
+export function dummyEnemy(depth = 0) {
+  const base = {
+    name: 'Target Dummy',
+    max: 240000,
+    limit: 90,
+    threshold: 200,
+    stagger: 9,
+    chainResistance: 0,
+    phases: [{ at: 1, pattern: [0, 1, 0, 2] }],
+    moves: [
+      { name: 'Tap', kind: 'physical', time: 4.2, power: 90, all: false },
+      { name: 'Sweep', kind: 'physical', time: 5, power: 120, all: true },
+      { name: 'Pulse', kind: 'magic', time: 5.6, power: 210, all: true, danger: true },
+    ],
+  }
+  return scaleEnemy(base, DEPTHS.includes(depth) ? depth : 0)
+}
+
+function harvest(s, seen, bag) {
+  for (const e of s.events) {
+    if (e.id <= seen.n) continue
+    seen.n = e.id
+    if (e.type === 'hit') {
+      bag.damage += e.damage ?? 0
+      bag.by[e.source] = (bag.by[e.source] ?? 0) + (e.damage ?? 0)
+    } else if (e.type === 'heal') {
+      bag.heal += e.heal ?? 0
+    } else if (e.type === 'hurt') {
+      bag.taken += e.damage ?? 0
+      if (e.intercepted) bag.mitigated += e.damage ?? 0
+    } else if (e.type === 'block') {
+      bag.blocks++
+    } else if (e.type === 'stagger') {
+      bag.staggers++
+      const gap = s.time - bag.window
+      if (bag.fastest == null || gap < bag.fastest) bag.fastest = gap
+    } else if (e.type === 'recover' || e.type === 'drop') {
+      bag.window = s.time
+    }
+  }
+}
+
+export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 1, favor = false, breakOn = false } = {}) {
+  const time = DUMMY_TIMES.includes(seconds) ? seconds : 15
+  const d = DEPTHS.includes(depth) ? depth : 0
+  const enemy = dummyEnemy(d)
+  const s = createBattle(formations, enemy, {
+    roster,
+    schemaGauges: roster.length === 1,
+    favor,
+    break: breakOn,
+    power: power * depthPower(d),
+  })
+  const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, fastest: null, window: 0, by: {} }
+  const seen = { n: 0 }
+  while (!s.result && s.time < time) {
+    decide(s, { road: false })
+    step(s)
+    harvest(s, seen, bag)
+  }
+  const elapsed = Math.max(STEP, Math.min(time, s.time || STEP))
+  return {
+    seconds: time,
+    depth: d,
+    elapsed,
+    damage: bag.damage,
+    dps: Math.round((bag.damage / elapsed) * 10) / 10,
+    staggers: bag.staggers,
+    fastest: bag.fastest,
+    heal: bag.heal,
+    taken: bag.taken,
+    mitigated: bag.mitigated,
+    blocks: bag.blocks,
+    result: s.result,
+    party: roster.map((p, i) => ({
+      id: p.id ?? i,
+      name: p.name,
+      damage: bag.by[i] ?? 0,
+    })),
+  }
+}
+
+export function dummyFromWorld(save, { seconds = 15, depth = save.depth ?? 0 } = {}) {
+  const ids = save.party
+  const roster = ids.map((id) => worldFighter(save, id))
+  return runDummy({
+    roster,
+    formations: deckOf(save),
+    depth,
+    seconds,
+    power: (levels[save.level]?.power ?? 1) * vigor(8),
+    favor: !!save.flags?.shrine,
+    breakOn: ids.includes('cal'),
+  })
+}
+
+export function dummyFromClimb(save, { seconds = 15, depth = save.depth ?? 0 } = {}) {
+  const ids = save.party
+  const roster = ids.map((id) => climbFighter(save, id))
+  return runDummy({
+    roster,
+    formations: deckFor(save, ids),
+    depth,
+    seconds,
+    power: (levels[save.level]?.power ?? 1) * vigor(8),
+    favor: !!save.flags?.shrine || !!save.unified,
+    breakOn: ids.includes('cal'),
+  })
+}

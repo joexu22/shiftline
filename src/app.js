@@ -36,10 +36,17 @@ import {
   canAscend,
   ascend,
   depthCap,
+  lockLoot,
+  bulkSalvage,
+  saveLoadout,
+  loadLoadout,
+  nameLoadout,
 } from './campaign.js'
-import { describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from './loot.js'
+import { bulkSalvagePlan, BULK_RARITIES, describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from './loot.js'
 import { TREES } from './specs.js'
-import { sheetOf } from './build.js'
+import { compareLoot, deltaHtml, sheetOf } from './build.js'
+import { dummyFromClimb, DUMMY_TIMES } from './dummy.js'
+import { LOADOUT_SLOTS } from './loadouts.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -83,6 +90,16 @@ const role = (r) => `<span class="role" style="color:${roles[r].color}" title="$
 let save = null
 let rpg = null
 let unified = false
+let dummySec = 15
+let dummyDepth = 0
+let dummyReport = null
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const dummyHtml = (report) =>
+  report
+    ? `<div class="dummy-report"><p><b>${report.damage}</b> damage · <b>${report.dps}</b> DPS · ${report.seconds}s · Depth ${report.depth}</p>
+      <p>Staggers ${report.staggers}${report.fastest != null ? ' · fastest ' + report.fastest.toFixed(2) + 's' : ''} · Heal ${report.heal} · Taken ${report.taken} · Mitigated ${report.mitigated} · Blocks ${report.blocks}</p>
+      <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p></div>`
+    : '<p class="fine">Run the dummy to score this party’s current build.</p>'
 try {
   save = restore(localStorage.getItem(climbSaveKey()))
 } catch {}
@@ -463,6 +480,7 @@ const part = (xp, level) =>
   level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level))
 // Everyone met so far, one page each.
 function party(back, id = met(save)[0]) {
+  if (!dummyReport) dummyDepth = save.depth ?? dummyDepth
   const keep = screen.querySelector('.pages section')?.scrollTop ?? 0
   const known = met(save),
     p = fighter(save, id),
@@ -533,6 +551,44 @@ function party(back, id = met(save)[0]) {
         store(salvageLoot(save, el.dataset.item))
         party(back, id)
       },
+      lock: (el) => {
+        store(lockLoot(save, el.dataset.item))
+        party(back, id)
+      },
+      bulk: (el) => {
+        store(bulkSalvage(save, el.dataset.rarity))
+        party(back, id)
+      },
+      saveloadout: (el) => {
+        const name = prompt('Name this loadout', save.loadouts?.[id]?.[+el.dataset.slot]?.name || cast[id].name + ' build')
+        if (name == null) return
+        store(saveLoadout(save, id, +el.dataset.slot, name))
+        party(back, id)
+      },
+      loadloadout: (el) => {
+        store(loadLoadout(save, id, +el.dataset.slot))
+        dummyReport = null
+        party(back, id)
+      },
+      nameloadout: (el) => {
+        const pack = save.loadouts?.[id]?.[+el.dataset.slot]
+        const name = prompt('Rename loadout', pack?.name || '')
+        if (name == null) return
+        store(nameLoadout(save, id, +el.dataset.slot, name))
+        party(back, id)
+      },
+      dummytime: (el) => {
+        dummySec = +el.dataset.sec
+        party(back, id)
+      },
+      dummydepth: (el) => {
+        dummyDepth = +el.dataset.depth
+        party(back, id)
+      },
+      dummyrun: () => {
+        dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth })
+        party(back, id)
+      },
       depth: (el) => {
         store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
         party(back, id)
@@ -565,9 +621,17 @@ function climbBuild(id) {
   const lootRows = Object.entries(SLOTS)
     .map(([slot, name]) => {
       const item = (save.loot ?? []).find((x) => x.id === worn[slot])
-      const spare = (save.loot ?? []).filter((x) => x.slot === slot)
-      return `<div class="loot-slot"><b>${name}</b> ${item ? item.name : 'Nothing'}
-        ${spare.map((x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.name}</button>`).join('')}
+      const spare = (save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot])
+      return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? '★ ' : '') + item.name : 'Nothing'}
+        ${spare
+          .map(
+            (x) =>
+              `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.locked ? '★ ' : ''}${x.name}${(() => {
+                const wearer = order.find((who) => Object.values(save.wornLoot?.[who] ?? {}).includes(x.id))
+                return wearer ? ` · worn by ${cast[wearer].name}` : ''
+              })()}${deltaHtml(compareLoot(save, id, slot, x.id, fighter))}</button>`,
+          )
+          .join('')}
         ${item ? `<button data-do="wearloot" data-slot="${slot}">Take off</button>` : ''}</div>`
     })
     .join('')
@@ -575,25 +639,46 @@ function climbBuild(id) {
     .map((item) => {
       const reroll = rerollCost(item)
       const up = upgradeCost(item)
-      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.name}</b> ${describeItem(item)}
+      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}</b> ${describeItem(item)}
+        ${deltaHtml(compareLoot(save, id, item.slot, item.id, fighter))}
+        <button data-do="lock" data-item="${item.id}">${item.locked ? 'Unlock' : 'Lock'}</button>
         <button data-do="reroll" data-item="${item.id}">Reroll ${reroll.coins}c</button>
         <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
-        <button data-do="salvage" data-item="${item.id}">Salvage</button></div>`
+        <button data-do="salvage" data-item="${item.id}" ${item.locked || Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id)) ? 'disabled' : ''}>Salvage</button></div>`
     })
     .join('')
+  const bulk = BULK_RARITIES.map((rarity) => {
+    const plan = bulkSalvagePlan(save, rarity)
+    return `<button data-do="bulk" data-rarity="${rarity}" ${plan.count ? '' : 'disabled'}>Salvage ${RARITY[rarity].name} · ${plan.count} · +${plan.shards} shards</button>`
+  }).join('')
+  const loadouts = Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
+    const pack = save.loadouts?.[id]?.[i]
+    return `<div class="loot-slot"><b>${pack ? esc(pack.name) : 'Empty slot ' + (i + 1)}</b>
+      <button data-do="saveloadout" data-slot="${i}">Save</button>
+      ${pack ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ''}</div>`
+  }).join('')
   return `<h3>Build sheet</h3>
     <p class="fine">HP ${sheet.hp} · ATK ${sheet.atk.toFixed(3)}× · ATB ${sheet.chargePerSec.toFixed(3)}/s · Chain ${pct(sheet.chain)} · Hold +${sheet.hold.toFixed(2)}s · Stagger +${sheet.stagger.toFixed(1)}s · Regen ${sheet.regen}/s · ${sheet.calm ? 'Jam immune' : 'Can be Jammed'}${sheet.overheal ? ' · Overheal builds chain' : ''}</p>
     <p class="fine">${Object.entries(sheet.fit).map(([r, v]) => `${r} ${pct(v)}`).join(' · ')}</p>
     <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec traits yet.'} · ${save.coins ?? 0} coins · ${save.shards ?? 0} shards</p>
     <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'} · ${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'} · Ascension ${sheet.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
+    <h3>Loadouts</h3>${loadouts}
+    <h3>Target Dummy</h3>
+    <p class="fine">Deterministic headless fight. Same combat ticks and bot as the tests.</p>
+    <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
+    <button data-do="dummyrun">Run dummy · ${dummySec}s · Depth ${dummyDepth}</button>
+    ${dummyHtml(dummyReport)}
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <h3>Specs · ${left} of ${specCap(save, id)} left · ${tree.virtue} / ${tree.sin}</h3>
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
     <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
-    <h3>Forge</h3>${forge || '<p class="fine">The forge is empty.</p>'}`
+    <h3>Forge</h3>
+    <div class="choices">${bulk}</div>
+    ${forge || '<p class="fine">The forge is empty.</p>'}`
 }
 // What a win was worth. Bars fill, then the climb goes on.
 function spoils(gains, opened, done, haul = null) {

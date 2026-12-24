@@ -258,6 +258,13 @@ small {
 #cast.danger {
   background: #8b2034;
   color: white;
+  animation: dangerPulse 0.7s ease-in-out infinite;
+}
+@keyframes dangerPulse {
+  50% {
+    filter: brightness(1.35);
+    box-shadow: 0 0 16px #ff6a7a;
+  }
 }
 #cast.stagger {
   background: #ffcd62;
@@ -1025,6 +1032,7 @@ select {
 }
 #cast.danger {
   background: #96223b;
+  animation: dangerPulse 0.7s ease-in-out infinite;
 }
 #cast.stagger {
   background: #ffcf70;
@@ -1246,12 +1254,69 @@ select {
 #pop {
   position: absolute;
   left: 50%;
-  top: 40%;
+  top: 26%;
   z-index: 3;
   width: min(62%, 460px);
   text-align: center;
   transform: translate(-50%, -50%);
   pointer-events: none;
+}
+#flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #fff6c8;
+  opacity: 0.28;
+  pointer-events: none;
+}
+#staggerBadge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 8px;
+  background: #ffcf65;
+  color: #281c3f;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+}
+#staggerBadge[hidden] {
+  display: none;
+}
+#shiftBanner {
+  position: absolute;
+  left: 3%;
+  top: 42%;
+  z-index: 4;
+  padding: 6px 14px;
+  background: #18142ae8;
+  color: #ffebc1;
+  font-weight: 700;
+  pointer-events: none;
+}
+#chainBox.pop {
+  animation: gaugePop 0.35s ease-out;
+}
+@keyframes gaugePop {
+  40% {
+    transform: scale(1.06);
+  }
+}
+main.hitstop #arena {
+  filter: brightness(1.18);
+}
+main.danger-cast #cast.danger {
+  animation: dangerPulse 0.55s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #cast.danger,
+  main.danger-cast #cast.danger,
+  #chainBox.pop,
+  #pop .letter {
+    animation: none !important;
+  }
+  #flash {
+    display: none;
+  }
 }
 #pop .letter {
   max-height: 92px;

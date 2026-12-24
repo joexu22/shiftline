@@ -228,6 +228,8 @@ test('climb harvest, specs, forge and Depth plug into setup without changing Dep
   assert.ok(geared.max >= climbFighter({ ...save, wornLoot: freshClimb().wornLoot }, 'ash').max)
   save = rerollClimb(save, save.loot[0].id, 8)
   save = upgradeClimb(save, save.loot[0].id, 9)
+  assert.equal(salvageClimb(save, save.loot[0].id).loot.length, 1)
+  save = wearClimb(save, 'ash', 'armor', null)
   save = salvageClimb(save, save.loot[0].id)
   assert.equal(save.loot.length, 0)
 })

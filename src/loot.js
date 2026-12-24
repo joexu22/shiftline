@@ -191,7 +191,8 @@ export function validItem(item) {
         (a.key !== 'begin' || BUFFS.includes(a.buff)),
     ) &&
     (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) &&
-    (item.set == null || typeof item.set === 'string')
+    (item.set == null || typeof item.set === 'string') &&
+    (item.locked == null || item.locked === true || item.locked === false)
   )
 }
 
@@ -249,11 +250,27 @@ export function rollDrop({ seed = 1, id, foeLevel = 1, depth = 0, boss = false, 
 export const rerollCost = (item) => ({ coins: 18 + item.ilvl * 4 + RARITY[item.rarity].shards * 6, shards: item.rarity === 'common' ? 0 : 1 })
 export const upgradeCost = (item) => ({ coins: 22 + item.ilvl * 8, shards: 1 + Math.floor(item.ilvl / 5) })
 export const salvageValue = (item) => RARITY[item.rarity].shards + Math.floor(item.ilvl / 4)
+export const BULK_RARITIES = ['common', 'uncommon', 'rare']
+export const wornLootIds = (save) => {
+  const ids = new Set()
+  for (const worn of Object.values(save.wornLoot ?? {})) {
+    for (const slot of ['weapon', 'armor', 'relic']) if (worn?.[slot]) ids.add(worn[slot])
+  }
+  return ids
+}
+export function bulkSalvagePlan(save, rarity) {
+  const worn = wornLootIds(save)
+  const items = (save.loot ?? []).filter(
+    (item) => item.rarity === rarity && BULK_RARITIES.includes(rarity) && !item.locked && !worn.has(item.id) && item.rarity !== 'mythic',
+  )
+  return { items, count: items.length, shards: items.reduce((n, item) => n + salvageValue(item), 0) }
+}
 
 export function rerollItem(item, seed = 1) {
   if (!validItem(item)) return null
   const next = rollItem({ seed, id: item.id, slot: item.slot, rarity: item.rarity, ilvl: item.ilvl })
   next.ilvl = item.ilvl
+  if (item.locked) next.locked = true
   return next
 }
 export function upgradeItem(item, seed = 1) {

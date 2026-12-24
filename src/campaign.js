@@ -18,7 +18,10 @@ import {
   upgradeCost,
   upgradeItem,
   validItem,
+  bulkSalvagePlan,
+  wornLootIds,
 } from './loot.js'
+import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from './loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from './specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
 
@@ -738,6 +741,7 @@ export const fresh = () => ({
   specs: emptySpecs(order),
   sockets: emptySockets(order),
   ascend: emptyAscend(order),
+  loadouts: emptyLoadouts(order),
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
 export const cleared = (save, s, n) => save.done || before([s, n], save.at)
@@ -959,7 +963,7 @@ export function restore(text) {
       const item = (Array.isArray(raw.loot) ? raw.loot : []).find((x) => x?.id === itemId)
       save.wornLoot[id][slot] = validItem(item) && item.slot === slot ? itemId : null
     }
-    save.sockets[id] = null
+    save.sockets[id] = typeof raw.sockets?.[id] === 'string' ? raw.sockets[id] : null
     const stacks = raw.ascend?.[id]
     save.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0
   }
@@ -973,6 +977,15 @@ export function restore(text) {
     for (const slot of ['weapon', 'armor', 'relic']) {
       const itemId = save.wornLoot[id][slot]
       if (itemId && !ids.has(itemId)) save.wornLoot[id][slot] = null
+    }
+  }
+  save.loadouts = validLoadouts(raw.loadouts, order)
+  for (const id of order) {
+    for (const pack of save.loadouts[id]) {
+      if (!pack) continue
+      for (const slot of ['weapon', 'armor', 'relic']) {
+        if (pack.wornLoot[slot] && !ids.has(pack.wornLoot[slot])) pack.wornLoot[slot] = null
+      }
     }
   }
   return save
@@ -1015,10 +1028,41 @@ export function salvageLoot(save, itemId) {
   const i = loot.findIndex((x) => x.id === itemId)
   if (i < 0) return save
   const item = loot[i]
+  if (item.locked || wornLootIds(save).has(itemId)) return save
   loot.splice(i, 1)
-  const wornLoot = structuredClone(save.wornLoot ?? emptyWornLoot(order))
-  for (const who of order) for (const slot of ['weapon', 'armor', 'relic']) if (wornLoot[who]?.[slot] === itemId) wornLoot[who][slot] = null
-  return { ...save, loot, wornLoot, shards: (save.shards ?? 0) + salvageValue(item) }
+  return { ...save, loot, shards: (save.shards ?? 0) + salvageValue(item) }
+}
+export function lockLoot(save, itemId) {
+  const loot = (save.loot ?? []).map((item) => (item.id === itemId ? { ...item, locked: !item.locked } : item))
+  if (loot.every((item, i) => item === save.loot[i])) return save
+  return { ...save, loot }
+}
+export function bulkSalvage(save, rarity) {
+  const plan = bulkSalvagePlan(save, rarity)
+  if (!plan.count) return save
+  const drop = new Set(plan.items.map((item) => item.id))
+  return { ...save, loot: (save.loot ?? []).filter((item) => !drop.has(item.id)), shards: (save.shards ?? 0) + plan.shards }
+}
+export function saveLoadout(save, id, index, name) {
+  if (!order.includes(id) || index < 0 || index >= LOADOUT_SLOTS) return save
+  const loadouts = structuredClone(save.loadouts ?? emptyLoadouts(order))
+  loadouts[id] ??= emptyLoadouts(order)[id]
+  loadouts[id][index] = snapshotLoadout(save, id, name)
+  return { ...save, loadouts }
+}
+export function nameLoadout(save, id, index, name) {
+  const pack = save.loadouts?.[id]?.[index]
+  if (!pack) return save
+  const loadouts = structuredClone(save.loadouts)
+  loadouts[id][index] = { ...pack, name: cleanName(name, pack.name) }
+  return { ...save, loadouts }
+}
+export function loadLoadout(save, id, index) {
+  const pack = save.loadouts?.[id]?.[index]
+  if (!pack) return save
+  const next = structuredClone(save)
+  applyLoadout(next, id, pack, { level: fighter(next, id).level, stacks: next.ascend?.[id] ?? 0, people: order })
+  return next
 }
 function payClimb(save, cost) {
   if ((save.coins ?? 0) < cost.coins || (save.shards ?? 0) < cost.shards) return null

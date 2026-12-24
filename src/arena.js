@@ -280,8 +280,14 @@ export function arena(canvas) {
       (e) => t - e.start < 0.22 && (e.type === 'stagger' || e.big || (e.type === 'hurt' && e.damage > 450)),
     )
     c.drawImage(bg, 0, 0)
-    if (jolt && !still.matches)
-      c.translate(Math.round(Math.sin(t * 90) * 2), Math.round(Math.cos(t * 70)))
+    if (jolt && !still.matches) {
+      const amp = jolt.type === 'stagger' ? 4 : 2
+      c.translate(Math.round(Math.sin(t * 90) * amp), Math.round(Math.cos(t * 70) * (amp - 1)))
+    }
+    if (!still.matches && events.some((e) => e.type === 'stagger' && t - e.start < 0.12)) {
+      c.fillStyle = '#fff6c888'
+      c.fillRect(0, 0, W, H)
+    }
     const f = s.foe
     for (let i = 0; i < 35; i++)
       box((i * 131 + t * 8) % W, 140 - ((i * 19 + t * 5) % 76), 1, 1, '#ffdc99')
@@ -422,11 +428,12 @@ export function arena(canvas) {
         }
         for (let j = 0; j < 5; j++) box(x - 12 + j * 6, y - 36 * a - (j % 3) * 4, 2, 4, shade)
       }
-      if (e.damage || e.heal) {
+      if (e.damage || e.heal || e.overflow) {
         const out = e.type === 'hit'
         const [x, y] = spots[out ? 3 : e.target]
-        const color = out ? roles[e.role].color : e.heal ? '#77ffac' : '#ff8d79'
-        if (a < 0.23 && !e.heal) {
+        const staggered = out && s.foe.stagger
+        const color = out ? (staggered ? '#ffcf65' : e.big ? '#fff4d6' : roles[e.role].color) : e.heal || e.overflow ? '#77ffac' : e.intercepted ? '#9ad7ff' : '#ff8d79'
+        if (a < 0.23 && !e.heal && !e.overflow) {
           if (out) {
             const [u, v] = spots[e.source]
             ray(u + 10, v - 20, x - 6, y - 4, 1, color)
@@ -435,20 +442,35 @@ export function arena(canvas) {
         }
         const x0 = x + (out ? (e.source - 1) * 32 : 0),
           y0 = y - (out ? 41 : 39) - a * 22 + (out ? (e.id % 3) * 6 : 0)
-        c.font = (e.big ? 'bold 17px' : 'bold 10px') + ' monospace'
+        c.font = (e.big ? 'bold 16px' : staggered ? 'bold 13px' : 'bold 11px') + ' monospace'
         c.textAlign = 'center'
-        c.lineWidth = 2
-        const value = e.heal
-          ? '+' + e.heal
-          : e.parried
-            ? 'parry ' + e.damage
-            : out
-              ? e.damage + (e.big ? '!' : '')
-              : '−' + e.damage
+        c.lineWidth = 3
+        const value = e.overflow && !e.heal
+          ? 'OVER +' + e.overflow
+          : e.heal
+            ? '+' + e.heal
+            : e.parried
+              ? 'parry ' + e.damage
+              : out
+                ? e.damage + (staggered ? '!' : e.big ? '!' : '')
+                : e.intercepted
+                  ? 'shield ' + e.damage
+                  : '−' + e.damage
         c.strokeStyle = ink
         c.strokeText(value, x0, y0)
         c.fillStyle = color
         c.fillText(value, x0, y0)
+      }
+      if (e.type === 'block' || e.type === 'effect') {
+        const [x, y] = spots[e.type === 'block' ? e.source : e.enemy ? 3 : e.source]
+        c.font = 'bold 11px monospace'
+        c.textAlign = 'center'
+        c.lineWidth = 3
+        const word = e.type === 'block' ? 'BLOCK' : e.name
+        c.strokeStyle = ink
+        c.strokeText(word, x, y - 52 - a * 16)
+        c.fillStyle = e.type === 'block' ? '#9ad7ff' : e.enemy ? '#cc98ff' : '#84ffcb'
+        c.fillText(word, x, y - 52 - a * 16)
       }
       c.restore()
     }

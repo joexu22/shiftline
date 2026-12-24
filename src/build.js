@@ -154,3 +154,80 @@ export function buildMods(save, id) {
   }
   return mods
 }
+
+const LOOT_SLOTS = ['weapon', 'armor', 'relic']
+const ROLE_KEYS = ['COM', 'RAV', 'SEN', 'MED', 'SYN', 'SAB']
+
+export function previewWornLoot(save, id, slot, itemId) {
+  const next = structuredClone(save)
+  next.wornLoot ??= {}
+  next.wornLoot[id] ??= { weapon: null, armor: null, relic: null }
+  if (itemId) {
+    for (const worn of Object.values(next.wornLoot)) {
+      if (worn?.[slot] === itemId) worn[slot] = null
+    }
+  }
+  if (LOOT_SLOTS.includes(slot)) next.wornLoot[id][slot] = itemId || null
+  return next
+}
+
+export function sheetDelta(before, after) {
+  const a = sheetOf(before)
+  const b = sheetOf(after)
+  const pct = (x, y) => Math.round((y - x) * 1000) / 10
+  const fit = {}
+  for (const role of ROLE_KEYS) {
+    const d = Math.round(((b.fit[role] ?? 0) - (a.fit[role] ?? 0)) * 100)
+    if (d) fit[role] = d
+  }
+  const lost = (from, to) => from.filter((x) => !to.includes(x))
+  const gained = (from, to) => to.filter((x) => !from.includes(x))
+  return {
+    hp: b.hp - a.hp,
+    atk: pct(a.atk, b.atk),
+    charge: pct(a.charge, b.charge),
+    chain: Math.round((b.chain - a.chain) * 100),
+    hold: Math.round((b.hold - a.hold) * 100) / 100,
+    stagger: Math.round((b.stagger - a.stagger) * 10) / 10,
+    regen: b.regen - a.regen,
+    fit,
+    setsGained: gained(a.sets, b.sets),
+    setsLost: lost(a.sets, b.sets),
+    resonanceGained: gained(a.resonance, b.resonance),
+    resonanceLost: lost(a.resonance, b.resonance),
+  }
+}
+
+export function compareLoot(save, id, slot, itemId, fighterOf) {
+  const now = fighterOf(save, id)
+  const next = fighterOf(previewWornLoot(save, id, slot, itemId), id)
+  return sheetDelta(now, next)
+}
+
+export function deltaBits(delta) {
+  if (!delta) return []
+  const bits = []
+  const add = (label, n, suffix = '') => {
+    if (!n) return
+    bits.push({ up: n > 0, text: `${label} ${n > 0 ? '+' : ''}${n}${suffix}` })
+  }
+  add('HP', delta.hp)
+  add('ATK', delta.atk, '%')
+  add('SPD', delta.charge, '%')
+  add('Chain', delta.chain, '%')
+  add('Hold', delta.hold, 's')
+  add('Stagger', delta.stagger, 's')
+  add('Regen', delta.regen)
+  for (const [role, n] of Object.entries(delta.fit ?? {})) add(role, n, '%')
+  for (const name of delta.setsGained ?? []) bits.push({ up: true, text: 'Set ' + name })
+  for (const name of delta.setsLost ?? []) bits.push({ up: false, text: 'Set ' + name })
+  for (const name of delta.resonanceGained ?? []) bits.push({ up: true, text: name })
+  for (const name of delta.resonanceLost ?? []) bits.push({ up: false, text: name })
+  return bits
+}
+
+export function deltaHtml(delta) {
+  return deltaBits(delta)
+    .map((bit) => `<em class="${bit.up ? 'up' : 'down'}">${bit.text}</em>`)
+    .join('')
+}

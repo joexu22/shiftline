@@ -1,5 +1,6 @@
 import { party, roles, deck, rules, statuses } from './content.js'
 import { notableLog, pushLog } from './roster.js'
+import { fighterBadges } from './identity.js'
 import {
   createBattle,
   validDeck,
@@ -134,7 +135,7 @@ function mount(state) {
     const el = document.createElement('div')
     el.className = 'unit'
     el.innerHTML = `<canvas width="36" height="36" class="face"></canvas>
-    <div><div class="line"><strong>${p.name}${p.level ? ` <small>Lv ${p.level}</small>` : ''}</strong><span class="role"></span><span class="status"></span><b></b></div>
+    <div><div class="line"><strong>${p.name}${p.level ? ` <small>Lv ${p.level}</small>` : ''}</strong><span class="role"></span>${fighterBadges({ home: p.home, second: p.second, third: p.third, virtue: p.virtue, sin: p.sin, ascend: p.ascend }).html}<span class="status"></span><b></b></div>
     <div class="bar"><i></i></div><div class="atb" style="grid-template-columns:repeat(${p.slots},1fr)">${'<div class="bar"><i></i></div>'.repeat(p.slots)}</div></div>`
     $('team').append(el)
     portrait(el.querySelector('canvas'), i, p)
@@ -771,6 +772,8 @@ function paintSpeed() {
   $('speed').textContent = speed + '×'
   $('assist').setAttribute('aria-pressed', settings.autoShift ? 'true' : 'false')
   $('assist').textContent = settings.autoShift ? 'Auto' : 'Shift'
+  $('autosurge').setAttribute('aria-pressed', settings.autoSurge ? 'true' : 'false')
+  $('autosurge').textContent = settings.autoSurge ? 'Auto Surge' : 'Surge'
 }
 function cycleSpeed() {
   keep('speed', nextSpeed(settings.speed))
@@ -779,6 +782,10 @@ function cycleSpeed() {
 $('speed').onclick = cycleSpeed
 $('assist').onclick = () => {
   keep('autoShift', settings.autoShift ? 0 : 1)
+  paintSpeed()
+}
+$('autosurge').onclick = () => {
+  keep('autoSurge', settings.autoSurge ? 0 : 1)
   paintSpeed()
 }
 paintSpeed()
@@ -859,6 +866,7 @@ function frame(now) {
         const clock = advanceBattleClock(acc, dt, speed, STEP)
         acc = clock.acc
         for (let i = 0; i < clock.steps && !s.result && mode === 'live'; i++) {
+          if (settings.autoSurge && surgeReady(s)) fireSurge(s)
           if (settings.autoShift && s.time >= assistHold && s.tick % Math.round(1.5 / STEP) === 0) {
             const want = assistIndex(s)
             if (want !== s.active) shift(s, want)

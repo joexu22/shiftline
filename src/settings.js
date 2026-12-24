@@ -2,7 +2,7 @@
 import { validSalvageFilter, validSpeed } from './farm.js'
 
 const key = 'shiftline-settings-v1'
-export const settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSalvage: 'off' }
+export const settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSurge: 0, autoSalvage: 'off' }
 try {
   const kept = JSON.parse(localStorage.getItem(key))
   for (const k of ['music', 'sound', 'voice'])
@@ -10,10 +10,11 @@ try {
   if (kept?.mute === true || kept?.mute === 1) settings.mute = 1
   settings.speed = validSpeed(kept?.speed)
   settings.autoShift = kept?.autoShift === true || kept?.autoShift === 1 ? 1 : 0
+  settings.autoSurge = kept?.autoSurge === true || kept?.autoSurge === 1 ? 1 : 0
   settings.autoSalvage = validSalvageFilter(kept?.autoSalvage)
 } catch {}
 export function keep(k, v) {
-  if (k === 'mute' || k === 'autoShift') settings[k] = v ? 1 : 0
+  if (k === 'mute' || k === 'autoShift' || k === 'autoSurge') settings[k] = v ? 1 : 0
   else if (k === 'speed') settings.speed = validSpeed(v)
   else if (k === 'autoSalvage') settings.autoSalvage = validSalvageFilter(v)
   else settings[k] = v

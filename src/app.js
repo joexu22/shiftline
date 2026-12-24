@@ -58,6 +58,7 @@ import { dummyEnemy, dummyFromClimb, DUMMY_TIMES } from './dummy.js'
 import { LOADOUT_SLOTS } from './loadouts.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from './paradigm.js'
 import { matrixHtml, partyMatrix } from './matrix.js'
+import { badgesFor, itemMarks } from './identity.js'
 import { settings, keep as keepSetting, toggleMute } from './settings.js'
 import { applyAutoSalvage, SALVAGE_FILTERS } from './farm.js'
 import { unlockAudio } from './sfx.js'
@@ -122,6 +123,7 @@ let unified = false
 let dummySec = 15
 let dummyDepth = 0
 let dummyDepthPicked = false
+let dummySurge = false
 let dummyReport = null
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 let dummyBaseline = null
@@ -806,7 +808,7 @@ function relics(back) {
       buyrelic: (el) => {
         const next = structuredClone(save)
         const bought = buyShop(next, el.dataset.ware, { depth, terrace, seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0) })
-        relicNote = bought.ok ? bought.text : bought.reason
+        relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') : bought.reason
         if (bought.ok) store(next)
         relics(back)
       },
@@ -881,7 +883,7 @@ function party(back, id = met(save)[0]) {
       .map((k) => {
         const seen = known.includes(k)
         return `<button data-do="who" data-id="${k}" class="${k === id ? 'on' : ''}" ${seen ? '' : 'disabled'} ${k === id ? 'data-first aria-current="true"' : ''}>
-        <span class="face ${seen ? '' : 'unmet'}" style="${likeness(k, climbed(save, k))}"></span><b>${seen ? cast[k].name : '· · ·'}</b>      <small>${seen ? (save.party.includes(k) ? 'In party' : 'Bench') + ' · Lv ' + fighter(save, k).level : ''}</small></button>`
+        <span class="face ${seen ? '' : 'unmet'}" style="${likeness(k, climbed(save, k))}"></span><b>${seen ? cast[k].name : '· · ·'}</b>${seen ? badgesFor(save, k, cast).html : ''}      <small>${seen ? (save.party.includes(k) ? 'In party' : 'Bench') + ' · Lv ' + fighter(save, k).level : ''}</small></button>`
       })
       .join('')}</nav>
     ${known.includes(id) && met(save).length >= 3 ? `<p class="fine">${save.party.includes(id) ? `<button data-do="bench" data-id="${id}">Bench ${cast[id].name}</button>` : `<button data-do="field" data-id="${id}">Field ${cast[id].name}</button>`}</p>` : ''}
@@ -1067,13 +1069,17 @@ function party(back, id = met(save)[0]) {
         dummyShootout = shootoutRows(save, {
           seconds: dummySec,
           depth: dummyDepth,
-          run: dummyFromClimb,
+          run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge }),
           applySlot: (next, who, slot) => loadLoadout(next, who, slot),
         })
         party(back, id)
       },
+      dummysurge: () => {
+        dummySurge = !dummySurge
+        party(back, id)
+      },
       dummyrun: () => {
-        dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth })
+        dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge })
         dummyShootout = null
         const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
         if (unlocked.length) masteryBanner = masteryToast(unlocked)
@@ -1193,7 +1199,7 @@ function climbBuild(id) {
       const convert = convertCost(item)
       const worn = Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id))
       const convertible = !worn && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item))
-      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}
+      return `<div class="loot-slot ${itemMarks(item).className}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}
         ${deltaHtml(compareLoot(save, id, item.slot, item.id, fighter))}
         <button data-do="lock" data-item="${item.id}">${item.locked ? 'Unlock' : 'Lock'}</button>
         ${item.affixes.map((_, i) => `<button data-do="lockaffix" data-item="${item.id}" data-affix="${i}">${item.affixLock === i ? 'Unlock affix ' : 'Lock affix '}${i + 1}</button>`).join('')}
@@ -1240,6 +1246,7 @@ function climbBuild(id) {
     <p class="fine">Deterministic headless fight. Same combat ticks and bot as the tests.</p>
     <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
+    <button data-do="dummysurge" aria-pressed="${dummySurge}">Use Surge · ${dummySurge ? 'On' : 'Off'}</button>
     <button data-do="dummyrun">Run dummy · ${dummySec}s · Depth ${dummyDepth}</button>
     <button data-do="pinbaseline" ${dummyReport ? '' : 'disabled'}>Pin Baseline (A)</button>
     <button data-do="shootout">Compare Saved Loadouts</button>

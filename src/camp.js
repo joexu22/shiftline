@@ -1,6 +1,7 @@
 // Saltfoot camp lines. Virtue, Sin, balance, and Ascension change the check-in.
 import { TREES } from './specs.js'
 import { cast } from './campaign.js'
+import { badgesFor } from './identity.js'
 
 const LINES = {
   ash: {
@@ -68,6 +69,6 @@ export function campLine(save, id) {
 
 export function campHtml(save, ids) {
   return ids
-    .map((id) => `<div class="codex-row"><b>${cast[id].name}</b><span>${campState(save, id)} · ${campLine(save, id)}</span></div>`)
+    .map((id) => `<div class="codex-row"><b>${cast[id].name}</b>${badgesFor(save, id, cast).html}<span>${campState(save, id)} · ${campLine(save, id)}</span></div>`)
     .join('')
 }

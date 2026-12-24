@@ -2,6 +2,7 @@
 import { roles } from '../content.js'
 import { total, CAP } from '../growth.js'
 import { cast, defaultDeck } from '../campaign.js'
+import { badgesFor, itemMarks } from '../identity.js'
 import * as S from './state.js'
 import { items, gear, slots, embers, vows, vowLevels, foes, shop } from './data.js'
 import { play } from '../sfx.js'
@@ -56,7 +57,7 @@ const TAB_GROUPS = [
 const pct = (n) => Math.round(n * 100) + '%'
 const lootLine = (item) =>
   item
-    ? `<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}</b><span>${RARITY[item.rarity].name} · i${item.ilvl} · ${describeItem(item)}</span>`
+    ? `${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}</b><span>${RARITY[item.rarity].name} · i${item.ilvl} · ${describeItem(item)}</span>`
     : '<b>Nothing</b>'
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const dummyHtml = (report) =>
@@ -124,6 +125,7 @@ export function menu(el, ctx) {
   let inspect = null
   let dummySec = 15
   let dummyDepth = save.depth ?? 0
+  let dummySurge = false
   let dummyReport = null
   let codexTab = 'uniques'
   let codexDepth = 0
@@ -139,7 +141,7 @@ export function menu(el, ctx) {
       const p = S.fighter(save, who),
         xp = S.xpOf(save, who)
       return `${people()}<div class="split"><section>
-        <h3>${names[who]} <small>Level ${p.level}</small></h3>
+        <h3>${names[who]} <small>Level ${p.level}</small>${badgesFor(save, who, cast).html}</h3>
         <div class="stat"><b>HP</b>${bar(p.now / p.max, 'hp')}<span>${p.now}/${p.max}</span></div>
         <div class="stat"><b>XP</b>${bar(part(xp, p.level), 'xp')}<span>${p.level >= CAP ? 'Top' : total(p.level + 1) - xp + ' to go'}</span></div>
         <div class="stat"><b>Power</b>${bar(p.attack / 3)}<span>${Math.round(p.attack * 100)}</span></div>
@@ -147,7 +149,7 @@ export function menu(el, ctx) {
         <div class="stat"><b>ATB</b><span class="pips">${'<u></u>'.repeat(p.slots)}</span><span>${p.slots} slots</span></div>
         <p class="jobs">${[p.home, p.second, p.third].map((r) => `${role(r)} ${Math.round((p.fit[r] ?? 0.75) * 100)}%`).join(' &nbsp; ')}</p>
         <p class="fine">${S.openSpecs(save, who)} spec points left.</p>
-        <div class="who">${(save.met ?? save.party).filter((id) => names[id]).map((id) => `<button data-do="roster" data-id="${id}" data-k="roster-${id}">${save.party.includes(id) ? 'Bench' : 'Field'} ${names[id]}</button>`).join('')}</div>
+        <div class="who">${(save.met ?? save.party).filter((id) => names[id]).map((id) => `<button data-do="roster" data-id="${id}" data-k="roster-${id}">${save.party.includes(id) ? 'Bench' : 'Field'} ${names[id]}${badgesFor(save, id, cast).html}</button>`).join('')}</div>
         </section><section><h3>Vows</h3>${vowLevels
           .map((n, i) => {
             const can = p.level >= n
@@ -239,7 +241,7 @@ export function menu(el, ctx) {
               const convert = convertCost(item)
               const worn = Object.values(save.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id))
               const convertible = !worn && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item))
-              return `<div class="row loot ${item.rarity} ${inspect === item.id ? 'on' : ''}"><b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
+              return `<div class="row loot ${item.rarity} ${itemMarks(item).className} ${inspect === item.id ? 'on' : ''}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
                 ${deltaHtml(compareLoot(save, who, item.slot, item.id, S.fighter))}
                 <div class="who">
                   <button data-do="inspect" data-item="${item.id}" data-k="inspect-${item.id}">Compare</button>
@@ -329,6 +331,7 @@ export function menu(el, ctx) {
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
         <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
+        <button data-do="dummysurge" data-k="dummy-surge" aria-pressed="${dummySurge}">Use Surge · ${dummySurge ? 'On' : 'Off'}</button>
         <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec}s at Depth ${dummyDepth}</span></button>
         <button data-do="pinbaseline" data-k="pin-baseline" ${dummyReport ? '' : 'disabled'}>Pin Baseline (A)</button>
         <button data-do="shootout" data-k="shootout">Compare Saved Loadouts</button>
@@ -562,7 +565,7 @@ export function menu(el, ctx) {
           terrace: save.climbAt?.[0] ?? 1,
           seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0),
         })
-        relicNote = bought.ok ? bought.text : bought.reason
+        relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') : bought.reason
         ctx.changed()
         return bought.ok ? 'coin' : false
       },
@@ -670,7 +673,7 @@ export function menu(el, ctx) {
         dummyShootout = shootoutRows(save, {
           seconds: dummySec,
           depth: dummyDepth,
-          run: dummyFromWorld,
+          run: (next, opts) => dummyFromWorld(next, { ...opts, useSurge: dummySurge }),
           applySlot: (next, who, slot) => {
             S.loadLoadout(next, who, slot)
             return next
@@ -678,8 +681,11 @@ export function menu(el, ctx) {
         })
       },
       resetsession: () => resetSession(),
+      dummysurge: () => {
+        dummySurge = !dummySurge
+      },
       dummyrun: () => {
-        dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth })
+        dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge })
         noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
         ctx.changed()
         noteDummy(save)

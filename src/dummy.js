@@ -1,5 +1,5 @@
 // Headless target-dummy fights. Same combat ticks and bot as a live battle.
-import { createBattle, step, STEP } from './combat.js'
+import { createBattle, step, STEP, fireSurge, surgeReady } from './combat.js'
 import { decide } from './bot.js'
 import { DEPTHS, depthPower, scaleEnemy } from './loot.js'
 import { fighter as worldFighter, deckOf } from './world/state.js'
@@ -36,6 +36,10 @@ function harvest(s, seen, bag) {
       bag.by[e.source] = (bag.by[e.source] ?? 0) + (e.damage ?? 0)
     } else if (e.type === 'heal') {
       bag.heal += e.heal ?? 0
+    } else if (e.type === 'surge') {
+      bag.damage += e.damage ?? 0
+      bag.heal += e.heal ?? 0
+      bag.surges++
     } else if (e.type === 'hurt') {
       bag.taken += e.damage ?? 0
       if (e.intercepted) bag.mitigated += e.damage ?? 0
@@ -51,7 +55,7 @@ function harvest(s, seen, bag) {
   }
 }
 
-export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 1, favor = false, breakOn = false, start = 0 } = {}) {
+export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 1, favor = false, breakOn = false, start = 0, useSurge = false } = {}) {
   const time = DUMMY_TIMES.includes(seconds) ? seconds : 15
   const d = DEPTHS.includes(depth) ? depth : 0
   const enemy = dummyEnemy(d)
@@ -63,9 +67,10 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
     power: power * depthPower(d),
     start,
   })
-  const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, fastest: null, window: 0, by: {} }
+  const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, surges: 0, fastest: null, window: 0, by: {} }
   const seen = { n: 0 }
   while (!s.result && s.time < time) {
+    if (useSurge && surgeReady(s)) fireSurge(s)
     decide(s, { road: false })
     step(s)
     harvest(s, seen, bag)
@@ -80,6 +85,7 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
     staggers: bag.staggers,
     fastest: bag.fastest,
     heal: bag.heal,
+    surges: bag.surges,
     taken: bag.taken,
     mitigated: bag.mitigated,
     blocks: bag.blocks,
@@ -93,7 +99,7 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
   }
 }
 
-export function dummyFromWorld(save, { seconds = 15, depth = save.depth ?? 0 } = {}) {
+export function dummyFromWorld(save, { seconds = 15, depth = save.depth ?? 0, useSurge = false } = {}) {
   const ids = save.party
   const roster = ids.map((id) => worldFighter(save, id))
   return runDummy({
@@ -105,10 +111,11 @@ export function dummyFromWorld(save, { seconds = 15, depth = save.depth ?? 0 } =
     favor: !!save.flags?.shrine,
     breakOn: ids.includes('cal'),
     start: save.deckStart?.[ids.join('-')] ?? 0,
+    useSurge,
   })
 }
 
-export function dummyFromClimb(save, { seconds = 15, depth = save.depth ?? 0 } = {}) {
+export function dummyFromClimb(save, { seconds = 15, depth = save.depth ?? 0, useSurge = false } = {}) {
   const ids = save.party
   const roster = ids.map((id) => climbFighter(save, id))
   return runDummy({
@@ -120,5 +127,6 @@ export function dummyFromClimb(save, { seconds = 15, depth = save.depth ?? 0 } =
     power: (levels[save.level]?.power ?? 1) * vigor(8),
     favor: !!save.flags?.shrine || !!save.unified,
     breakOn: ids.includes('cal'),
+    useSurge,
   })
 }

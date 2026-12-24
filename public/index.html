@@ -1382,6 +1382,25 @@ select {
 #surge {
   margin-top: 6px;
 }
+.id-badges { display: inline-flex; gap: 4px; align-items: center; margin-left: 4px; vertical-align: middle; }
+.role-badge, .align-pill, .ascend-badge, .mythic-pill, .set-pill {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 8px;
+  font: 700 10px/1.5 ui-monospace, monospace;
+  letter-spacing: 0.04em;
+}
+.role-badge { border: 1px solid currentColor; }
+.align-pill.virtue { background: #d9f2df; color: #1d5a38; }
+.align-pill.sin { background: #f6d6d2; color: #8a2d28; }
+.align-pill.balanced { background: #ece4cf; color: #4a4334; }
+.ascend-badge { background: #ffe08a; color: #281c3f; }
+.mythic-card, .loot-card.mythic-card, .loot-slot.mythic-card, .row.loot.mythic-card {
+  border: 1px solid #e0b15a;
+  box-shadow: inset 0 0 0 1px #ffcf6544;
+}
+.mythic-pill { background: #3a2a12; color: #ffe08a; }
+.set-pill { background: #243656; color: #d7e6ff; }
 #surge.ready {
   background: #ffe08a;
   color: #281c3f;
@@ -1846,6 +1865,7 @@ main.danger-cast #cast.danger {
   }
 }
 .loot-card, .shootout { margin: 8px 0; }
+.loot-card.mythic-card, .loot-slot.mythic-card { border-color: #e0b15a; }
 .loot-compare { display: block; margin: 4px 0; }
 .hud-badge { display: inline-block; min-width: 1em; margin-left: 4px; padding: 0 4px; border-radius: 8px; background: #d9c7a2; color: #1c2a48; font: 600 11px/1.4 sans-serif; font-style: normal; }
 .shootout { width: 100%; border-collapse: collapse; }
@@ -4350,6 +4370,7 @@ main.retro #tip {
 <span class="fight-tactics">
 <button id="speed" title="Battle speed (R)">1×</button>
 <button id="assist" title="Auto-Shift assist" aria-pressed="false">Shift</button>
+<button id="autosurge" title="Auto-Surge" aria-pressed="false">Surge</button>
 </span>
 <span class="fight-tools">
 <button id="log" title="Combat log" aria-label="Combat log"><svg viewBox="0 0 20 20"><path d="M2 4h2m3 0h11M2 10h2m3 0h11M2 16h2m3 0h11"/></svg></button>
@@ -9506,6 +9527,10 @@ main.retro #tip {
         bag.by[e.source] = (bag.by[e.source] ?? 0) + (e.damage ?? 0);
       } else if (e.type === "heal") {
         bag.heal += e.heal ?? 0;
+      } else if (e.type === "surge") {
+        bag.damage += e.damage ?? 0;
+        bag.heal += e.heal ?? 0;
+        bag.surges++;
       } else if (e.type === "hurt") {
         bag.taken += e.damage ?? 0;
         if (e.intercepted) bag.mitigated += e.damage ?? 0;
@@ -9520,7 +9545,7 @@ main.retro #tip {
       }
     }
   }
-  function runDummy({ roster, formations: formations2, depth = 0, seconds = 15, power: power2 = 1, favor = false, breakOn = false, start = 0 } = {}) {
+  function runDummy({ roster, formations: formations2, depth = 0, seconds = 15, power: power2 = 1, favor = false, breakOn = false, start = 0, useSurge = false } = {}) {
     const time = DUMMY_TIMES.includes(seconds) ? seconds : 15;
     const d = DEPTHS.includes(depth) ? depth : 0;
     const enemy = dummyEnemy(d);
@@ -9532,9 +9557,10 @@ main.retro #tip {
       power: power2 * depthPower(d),
       start
     });
-    const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, fastest: null, window: 0, by: {} };
+    const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, surges: 0, fastest: null, window: 0, by: {} };
     const seen2 = { n: 0 };
     while (!s2.result && s2.time < time) {
+      if (useSurge && surgeReady(s2)) fireSurge(s2);
       decide(s2, { road: false });
       step(s2);
       harvest2(s2, seen2, bag);
@@ -9549,6 +9575,7 @@ main.retro #tip {
       staggers: bag.staggers,
       fastest: bag.fastest,
       heal: bag.heal,
+      surges: bag.surges,
       taken: bag.taken,
       mitigated: bag.mitigated,
       blocks: bag.blocks,
@@ -9561,7 +9588,7 @@ main.retro #tip {
       }))
     };
   }
-  function dummyFromWorld(save2, { seconds = 15, depth = save2.depth ?? 0 } = {}) {
+  function dummyFromWorld(save2, { seconds = 15, depth = save2.depth ?? 0, useSurge = false } = {}) {
     const ids = save2.party;
     const roster = ids.map((id) => fighter2(save2, id));
     return runDummy({
@@ -9572,10 +9599,11 @@ main.retro #tip {
       power: (levels[save2.level]?.power ?? 1) * vigor(8),
       favor: !!save2.flags?.shrine,
       breakOn: ids.includes("cal"),
-      start: save2.deckStart?.[ids.join("-")] ?? 0
+      start: save2.deckStart?.[ids.join("-")] ?? 0,
+      useSurge
     });
   }
-  function dummyFromClimb(save2, { seconds = 15, depth = save2.depth ?? 0 } = {}) {
+  function dummyFromClimb(save2, { seconds = 15, depth = save2.depth ?? 0, useSurge = false } = {}) {
     const ids = save2.party;
     const roster = ids.map((id) => fighter(save2, id));
     return runDummy({
@@ -9586,8 +9614,54 @@ main.retro #tip {
       start: save2.deckStart?.[ids.join("-")] ?? 0,
       power: (levels[save2.level]?.power ?? 1) * vigor(8),
       favor: !!save2.flags?.shrine || !!save2.unified,
-      breakOn: ids.includes("cal")
+      breakOn: ids.includes("cal"),
+      useSurge
     });
+  }
+
+  // src/identity.js
+  function alignmentOf(virtue = 0, sin = 0) {
+    if (sin > virtue) return "Sin";
+    if (virtue > sin) return "Virtue";
+    return "Balanced";
+  }
+  function fighterBadges({ id, home, second, third, virtue = 0, sin = 0, ascend: ascend3 = 0 } = {}) {
+    const role3 = home || "COM";
+    const color2 = roles[role3]?.color ?? "#ff956d";
+    const align = alignmentOf(virtue, sin);
+    const stars = Math.max(0, ascend3 | 0);
+    return {
+      id,
+      role: role3,
+      roles: [home, second, third].filter(Boolean),
+      align,
+      ascend: stars,
+      html: `<span class="id-badges"><span class="role-badge" style="color:${color2};border-color:${color2}">${role3}</span><span class="align-pill ${align.toLowerCase()}">${align}</span>${stars ? `<span class="ascend-badge">\u2605${stars}</span>` : ""}</span>`
+    };
+  }
+  function badgesFor(save2, id, cast2) {
+    const person4 = cast2?.[id] ?? {};
+    const lean = specLean(id, save2?.specs?.[id] ?? []);
+    return fighterBadges({
+      id,
+      home: person4.home,
+      second: person4.second,
+      third: person4.third,
+      virtue: lean.virtue,
+      sin: lean.sin,
+      ascend: save2?.ascend?.[id] ?? 0
+    });
+  }
+  function itemMarks(item) {
+    if (!item) return { mythic: false, set: null, html: "", className: "" };
+    const mythic = item.rarity === "mythic" || !!item.unique;
+    const set = item.set ? SETS[item.set]?.name ?? item.set : null;
+    return {
+      mythic,
+      set,
+      className: `${mythic ? "mythic-card" : ""}${set ? " set-card" : ""}`.trim(),
+      html: `${mythic ? '<span class="mythic-pill">Mythic</span>' : ""}${set ? `<span class="set-pill">${set}</span>` : ""}`
+    };
   }
 
   // src/matrix.js
@@ -9647,7 +9721,7 @@ main.retro #tip {
   function matrixHtml(matrix) {
     const head = `<div class="matrix-row head"><span>Fighter</span><span>Lv</span><span>HP</span><span>ATK</span><span>MAG</span><span>DEF</span><span>SPD</span><span>Crit</span><span>Lean</span></div>`;
     const rows2 = matrix.rows.map(
-      (row) => `<div class="matrix-row"><b>${row.name}</b><span>${row.level}${row.ascend ? " \xB7 A" + row.ascend : ""}</span><span>${row.hp}</span><span>${row.atk.toFixed(2)}</span><span>${row.mag.toFixed(2)}</span><span>${row.def.toFixed(2)}</span><span>${row.spd.toFixed(2)}</span><span>${row.crit}%</span><span>${row.lean === "Virtue" ? "V" : row.lean === "Sin" ? "S" : "Even"} ${row.virtue}/${row.sin}</span>
+      (row) => `<div class="matrix-row"><b>${row.name}</b>${fighterBadges({ home: cast[row.id]?.home, second: cast[row.id]?.second, third: cast[row.id]?.third, virtue: row.virtue, sin: row.sin, ascend: row.ascend }).html}<span>${row.level}${row.ascend ? " \xB7 A" + row.ascend : ""}</span><span>${row.hp}</span><span>${row.atk.toFixed(2)}</span><span>${row.mag.toFixed(2)}</span><span>${row.def.toFixed(2)}</span><span>${row.spd.toFixed(2)}</span><span>${row.crit}%</span><span>${row.lean === "Virtue" ? "V" : row.lean === "Sin" ? "S" : "Even"} ${row.virtue}/${row.sin}</span>
       <small>${Object.entries(row.sets).map(([id, n]) => `${SETS[id]?.name ?? id} ${n}/3`).join(" \xB7 ") || "No set pieces"} \xB7 ${row.resonance.join(" \xB7 ") || "No resonance"} \xB7 ${row.capstones.join(" \xB7 ") || "No capstone"}</small></div>`
     ).join("");
     const cover = Object.entries(matrix.coverage).map(([role3, n]) => `${role3} ${n}`).join(" \xB7 ");
@@ -9732,7 +9806,7 @@ main.retro #tip {
 
   // src/settings.js
   var key = "shiftline-settings-v1";
-  var settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSalvage: "off" };
+  var settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSurge: 0, autoSalvage: "off" };
   try {
     const kept = JSON.parse(localStorage.getItem(key));
     for (const k of ["music", "sound", "voice"])
@@ -9740,11 +9814,12 @@ main.retro #tip {
     if (kept?.mute === true || kept?.mute === 1) settings.mute = 1;
     settings.speed = validSpeed(kept?.speed);
     settings.autoShift = kept?.autoShift === true || kept?.autoShift === 1 ? 1 : 0;
+    settings.autoSurge = kept?.autoSurge === true || kept?.autoSurge === 1 ? 1 : 0;
     settings.autoSalvage = validSalvageFilter(kept?.autoSalvage);
   } catch {
   }
   function keep(k, v) {
-    if (k === "mute" || k === "autoShift") settings[k] = v ? 1 : 0;
+    if (k === "mute" || k === "autoShift" || k === "autoSurge") settings[k] = v ? 1 : 0;
     else if (k === "speed") settings.speed = validSpeed(v);
     else if (k === "autoSalvage") settings.autoSalvage = validSalvageFilter(v);
     else settings[k] = v;
@@ -10314,7 +10389,7 @@ main.retro #tip {
     const sockets = socketCount(item);
     const pick2 = fighterOf ? bestWearer(save2, item, fighterOf) : null;
     const badge = worn ? '<span class="loot-compare">Equipped</span>' : pick2 ? `<span class="loot-compare">${nameOf2(pick2.id)} ${deltaHtml(pick2.delta) || "no sheet change"}${pick2.upgrade ? "" : " \xB7 no upgrade"}</span>` : "";
-    return `<div class="loot-card"><b style="color:${RARITY[item.rarity].color}">${item.name}</b>
+    return `<div class="loot-card ${itemMarks(item).className}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.name}</b>
     <span>${RARITY[item.rarity].name} \xB7 grade ${bestGrade(item)} \xB7 ${sockets} socket${sockets === 1 ? "" : "s"}</span>
     ${badge}
     <button data-do="victoryequip" data-item="${item.id}" data-who="${pick2?.id ?? ""}" ${worn || !pick2?.upgrade ? "disabled" : ""}>Equip</button>
@@ -13094,7 +13169,7 @@ main.retro #tip {
       const el = document.createElement("div");
       el.className = "unit";
       el.innerHTML = `<canvas width="36" height="36" class="face"></canvas>
-    <div><div class="line"><strong>${p.name}${p.level ? ` <small>Lv ${p.level}</small>` : ""}</strong><span class="role"></span><span class="status"></span><b></b></div>
+    <div><div class="line"><strong>${p.name}${p.level ? ` <small>Lv ${p.level}</small>` : ""}</strong><span class="role"></span>${fighterBadges({ home: p.home, second: p.second, third: p.third, virtue: p.virtue, sin: p.sin, ascend: p.ascend }).html}<span class="status"></span><b></b></div>
     <div class="bar"><i></i></div><div class="atb" style="grid-template-columns:repeat(${p.slots},1fr)">${'<div class="bar"><i></i></div>'.repeat(p.slots)}</div></div>`;
       $("team").append(el);
       portrait(el.querySelector("canvas"), i, p);
@@ -13614,6 +13689,8 @@ main.retro #tip {
     $("speed").textContent = speed + "\xD7";
     $("assist").setAttribute("aria-pressed", settings.autoShift ? "true" : "false");
     $("assist").textContent = settings.autoShift ? "Auto" : "Shift";
+    $("autosurge").setAttribute("aria-pressed", settings.autoSurge ? "true" : "false");
+    $("autosurge").textContent = settings.autoSurge ? "Auto Surge" : "Surge";
   }
   function cycleSpeed() {
     keep("speed", nextSpeed(settings.speed));
@@ -13622,6 +13699,10 @@ main.retro #tip {
   $("speed").onclick = cycleSpeed;
   $("assist").onclick = () => {
     keep("autoShift", settings.autoShift ? 0 : 1);
+    paintSpeed();
+  };
+  $("autosurge").onclick = () => {
+    keep("autoSurge", settings.autoSurge ? 0 : 1);
     paintSpeed();
   };
   paintSpeed();
@@ -13701,6 +13782,7 @@ main.retro #tip {
           const clock2 = advanceBattleClock(acc, dt, speed, STEP);
           acc = clock2.acc;
           for (let i = 0; i < clock2.steps && !s.result && mode === "live"; i++) {
+            if (settings.autoSurge && surgeReady(s)) fireSurge(s);
             if (settings.autoShift && s.time >= assistHold && s.tick % Math.round(1.5 / STEP) === 0) {
               const want = assistIndex(s);
               if (want !== s.active) shift(s, want);
@@ -15752,7 +15834,7 @@ main.retro #tip {
     return LINES[id]?.[state] ?? `${cast[id]?.name ?? id} is quiet.`;
   }
   function campHtml(save2, ids) {
-    return ids.map((id) => `<div class="codex-row"><b>${cast[id].name}</b><span>${campState(save2, id)} \xB7 ${campLine(save2, id)}</span></div>`).join("");
+    return ids.map((id) => `<div class="codex-row"><b>${cast[id].name}</b>${badgesFor(save2, id, cast).html}<span>${campState(save2, id)} \xB7 ${campLine(save2, id)}</span></div>`).join("");
   }
 
   // src/world/menu.js
@@ -15775,7 +15857,7 @@ main.retro #tip {
     ["more", ["embers", "formations", "bag", "journal", "system"]]
   ];
   var pct = (n) => Math.round(n * 100) + "%";
-  var lootLine = (item) => item ? `<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
+  var lootLine = (item) => item ? `${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
   var esc2 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
   var dummyHtml = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
@@ -15832,6 +15914,7 @@ main.retro #tip {
     let inspect = null;
     let dummySec2 = 15;
     let dummyDepth2 = save2.depth ?? 0;
+    let dummySurge2 = false;
     let dummyReport2 = null;
     let codexTab2 = "uniques";
     let codexDepth2 = 0;
@@ -15846,7 +15929,7 @@ main.retro #tip {
       party() {
         const p = fighter2(save2, who), xp = xpOf2(save2, who);
         return `${people2()}<div class="split"><section>
-        <h3>${names3[who]} <small>Level ${p.level}</small></h3>
+        <h3>${names3[who]} <small>Level ${p.level}</small>${badgesFor(save2, who, cast).html}</h3>
         <div class="stat"><b>HP</b>${bar2(p.now / p.max, "hp")}<span>${p.now}/${p.max}</span></div>
         <div class="stat"><b>XP</b>${bar2(part(xp, p.level), "xp")}<span>${p.level >= CAP ? "Top" : total(p.level + 1) - xp + " to go"}</span></div>
         <div class="stat"><b>Power</b>${bar2(p.attack / 3)}<span>${Math.round(p.attack * 100)}</span></div>
@@ -15854,7 +15937,7 @@ main.retro #tip {
         <div class="stat"><b>ATB</b><span class="pips">${"<u></u>".repeat(p.slots)}</span><span>${p.slots} slots</span></div>
         <p class="jobs">${[p.home, p.second, p.third].map((r) => `${role(r)} ${Math.round((p.fit[r] ?? 0.75) * 100)}%`).join(" &nbsp; ")}</p>
         <p class="fine">${openSpecs2(save2, who)} spec points left.</p>
-        <div class="who">${(save2.met ?? save2.party).filter((id) => names3[id]).map((id) => `<button data-do="roster" data-id="${id}" data-k="roster-${id}">${save2.party.includes(id) ? "Bench" : "Field"} ${names3[id]}</button>`).join("")}</div>
+        <div class="who">${(save2.met ?? save2.party).filter((id) => names3[id]).map((id) => `<button data-do="roster" data-id="${id}" data-k="roster-${id}">${save2.party.includes(id) ? "Bench" : "Field"} ${names3[id]}${badgesFor(save2, id, cast).html}</button>`).join("")}</div>
         </section><section><h3>Vows</h3>${vowLevels.map((n, i) => {
           const can2 = p.level >= n;
           return `<div class="vow ${can2 ? "" : "shut"}"><small>Lv ${n}</small>${(vows2[who]?.[i] ?? []).map((v, k) => `<button data-do="vow" data-n="${i}" data-pick="${k}" data-k="vow-${i}-${k}" aria-pressed="${save2.vows[who][i] === k}" ${can2 ? "" : "disabled"}><b>${can2 ? v.name : "\xB7 \xB7 \xB7"}</b><span>${can2 ? v.tip : ""}</span></button>`).join("")}</div>`;
@@ -15919,7 +16002,7 @@ main.retro #tip {
           const convert = convertCost(item);
           const worn = Object.values(save2.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id));
           const convertible = !worn && ((save2.setTokens ?? 0) >= 1 || !!spareSetPiece(save2, item));
-          return `<div class="row loot ${item.rarity} ${inspect === item.id ? "on" : ""}"><b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>
+          return `<div class="row loot ${item.rarity} ${itemMarks(item).className} ${inspect === item.id ? "on" : ""}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>
                 ${deltaHtml(compareLoot(save2, who, item.slot, item.id, fighter2))}
                 <div class="who">
                   <button data-do="inspect" data-item="${item.id}" data-k="inspect-${item.id}">Compare</button>
@@ -16010,6 +16093,7 @@ main.retro #tip {
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec2 === n}">${n}s</button>`).join("")}</div>
         <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth2 === d}">Depth ${d}</button>`).join("")}</div>
+        <button data-do="dummysurge" data-k="dummy-surge" aria-pressed="${dummySurge2}">Use Surge \xB7 ${dummySurge2 ? "On" : "Off"}</button>
         <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec2}s at Depth ${dummyDepth2}</span></button>
         <button data-do="pinbaseline" data-k="pin-baseline" ${dummyReport2 ? "" : "disabled"}>Pin Baseline (A)</button>
         <button data-do="shootout" data-k="shootout">Compare Saved Loadouts</button>
@@ -16228,7 +16312,7 @@ main.retro #tip {
             terrace: save2.climbAt?.[0] ?? 1,
             seed: (save2.lootSeq ?? 1) * 19 + (save2.coins ?? 0)
           });
-          relicNote2 = bought.ok ? bought.text : bought.reason;
+          relicNote2 = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") : bought.reason;
           ctx2.changed();
           return bought.ok ? "coin" : false;
         },
@@ -16336,7 +16420,7 @@ main.retro #tip {
           dummyShootout = shootoutRows(save2, {
             seconds: dummySec2,
             depth: dummyDepth2,
-            run: dummyFromWorld,
+            run: (next, opts) => dummyFromWorld(next, { ...opts, useSurge: dummySurge2 }),
             applySlot: (next, who2, slot2) => {
               loadLoadout2(next, who2, slot2);
               return next;
@@ -16344,8 +16428,11 @@ main.retro #tip {
           });
         },
         resetsession: () => resetSession(),
+        dummysurge: () => {
+          dummySurge2 = !dummySurge2;
+        },
         dummyrun: () => {
-          dummyReport2 = dummyFromWorld(save2, { seconds: dummySec2, depth: dummyDepth2 });
+          dummyReport2 = dummyFromWorld(save2, { seconds: dummySec2, depth: dummyDepth2, useSurge: dummySurge2 });
           noteMastery(save2, { dummyDps: dummyReport2.dps ?? 0 });
           ctx2.changed();
           noteDummy(save2);
@@ -17576,6 +17663,7 @@ main.retro #tip {
   var dummySec = 15;
   var dummyDepth = 0;
   var dummyDepthPicked = false;
+  var dummySurge = false;
   var dummyReport = null;
   var esc3 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
   var dummyBaseline2 = null;
@@ -18235,7 +18323,7 @@ main.retro #tip {
         buyrelic: (el) => {
           const next = structuredClone(save);
           const bought = buyShop(next, el.dataset.ware, { depth, terrace, seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0) });
-          relicNote = bought.ok ? bought.text : bought.reason;
+          relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") : bought.reason;
           if (bought.ok) store(next);
           relics(back);
         }
@@ -18301,7 +18389,7 @@ main.retro #tip {
     <div class="pages"><nav aria-label="Party">${order.map((k) => {
         const seen2 = known.includes(k);
         return `<button data-do="who" data-id="${k}" class="${k === id ? "on" : ""}" ${seen2 ? "" : "disabled"} ${k === id ? 'data-first aria-current="true"' : ""}>
-        <span class="face ${seen2 ? "" : "unmet"}" style="${likeness(k, climbed(save, k))}"></span><b>${seen2 ? cast[k].name : "\xB7 \xB7 \xB7"}</b>      <small>${seen2 ? (save.party.includes(k) ? "In party" : "Bench") + " \xB7 Lv " + fighter(save, k).level : ""}</small></button>`;
+        <span class="face ${seen2 ? "" : "unmet"}" style="${likeness(k, climbed(save, k))}"></span><b>${seen2 ? cast[k].name : "\xB7 \xB7 \xB7"}</b>${seen2 ? badgesFor(save, k, cast).html : ""}      <small>${seen2 ? (save.party.includes(k) ? "In party" : "Bench") + " \xB7 Lv " + fighter(save, k).level : ""}</small></button>`;
       }).join("")}</nav>
     ${known.includes(id) && met(save).length >= 3 ? `<p class="fine">${save.party.includes(id) ? `<button data-do="bench" data-id="${id}">Bench ${cast[id].name}</button>` : `<button data-do="field" data-id="${id}">Field ${cast[id].name}</button>`}</p>` : ""}
     <figure><img src="${art(id + (up ? "-bright" : "-dark"))}" alt="${p.name}"><figcaption><small>${up ? t.virtue : t.name}</small>${p.name}</figcaption></figure>
@@ -18486,13 +18574,17 @@ main.retro #tip {
           dummyShootout2 = shootoutRows(save, {
             seconds: dummySec,
             depth: dummyDepth,
-            run: dummyFromClimb,
+            run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge }),
             applySlot: (next, who, slot) => loadLoadout(next, who, slot)
           });
           party2(back, id);
         },
+        dummysurge: () => {
+          dummySurge = !dummySurge;
+          party2(back, id);
+        },
         dummyrun: () => {
-          dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth });
+          dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge });
           dummyShootout2 = null;
           const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 });
           if (unlocked.length) masteryBanner2 = masteryToast(unlocked);
@@ -18604,7 +18696,7 @@ main.retro #tip {
       const convert = convertCost(item);
       const worn2 = Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id));
       const convertible = !worn2 && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item));
-      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}
+      return `<div class="loot-slot ${itemMarks(item).className}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}
         ${deltaHtml(compareLoot(save, id, item.slot, item.id, fighter))}
         <button data-do="lock" data-item="${item.id}">${item.locked ? "Unlock" : "Lock"}</button>
         ${item.affixes.map((_, i) => `<button data-do="lockaffix" data-item="${item.id}" data-affix="${i}">${item.affixLock === i ? "Unlock affix " : "Lock affix "}${i + 1}</button>`).join("")}
@@ -18653,6 +18745,7 @@ main.retro #tip {
     <p class="fine">Deterministic headless fight. Same combat ticks and bot as the tests.</p>
     <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join("")}</div>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join("")}</div>
+    <button data-do="dummysurge" aria-pressed="${dummySurge}">Use Surge \xB7 ${dummySurge ? "On" : "Off"}</button>
     <button data-do="dummyrun">Run dummy \xB7 ${dummySec}s \xB7 Depth ${dummyDepth}</button>
     <button data-do="pinbaseline" ${dummyReport ? "" : "disabled"}>Pin Baseline (A)</button>
     <button data-do="shootout">Compare Saved Loadouts</button>

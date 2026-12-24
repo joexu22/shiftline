@@ -11,9 +11,10 @@ How to test, from the title screen Playtest launcher or these jumps:
 - Showcases: `?playtest=climb:trial&preset=virtue`, `preset=sin`, `preset=debuff`, `preset=shift`, `preset=ascended`
 - Builds: add `&preset=baseline`, `&preset=matched`, or `&preset=mythic`. Depth and level can be set with `&depth=2&level=8`
 - Forge: open Forge, fuse with Fuse All Ready when three matching Runes are loose, and use Temper Max to spend shards up to +5 or the highest affordable tier
+- Dummy Surge: open the Build Sheet Target Dummy, leave Use Surge off for the baseline, or turn it on to compare Virtue Surge and Sin Break. Auto-Surge in combat stays off unless you turn it on
 - Badges: Saltfoot tabs and the climb map mark Bounties ready to claim, unspent spec points or a ready Ascension, and Runes ready to fuse
 
-Milestones 1–19 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, and party Surge with a stagger countdown.
+Milestones 1–20 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, party Surge with a stagger countdown, and visual identity with optional dummy Surge and Auto-Surge.
 
 Recorded 2026-12-24. These are design decisions for the systems-first direction of the game. Story work remains paused in `PICK-UP-HERE.md`. This note is about how a fight is earned: items, specs, and the grind that feeds them.
 
@@ -109,6 +110,8 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Saltfoot tabs, the climb map, and the combat header group primary actions apart from Codex, Runs, Bounties, Mastery, and Guide. Every tool stays one click away.
 - Combat has a Surge gauge from 0 to 100. Hits, paradigm shifts, and staggers fill it. At 100, G or the Surge button fires Virtue Surge for a Virtue or balanced party, or Sin Break for a Sin-leaning party. Surge can be fired while paused. Leaving Surge unused keeps Depth 0 bare fights unchanged.
 - During stagger, a countdown bar shows the seconds left beside the chain multiplier.
+- Character cards show a role badge, a Virtue, Sin, or Balanced pill, and an Ascension star when ascended. Mythic cards have a gold edge, and set pieces show a set tag.
+- The Target Dummy has a Use Surge toggle, off by default, so existing dummy benchmarks stay unchanged. Auto-Surge sits beside Auto-Shift and is also off by default.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

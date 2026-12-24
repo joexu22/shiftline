@@ -232,6 +232,11 @@ function applyShowcase(save, ids, preset, level, seed0) {
   }
   save.coins = Math.max(save.coins ?? 0, 500)
   save.shards = Math.max(save.shards ?? 0, 40)
+  save.runes = { ...(save.runes ?? {}), 'ashfire:minor': 2, 'aegis:minor': 1 }
+  for (const item of save.loot ?? []) {
+    if (item.rarity !== 'mythic' || item.slot !== 'weapon') continue
+    item.runes = ['ashfire:minor', item.runes?.[1] ?? null]
+  }
   return save
 }
 
@@ -254,6 +259,10 @@ function applyPreset(save, ids, preset, level, seed0) {
   }
   save.specs = emptySpecs(ids)
   Object.assign(save, kit(ids, Math.min(CAP, level + 2), 'mythic', seed0 + 90))
+  save.runes = { 'ashfire:minor': 2, 'aegis:minor': 1 }
+  for (const item of save.loot ?? []) {
+    if (item.rarity === 'mythic' && item.slot === 'weapon') item.runes = ['ashfire:minor', null]
+  }
   save.coins = Math.max(save.coins ?? 0, 400 + level * 30)
   save.shards = 20 + level * 2
   return save

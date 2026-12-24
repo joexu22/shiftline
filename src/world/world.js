@@ -476,7 +476,7 @@ export function journey(host) {
     sheet.hidden = false
     sheet.className = 'sheet tally'
     sheet.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
-      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.loot ? ` · ${won.loot.name}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
+      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.loot ? ` · ${won.loot.name}` : ''}${won.rune ? ` · ${won.rune}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
       ${breakdownHtml(save.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}
       <button class="done">Continue</button></div>`
@@ -914,6 +914,11 @@ export function journey(host) {
       return
     }
     if (ev.repeat && ev.key !== 'x') return ev.preventDefault()
+    if (ev.key === '?' && !ev.target.matches?.('input, textarea, select')) {
+      ev.preventDefault()
+      panel(menu, 'guide')
+      return
+    }
     if (['Enter', ' ', 'z', 'Z', 'e', 'E'].includes(ev.key)) {
       ev.preventDefault()
       confirm()

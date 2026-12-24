@@ -25,6 +25,8 @@ import { applyOptimize, optimizeHtml, previewOptimize } from '../optimize.js'
 import { masteryHtml, noteMastery } from '../mastery.js'
 import { campHtml } from '../camp.js'
 import { templateDeck } from '../paradigm.js'
+import { fuseRunes, runeName, socketCount, socketRune, unsocketRune } from '../runes.js'
+import { guideHtml } from '../guide.js'
 import { settings, keep } from '../settings.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 
@@ -43,7 +45,7 @@ const boon = (g) =>
   ]
     .filter(Boolean)
     .join(' · ')
-const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', bounties: 'Bounties', relics: 'Relics', mastery: 'Mastery', camp: 'Camp', codex: 'Codex', runs: 'Runs', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
+const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', bounties: 'Bounties', relics: 'Relics', mastery: 'Mastery', camp: 'Camp', guide: 'Guide', codex: 'Codex', runs: 'Runs', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
 const pct = (n) => Math.round(n * 100) + '%'
 const lootLine = (item) =>
   item
@@ -211,6 +213,7 @@ export function menu(el, ctx) {
       }).join('')
       return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards · ${save.setTokens ?? 0} set tokens. Compare against ${names[who]}’s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}</div>
+        <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join('')}</p>
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -235,6 +238,7 @@ export function menu(el, ctx) {
                   <button data-do="temper" data-item="${item.id}" data-k="temper-${item.id}" ${(item.temper | 0) >= 5 ? 'disabled' : ''}>Temper +${(item.temper | 0) + 1} · ${temper.shards}s</button>
                   ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" data-k="convert-${item.id}-${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
                   <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button>
+                  ${socketCount(item) ? (item.runes ?? []).map((rune, slot) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot}" data-k="pull-${item.id}-${slot}">Unsocket ${runeName(rune)}</button>` : Object.keys(save.runes ?? {}).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot}" data-rune="${id}" data-k="set-${item.id}-${slot}-${id}">Socket ${runeName(id)}</button>`).join('')).join('') : ''}
                 </div></div>`
             })
             .join('') || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'
@@ -249,8 +253,11 @@ export function menu(el, ctx) {
       }
       return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
         <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
-        <div class="who">${ware('pouch')}${ware('token')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
+        <div class="who">${ware('pouch')}${ware('token')}${ware('runepouch')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
         ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}`
+    },
+    guide() {
+      return guideHtml()
     },
     mastery() {
       return masteryHtml(save)
@@ -535,6 +542,21 @@ export function menu(el, ctx) {
       },
       autosalvage: (b) => {
         keep('autoSalvage', b.dataset.filter)
+      },
+      setrune: (b) => {
+        const ok = socketRune(save, b.dataset.item, +b.dataset.slot, b.dataset.rune)
+        ctx.changed()
+        return ok ? 'effect' : false
+      },
+      pullrune: (b) => {
+        const ok = unsocketRune(save, b.dataset.item, +b.dataset.slot)
+        ctx.changed()
+        return ok ? 'effect' : false
+      },
+      fuse: (b) => {
+        const ok = fuseRunes(save, b.dataset.rune)
+        ctx.changed()
+        return ok ? 'effect' : false
       },
       salvage: (b) => {
         const ok = S.salvageLoot(save, b.dataset.item)

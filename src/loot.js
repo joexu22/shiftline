@@ -1,5 +1,6 @@
 // Rolled gear: rarities, affixes, forge costs, Depth loot. No DOM, no combat ticks.
 import { applyFoeAffixes } from './foeaffix.js'
+import { runeMods, runeName, validRunes } from './runes.js'
 export const SLOTS = { weapon: 'Weapon', armor: 'Armor', relic: 'Relic' }
 export const RARITY = {
   common: { name: 'Common', affixes: 1, color: '#c8c0b0', shards: 1 },
@@ -213,6 +214,7 @@ export function itemMods(item) {
   if (item.rarity === 'mythic' && (item.temper | 0) >= 5) addMods(mods, MYTHIC_TEMPER)
   if (item.set) mods.traits.push(item.set)
   if (item.temper) mods.traits.push('Tempered +' + item.temper)
+  for (const id of item.runes ?? []) addMods(mods, runeMods(id))
   return mods
 }
 
@@ -243,7 +245,8 @@ export function validItem(item) {
     (item.set == null || typeof item.set === 'string') &&
     (item.locked == null || item.locked === true || item.locked === false) &&
     (item.temper == null || (Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5)) &&
-    (item.affixLock == null || (Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4))
+    (item.affixLock == null || (Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4)) &&
+    validRunes(item)
   )
 }
 
@@ -332,6 +335,7 @@ export function rerollItem(item, seed = 1) {
   next.ilvl = item.ilvl
   if (item.locked) next.locked = true
   if (item.temper) next.temper = item.temper
+  if (item.runes) next.runes = [...item.runes]
   if (Number.isInteger(item.affixLock) && item.affixes[item.affixLock]) {
     const kept = structuredClone(item.affixes[item.affixLock])
     const used = new Set([kept.key])
@@ -356,12 +360,14 @@ export function convertSetItem(item, slot) {
   const next = structuredClone(item)
   next.slot = slot
   if (!next.unique) next.name = NAMES[slot][next.rarity]
+  if (item.runes) next.runes = [...item.runes]
   return next
 }
 export function upgradeItem(item, seed = 1) {
   if (!validItem(item) || item.ilvl >= MAX_ILVL) return null
   const next = structuredClone(item)
   next.ilvl++
+  if (item.runes) next.runes = [...item.runes]
   const rand = typeof seed === 'function' ? seed : rng(seed)
   const rare = { common: 0, uncommon: 1, rare: 2, mythic: 3 }[next.rarity]
   next.affixes = next.affixes.map((affix) => {
@@ -421,6 +427,7 @@ export function describeItem(item) {
   if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip)
   if (item.rarity === 'mythic' && (item.temper | 0) >= 5) bits.push(MYTHIC_TEMPER.tip)
   if (item.set) bits.push('Set: ' + item.set)
+  for (const id of item.runes ?? []) if (id) bits.push(runeName(id))
   return bits.join(' · ')
 }
 

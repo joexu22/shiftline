@@ -1,5 +1,6 @@
 // Relic shop coin sink. Rolls use the same loot tables as fight drops.
 import { BAG, describeItem, rarityOdds, rollItem } from './loot.js'
+import { addRune, rollRune, runeName } from './runes.js'
 
 export const SHOP = {
   pouch: { name: 'Shard Pouch', coins: 36, shards: 2, tip: 'Two salvage shards for the Forge.' },
@@ -7,6 +8,7 @@ export const SHOP = {
   weapon: { name: 'Mystery Weapon', coins: 64, slot: 'weapon' },
   armor: { name: 'Mystery Armor', coins: 64, slot: 'armor' },
   relic: { name: 'Mystery Charm', coins: 64, slot: 'relic' },
+  runepouch: { name: 'Rune Pouch', coins: 48, tip: 'One Minor Ember Rune.' },
 }
 
 export function shopCost(key, { depth = 0, terrace = 0 } = {}) {
@@ -37,6 +39,11 @@ export function buyShop(save, key, { depth = save.depth ?? 0, terrace = 0, seed 
   if (key === 'token') {
     save.setTokens = (save.setTokens ?? 0) + 1
     return { ok: true, text: `Bought ${item.name}.` }
+  }
+  if (key === 'runepouch') {
+    const rune = rollRune({ seed, depth, boss: false })
+    addRune(save, rune)
+    return { ok: true, text: `Bought ${item.name}. ${runeName(rune)}.` }
   }
   const seq = save.lootSeq ?? 1
   save.lootSeq = seq + 1

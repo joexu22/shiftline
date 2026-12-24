@@ -26,6 +26,7 @@ import { arena, portrait, enemyX } from './arena.js'
 import { hear, play as sound, unlockAudio } from './sfx.js'
 import { settings, keep, toggleMute } from './settings.js'
 import { inspectHtml } from './codex.js'
+import { guideHtml } from './guide.js'
 import { advanceBattleClock, assistIndex, nextSpeed, validSpeed } from './farm.js'
 import { letter } from './letters.js'
 import { embers } from './world/data.js'
@@ -647,7 +648,7 @@ $('foeinspect').onclick = () => {
 $('help').onclick = () =>
   openPanel(
     'Field guide',
-    `
+    `${guideHtml()}
   <p>Choose a formation with <b>1–6</b> or tap it. Party members act automatically when all their blue ATB slots fill. <b>Q</b> spends whole slots early for anyone charging. <b>Space</b> pauses.</p>
   <p>The <b>gold bar</b> tracks your chain. The <b>blue bar</b> drains every second. When it runs out your chain drops back to 100%. Each COM strike adds 2.5 seconds. Each RAV spark adds 8 percentage points but barely any time.</p>
   <p>Start with COM + two RAV. Once the blue bar fills, switch to three RAV. Reach ${s.enemy.threshold}% before the hold timer runs out. Stagger freezes the incoming attack for ${s.enemy.stagger}s. Switch to three COM, then brace for the resumed attack.</p>

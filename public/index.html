@@ -5692,6 +5692,126 @@ main.retro #tip {
   }
   var affixBadges = (enemy) => (enemy?.affixes ?? []).map((affix) => `<span class="affix" title="${affix.tip}">${affix.name}</span>`).join("");
 
+  // src/runes.js
+  var RUNE_TIERS = ["minor", "greater", "radiant"];
+  var RUNES = {
+    ashfire: { name: "Ashfire", tip: "Power" },
+    quicksilver: { name: "Quicksilver", tip: "Speed and ATB" },
+    aegis: { name: "Aegis", tip: "Max HP" },
+    fracture: { name: "Fracture", tip: "Stagger" },
+    leech: { name: "Leech", tip: "Sustain" },
+    resonance: { name: "Resonance", tip: "Ember synergy" },
+    gilded: { name: "Gilded", tip: "Coins and shards" }
+  };
+  var TIER_SCALE = { minor: 1, greater: 2, radiant: 3 };
+  var RUNE_KEYS = Object.keys(RUNES);
+  var runeId = (key2, tier) => `${key2}:${tier}`;
+  function parseRune(id) {
+    const [key2, tier] = String(id ?? "").split(":");
+    if (!RUNES[key2] || !RUNE_TIERS.includes(tier)) return null;
+    return { key: key2, tier, id: runeId(key2, tier) };
+  }
+  function runeName(id) {
+    const rune = parseRune(id);
+    if (!rune) return "Empty";
+    return `${rune.tier[0].toUpperCase()}${rune.tier.slice(1)} ${RUNES[rune.key].name}`;
+  }
+  function socketCount(item) {
+    if (item?.rarity === "mythic") return 2;
+    if (item?.rarity === "rare") return 1;
+    return 0;
+  }
+  function validRunes(item) {
+    if (item?.runes == null) return true;
+    if (!Array.isArray(item.runes) || item.runes.length > socketCount(item)) return false;
+    return item.runes.every((id) => id == null || !!parseRune(id));
+  }
+  function normalizeRunes(item) {
+    const n = socketCount(item);
+    const kept = Array.isArray(item.runes) ? item.runes.filter((id) => id == null || parseRune(id)).slice(0, n) : [];
+    while (kept.length < n) kept.push(null);
+    item.runes = kept;
+    return item;
+  }
+  function runeMods(id) {
+    const rune = parseRune(id);
+    if (!rune) return null;
+    const n = TIER_SCALE[rune.tier];
+    if (rune.key === "ashfire") return { atk: 3 * n, name: runeName(id) };
+    if (rune.key === "quicksilver") return { chg: 2 * n, name: runeName(id) };
+    if (rune.key === "aegis") return { hp: 18 * n, name: runeName(id) };
+    if (rune.key === "fracture") return { stagger: 0.3 * n, name: runeName(id) };
+    if (rune.key === "leech") return { mend: 2 * n, name: runeName(id) };
+    if (rune.key === "resonance") return { chain: 0.03 * n, name: runeName(id) };
+    if (rune.key === "gilded") return { purse: 0.02 * n, name: runeName(id) };
+    return null;
+  }
+  function addRune(save2, id, n = 1) {
+    if (!parseRune(id)) return save2;
+    save2.runes ??= {};
+    save2.runes[id] = (save2.runes[id] ?? 0) + n;
+    return save2;
+  }
+  function validRuneBag(raw) {
+    const bag = {};
+    if (!raw || typeof raw !== "object") return bag;
+    for (const [id, n] of Object.entries(raw)) {
+      if (parseRune(id) && Number.isInteger(n) && n > 0) bag[id] = Math.min(99, n);
+    }
+    return bag;
+  }
+  function rollRune({ seed = 1, depth = 0, boss: boss2 = false } = {}) {
+    const n = (Number(seed) >>> 0) + depth * 17 + (boss2 ? 9 : 0);
+    const key2 = RUNE_KEYS[n % RUNE_KEYS.length];
+    const tier = depth >= 8 || boss2 && depth >= 6 ? "greater" : "minor";
+    return runeId(key2, tier);
+  }
+  function socketRune(save2, itemId, slot, rune) {
+    const item = (save2.loot ?? []).find((piece) => piece.id === itemId);
+    if (!item || !parseRune(rune) || (save2.runes?.[rune] ?? 0) < 1) return false;
+    normalizeRunes(item);
+    if (slot < 0 || slot >= item.runes.length || item.runes[slot]) return false;
+    item.runes[slot] = rune;
+    save2.runes[rune]--;
+    if (!save2.runes[rune]) delete save2.runes[rune];
+    return true;
+  }
+  function unsocketRune(save2, itemId, slot) {
+    const item = (save2.loot ?? []).find((piece) => piece.id === itemId);
+    if (!item) return false;
+    normalizeRunes(item);
+    const rune = item.runes[slot];
+    if (!rune) return false;
+    item.runes[slot] = null;
+    addRune(save2, rune);
+    return true;
+  }
+  function fuseRunes(save2, id) {
+    const rune = parseRune(id);
+    if (!rune || rune.tier === "radiant" || (save2.runes?.[id] ?? 0) < 3) return false;
+    save2.runes[id] -= 3;
+    if (!save2.runes[id]) delete save2.runes[id];
+    const next = runeId(rune.key, rune.tier === "minor" ? "greater" : "radiant");
+    addRune(save2, next);
+    return next;
+  }
+  function gildedBonus(save2) {
+    let bonus = 0;
+    for (const worn of Object.values(save2.wornLoot ?? {})) {
+      for (const slot of ["weapon", "armor", "relic"]) {
+        const item = (save2.loot ?? []).find((piece) => piece.id === worn?.[slot]);
+        for (const id of item?.runes ?? []) {
+          const rune = parseRune(id);
+          if (rune?.key === "gilded") bonus += 0.02 * TIER_SCALE[rune.tier];
+        }
+      }
+    }
+    return bonus;
+  }
+  function runeCodexHtml() {
+    return Object.entries(RUNES).map(([key2, rune]) => `<div class="codex-row"><b>${rune.name}</b><span>${rune.tip}. Minor, Greater, and Radiant. Three identical Runes fuse into the next tier.</span></div>`).join("");
+  }
+
   // src/loot.js
   var SLOTS = { weapon: "Weapon", armor: "Armor", relic: "Relic" };
   var RARITY = {
@@ -5897,12 +6017,13 @@ main.retro #tip {
     if (item.rarity === "mythic" && (item.temper | 0) >= 5) addMods(mods, MYTHIC_TEMPER);
     if (item.set) mods.traits.push(item.set);
     if (item.temper) mods.traits.push("Tempered +" + item.temper);
+    for (const id of item.runes ?? []) addMods(mods, runeMods(id));
     return mods;
   }
   function validItem(item) {
     return item && typeof item === "object" && typeof item.id === "string" && item.id.length > 0 && item.id.length < 40 && Object.hasOwn(SLOTS, item.slot) && Object.hasOwn(RARITY, item.rarity) && Number.isInteger(item.ilvl) && item.ilvl >= 1 && item.ilvl <= MAX_ILVL && typeof item.name === "string" && Array.isArray(item.affixes) && item.affixes.length <= 4 && item.affixes.every(
       (a) => a && Object.hasOwn(AFFIXES, a.key) && Number.isFinite(a.value) && (a.key !== "fit" || ROLES.includes(a.role)) && (a.key !== "begin" || BUFFS.includes(a.buff))
-    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string") && (item.locked == null || item.locked === true || item.locked === false) && (item.temper == null || Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5) && (item.affixLock == null || Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4);
+    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string") && (item.locked == null || item.locked === true || item.locked === false) && (item.temper == null || Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5) && (item.affixLock == null || Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4) && validRunes(item);
   }
   function rarityWeights(depth = 0, boss2 = false, mythicBonus = 0) {
     const d = Math.max(0, Math.min(10, depth | 0));
@@ -5984,6 +6105,7 @@ main.retro #tip {
     next.ilvl = item.ilvl;
     if (item.locked) next.locked = true;
     if (item.temper) next.temper = item.temper;
+    if (item.runes) next.runes = [...item.runes];
     if (Number.isInteger(item.affixLock) && item.affixes[item.affixLock]) {
       const kept = structuredClone(item.affixes[item.affixLock]);
       const used = /* @__PURE__ */ new Set([kept.key]);
@@ -6008,12 +6130,14 @@ main.retro #tip {
     const next = structuredClone(item);
     next.slot = slot;
     if (!next.unique) next.name = NAMES[slot][next.rarity];
+    if (item.runes) next.runes = [...item.runes];
     return next;
   }
   function upgradeItem(item, seed = 1) {
     if (!validItem(item) || item.ilvl >= MAX_ILVL) return null;
     const next = structuredClone(item);
     next.ilvl++;
+    if (item.runes) next.runes = [...item.runes];
     const rand = typeof seed === "function" ? seed : rng2(seed);
     const rare = { common: 0, uncommon: 1, rare: 2, mythic: 3 }[next.rarity];
     next.affixes = next.affixes.map((affix) => {
@@ -6069,6 +6193,7 @@ main.retro #tip {
     if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip);
     if (item.rarity === "mythic" && (item.temper | 0) >= 5) bits.push(MYTHIC_TEMPER.tip);
     if (item.set) bits.push("Set: " + item.set);
+    for (const id of item.runes ?? []) if (id) bits.push(runeName(id));
     return bits.join(" \xB7 ");
   }
   function emptyWornLoot(ids) {
@@ -7891,6 +8016,7 @@ main.retro #tip {
     depth: 0,
     lootSeq: 1,
     loot: [],
+    runes: {},
     wornLoot: emptyWornLoot(order),
     specs: emptySpecs(order),
     sockets: emptySockets(order),
@@ -8118,6 +8244,7 @@ main.retro #tip {
     save2.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0;
     save2.lootSeq = Number.isFinite(raw.lootSeq) ? Math.max(1, Math.min(1e6, Math.round(raw.lootSeq))) : 1;
     save2.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : [];
+    for (const item of save2.loot) normalizeRunes(item);
     if (raw.embers && typeof raw.embers === "object") {
       save2.embers = {};
       for (const [k, who] of Object.entries(raw.embers)) if (typeof who === "string" && order.includes(who)) save2.embers[k] = who;
@@ -8135,6 +8262,8 @@ main.retro #tip {
     save2.runs = validRuns(raw.runs);
     save2.gauntletRecords = validRecords(raw.gauntletRecords);
     save2.mastery = validMastery(raw.mastery);
+    save2.runes = validRuneBag(raw.runes);
+    for (const item of save2.loot) normalizeRunes(item);
     for (const id of order) {
       for (const pack2 of save2.loadouts[id]) {
         if (!pack2) continue;
@@ -8148,8 +8277,9 @@ main.retro #tip {
   function harvest(save2, s2, n, ids) {
     const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
     const bonus = masteryBonus(save2);
-    const coins = Math.round(depthCoins(12 + levelAt(s2, n) * 4 + (stops[s2].nodes[n].type === "boss" ? 20 : 0), depth) * (1 + bonus.coins));
-    const shards = Math.round(depthShards(depth) * (1 + bonus.shards));
+    const gilded = gildedBonus(save2);
+    const coins = Math.round(depthCoins(12 + levelAt(s2, n) * 4 + (stops[s2].nodes[n].type === "boss" ? 20 : 0), depth) * (1 + bonus.coins + gilded));
+    const shards = Math.round(depthShards(depth) * (1 + bonus.shards + gilded));
     const next = { ...save2, coins: (save2.coins ?? 0) + coins, shards: (save2.shards ?? 0) + shards, loot: [...save2.loot ?? []] };
     let loot = null;
     if (next.loot.length < BAG) {
@@ -8166,7 +8296,13 @@ main.retro #tip {
       });
       if (loot) next.loot.push(loot);
     }
-    return { save: next, coins, loot };
+    const boss2 = stops[s2].nodes[n].type === "boss";
+    if (boss2 || depth >= 2) {
+      const rune = rollRune({ seed: (next.lootSeq ?? 1) * 41 + s2 * 7 + n + depth, depth, boss: boss2 });
+      addRune(next, rune);
+      next.runeDrop = rune;
+    }
+    return { save: next, coins, loot, rune: next.runeDrop ?? null };
   }
   function wearLoot(save2, id, slot, itemId) {
     if (!order.includes(id) || !["weapon", "armor", "relic"].includes(slot)) return save2;
@@ -8391,6 +8527,7 @@ main.retro #tip {
     runs: [],
     gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
     mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
+    runes: {},
     grace: 12,
     lamp: null,
     level: "standard",
@@ -8500,16 +8637,22 @@ main.retro #tip {
     const purse = Math.max(0, ...save2.party.map((id) => fighter2(save2, id).purse));
     const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
     const bonus = masteryBonus(save2);
-    const coins = Math.round(depthCoins(Math.round(f.coins * (1 + purse)), depth) * (1 + bonus.coins));
+    const gilded = gildedBonus(save2);
+    const coins = Math.round(depthCoins(Math.round(f.coins * (1 + purse)), depth) * (1 + bonus.coins + gilded));
     save2.coins += coins;
-    save2.shards = (save2.shards ?? 0) + Math.round(depthShards(depth) * (1 + bonus.shards));
+    save2.shards = (save2.shards ?? 0) + Math.round(depthShards(depth) * (1 + bonus.shards + gilded));
     const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null;
     if (drop) save2.bag[drop] = (save2.bag[drop] ?? 0) + 1;
     const loot = takeDrop(save2, { foeLevel: f.level, depth, boss: !!f.boss, luck, mythicBonus: bonus.mythic });
+    let rune = null;
+    if (f.boss || depth >= 2) {
+      rune = rollRune({ seed: (save2.lootSeq ?? 1) * 29 + f.level + depth, depth, boss: !!f.boss });
+      addRune(save2, rune);
+    }
     save2.seen[kind] = (save2.seen[kind] ?? 0) + 1;
     keepHp(save2, team);
     for (const g of gains) if (g.to > g.from) save2.hp[g.id] = Math.min(fighter2(save2, g.id).max, save2.hp[g.id] + Math.round(fighter2(save2, g.id).max * 0.3));
-    return { gains, coins, drop, loot };
+    return { gains, coins, drop, loot, rune };
   }
   function takeDrop(save2, { foeLevel: foeLevel2, depth, boss: boss2, luck, mythicBonus = 0 }) {
     if ((save2.loot?.length ?? 0) >= BAG) return null;
@@ -8783,6 +8926,7 @@ main.retro #tip {
     save2.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0;
     save2.lootSeq = Math.round(num2(raw.lootSeq, 1, 1e6) ?? 1);
     save2.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : [];
+    for (const item of save2.loot) normalizeRunes(item);
     const ids = new Set(save2.loot.map((x) => x.id));
     for (const id of people) {
       save2.specs[id] = validTaken(id, raw.specs?.[id]);
@@ -8803,6 +8947,8 @@ main.retro #tip {
     save2.runs = validRuns(raw.runs);
     save2.gauntletRecords = validRecords(raw.gauntletRecords);
     save2.mastery = validMastery(raw.mastery);
+    save2.runes = validRuneBag(raw.runes);
+    for (const item of save2.loot) normalizeRunes(item);
     for (const id of people) {
       for (const pack2 of save2.loadouts[id]) {
         if (!pack2) continue;
@@ -9325,7 +9471,8 @@ main.retro #tip {
     ["resonance", "Ember Resonance"],
     ["depth", "Depth & Affixes"],
     ["capstones", "Spec Capstones"],
-    ["bestiary", "Bestiary"]
+    ["bestiary", "Bestiary"],
+    ["runes", "Runes"]
   ];
   function ownedUniques(save2) {
     return new Set((save2?.loot ?? []).map((item) => item.unique).filter(Boolean));
@@ -9401,6 +9548,7 @@ main.retro #tip {
       const affixes = Object.values(FOE_AFFIXES).map((affix) => `<div class="codex-row"><b>${affix.name}</b><span>${affix.tip}</span></div>`).join("");
       return rows2 + affixes;
     }
+    if (tab === "runes") return runeCodexHtml();
     if (tab === "bestiary") return bestiaryHtml(depth);
     if (tab === "capstones") {
       return order.map((id) => {
@@ -9519,13 +9667,22 @@ main.retro #tip {
     <button data-do="applyoptimize">Apply</button>`;
   }
 
+  // src/guide.js
+  function guideHtml() {
+    return `<h2>Guide</h2>
+    <p><b>1\u20136</b> Paradigm shift \xB7 <b>R</b> Battle speed \xB7 <b>F</b> Focus \xB7 <b>Q</b> Fire early \xB7 <b>G</b> Sentry \xB7 <b>E</b> Break \xB7 <b>Esc</b> Close \xB7 <b>?</b> This guide</p>
+    <p>Specs spend points on Virtue, Sin, and feats. The Forge rerolls, tempers, and sockets Ember Runes. Rare gear has 1 socket, Mythic gear has 2. Three identical Runes fuse upward.</p>
+    <p>Depth 0 is the fight as written. Depth 2\u201310 adds enemy affixes and better rewards. Ascension at level 20 keeps a permanent stack. The Gauntlet is eight bosses in a row. Bounties pay for wins, staggers, and dummy runs. The Target Dummy scores the current build.</p>`;
+  }
+
   // src/shop.js
   var SHOP = {
     pouch: { name: "Shard Pouch", coins: 36, shards: 2, tip: "Two salvage shards for the Forge." },
     token: { name: "Set Token", coins: 90, tip: "Converts a set piece to another slot." },
     weapon: { name: "Mystery Weapon", coins: 64, slot: "weapon" },
     armor: { name: "Mystery Armor", coins: 64, slot: "armor" },
-    relic: { name: "Mystery Charm", coins: 64, slot: "relic" }
+    relic: { name: "Mystery Charm", coins: 64, slot: "relic" },
+    runepouch: { name: "Rune Pouch", coins: 48, tip: "One Minor Ember Rune." }
   };
   function shopCost(key2, { depth = 0, terrace = 0 } = {}) {
     const item = SHOP[key2];
@@ -9551,6 +9708,11 @@ main.retro #tip {
     if (key2 === "token") {
       save2.setTokens = (save2.setTokens ?? 0) + 1;
       return { ok: true, text: `Bought ${item.name}.` };
+    }
+    if (key2 === "runepouch") {
+      const rune = rollRune({ seed, depth, boss: false });
+      addRune(save2, rune);
+      return { ok: true, text: `Bought ${item.name}. ${runeName(rune)}.` };
     }
     const seq = save2.lootSeq ?? 1;
     save2.lootSeq = seq + 1;
@@ -11984,6 +12146,11 @@ main.retro #tip {
     }
     save2.coins = Math.max(save2.coins ?? 0, 500);
     save2.shards = Math.max(save2.shards ?? 0, 40);
+    save2.runes = { ...save2.runes ?? {}, "ashfire:minor": 2, "aegis:minor": 1 };
+    for (const item of save2.loot ?? []) {
+      if (item.rarity !== "mythic" || item.slot !== "weapon") continue;
+      item.runes = ["ashfire:minor", item.runes?.[1] ?? null];
+    }
     return save2;
   }
   function applyPreset(save2, ids, preset, level, seed0) {
@@ -12005,6 +12172,10 @@ main.retro #tip {
     }
     save2.specs = emptySpecs(ids);
     Object.assign(save2, kit(ids, Math.min(CAP, level + 2), "mythic", seed0 + 90));
+    save2.runes = { "ashfire:minor": 2, "aegis:minor": 1 };
+    for (const item of save2.loot ?? []) {
+      if (item.rarity === "mythic" && item.slot === "weapon") item.runes = ["ashfire:minor", null];
+    }
     save2.coins = Math.max(save2.coins ?? 0, 400 + level * 30);
     save2.shards = 20 + level * 2;
     return save2;
@@ -12673,7 +12844,7 @@ main.retro #tip {
   };
   $("help").onclick = () => openPanel(
     "Field guide",
-    `
+    `${guideHtml()}
   <p>Choose a formation with <b>1\u20136</b> or tap it. Party members act automatically when all their blue ATB slots fill. <b>Q</b> spends whole slots early for anyone charging. <b>Space</b> pauses.</p>
   <p>The <b>gold bar</b> tracks your chain. The <b>blue bar</b> drains every second. When it runs out your chain drops back to 100%. Each COM strike adds 2.5 seconds. Each RAV spark adds 8 percentage points but barely any time.</p>
   <p>Start with COM + two RAV. Once the blue bar fills, switch to three RAV. Reach ${s.enemy.threshold}% before the hold timer runs out. Stagger freezes the incoming attack for ${s.enemy.stagger}s. Switch to three COM, then brace for the resumed attack.</p>
@@ -14743,6 +14914,7 @@ main.retro #tip {
       runs: climb.runs ?? rpg2.runs,
       gauntletRecords: climb.gauntletRecords ?? rpg2.gauntletRecords,
       mastery: climb.mastery ?? rpg2.mastery,
+      runes: climb.runes ?? rpg2.runes,
       level: climb.level ?? rpg2.level,
       decks: { ...rpg2.decks, ...climb.decks },
       deckStart: { ...rpg2.deckStart ?? {}, ...climb.deckStart ?? {} },
@@ -14864,7 +15036,7 @@ main.retro #tip {
     g.purse && "+50% coins",
     ...Object.entries(g.begin ?? {}).map(([k, v]) => `opens with ${k[0].toUpperCase() + k.slice(1)}, ${v}s`)
   ].filter(Boolean).join(" \xB7 ");
-  var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", bounties: "Bounties", relics: "Relics", mastery: "Mastery", camp: "Camp", codex: "Codex", runs: "Runs", sheet: "Sheet", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
+  var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", bounties: "Bounties", relics: "Relics", mastery: "Mastery", camp: "Camp", guide: "Guide", codex: "Codex", runs: "Runs", sheet: "Sheet", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
   var pct = (n) => Math.round(n * 100) + "%";
   var lootLine = (item) => item ? `<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
   var esc2 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
@@ -14995,6 +15167,7 @@ main.retro #tip {
         }).join("");
         return `${people2()}<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} salvage shards \xB7 ${save2.setTokens ?? 0} set tokens. Compare against ${names3[who]}\u2019s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}</div>
+        <p class="fine">${Object.entries(save2.runes ?? {}).map(([id, n]) => `${runeName(id)} \xD7${n}`).join(" \xB7 ") || "No loose Runes."} ${Object.entries(save2.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join("")}</p>
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -15017,6 +15190,7 @@ main.retro #tip {
                   <button data-do="temper" data-item="${item.id}" data-k="temper-${item.id}" ${(item.temper | 0) >= 5 ? "disabled" : ""}>Temper +${(item.temper | 0) + 1} \xB7 ${temper.shards}s</button>
                   ${item.set ? Object.keys(SLOTS).filter((slot2) => slot2 !== item.slot).map((slot2) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot2}" data-k="convert-${item.id}-${slot2}" ${convertible ? "" : "disabled"}>To ${SLOTS[slot2]} \xB7 ${(save2.setTokens ?? 0) >= 1 ? "1 token" : convert.coins + "c +" + convert.shards + "s"}${convertible ? "" : " \xB7 needs spare or token"}</button>`).join("") : ""}
                   <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? "disabled" : ""}>Salvage</button>
+                  ${socketCount(item) ? (item.runes ?? []).map((rune, slot2) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot2}" data-k="pull-${item.id}-${slot2}">Unsocket ${runeName(rune)}</button>` : Object.keys(save2.runes ?? {}).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot2}" data-rune="${id}" data-k="set-${item.id}-${slot2}-${id}">Socket ${runeName(id)}</button>`).join("")).join("") : ""}
                 </div></div>`;
         }).join("") || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'}`;
       },
@@ -15029,8 +15203,11 @@ main.retro #tip {
         };
         return `<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} shards \xB7 ${save2.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
         <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
-        <div class="who">${ware("pouch")}${ware("token")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
+        <div class="who">${ware("pouch")}${ware("token")}${ware("runepouch")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
         ${relicNote2 ? `<p class="fine">${relicNote2}</p>` : ""}`;
+      },
+      guide() {
+        return guideHtml();
       },
       mastery() {
         return masteryHtml(save2);
@@ -15300,6 +15477,21 @@ main.retro #tip {
         },
         autosalvage: (b2) => {
           keep("autoSalvage", b2.dataset.filter);
+        },
+        setrune: (b2) => {
+          const ok = socketRune(save2, b2.dataset.item, +b2.dataset.slot, b2.dataset.rune);
+          ctx2.changed();
+          return ok ? "effect" : false;
+        },
+        pullrune: (b2) => {
+          const ok = unsocketRune(save2, b2.dataset.item, +b2.dataset.slot);
+          ctx2.changed();
+          return ok ? "effect" : false;
+        },
+        fuse: (b2) => {
+          const ok = fuseRunes(save2, b2.dataset.rune);
+          ctx2.changed();
+          return ok ? "effect" : false;
         },
         salvage: (b2) => {
           const ok = salvageLoot2(save2, b2.dataset.item);
@@ -15878,7 +16070,7 @@ main.retro #tip {
       sheet2.hidden = false;
       sheet2.className = "sheet tally";
       sheet2.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? "Level up!" : "Victory"}</h2>${rows2}
-      <p class="coins">+${won.coins} coins${won.drop ? " \xB7 " + nameOf(won.drop) : ""}${won.loot ? ` \xB7 ${won.loot.name}` : ""}${won.salvaged ? ` \xB7 ${won.salvaged.text}` : ""}</p>
+      <p class="coins">+${won.coins} coins${won.drop ? " \xB7 " + nameOf(won.drop) : ""}${won.loot ? ` \xB7 ${won.loot.name}` : ""}${won.rune ? ` \xB7 ${won.rune}` : ""}${won.salvaged ? ` \xB7 ${won.salvaged.text}` : ""}</p>
       ${breakdownHtml(save2.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names2[id]).join(" and ")} can choose a vow. Open the menu.</p>` : ""}
       <button class="done">Continue</button></div>`;
@@ -16309,6 +16501,11 @@ main.retro #tip {
         return;
       }
       if (ev.repeat && ev.key !== "x") return ev.preventDefault();
+      if (ev.key === "?" && !ev.target.matches?.("input, textarea, select")) {
+        ev.preventDefault();
+        panel(menu, "guide");
+        return;
+      }
       if (["Enter", " ", "z", "Z", "e", "E"].includes(ev.key)) {
         ev.preventDefault();
         confirm();
@@ -16898,7 +17095,7 @@ main.retro #tip {
     show(
       "map",
       `${masteryBanner2}<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="guide">Guide</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -16925,6 +17122,7 @@ main.retro #tip {
         settings: () => options(() => map(at2)),
         party: () => party2(() => map(at2)),
         mastery: () => masteryPanel(() => map(at2)),
+        guide: () => guidePanel(() => map(at2)),
         bounties: () => bounties(() => map(at2)),
         codex: () => codex(() => map(at2)),
         runs: () => runs(() => map(at2)),
@@ -17018,6 +17216,8 @@ main.retro #tip {
         }
         gauntletRun.time += state.time;
         recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }));
+        const rune = rollRune({ seed: (next.lootSeq ?? 1) * 13 + gauntletRun.wave + gauntletRun.depth, depth: gauntletRun.depth, boss: true });
+        addRune(next, rune);
         const last3 = gauntletRun.wave + 1 >= waves.length;
         noteGauntlet(next, { wave: gauntletRun.wave + 1, depth: gauntletRun.depth, cleared: last3, seconds: gauntletRun.time });
         const unlocked = noteMastery(next, { win: true, depth: gauntletRun.depth, staggers: state.stats?.staggers ?? 0, boss: true, ids: save.party });
@@ -17115,7 +17315,7 @@ main.retro #tip {
     <div class="sheet bounty-sheet"><h2>Relic shop</h2>
     <p>${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards \xB7 ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
     <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
-    <div class="choices">${ware("pouch")}${ware("token")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
+    <div class="choices">${ware("pouch")}${ware("token")}${ware("runepouch")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
     ${relicNote ? `<p class="fine">${relicNote}</p>` : ""}</div>`,
       {
         back,
@@ -17251,6 +17451,21 @@ main.retro #tip {
           store(lockAffix(save, el.dataset.item, +el.dataset.affix));
           party2(back, id);
         },
+        socket: (el) => {
+          const next = structuredClone(save);
+          if (socketRune(next, el.dataset.item, +el.dataset.slot, el.dataset.rune)) store(next);
+          party2(back, id);
+        },
+        unsocket: (el) => {
+          const next = structuredClone(save);
+          if (unsocketRune(next, el.dataset.item, +el.dataset.slot)) store(next);
+          party2(back, id);
+        },
+        fuse: (el) => {
+          const next = structuredClone(save);
+          if (fuseRunes(next, el.dataset.rune)) store(next);
+          party2(back, id);
+        },
         temper: (el) => {
           store(temperLoot(save, el.dataset.item));
           const unlocked = noteMastery(save, {});
@@ -17382,6 +17597,19 @@ main.retro #tip {
     const section = screen.querySelector(".pages section");
     if (section) section.scrollTop = keep2;
   }
+  function runeForgeHtml(save2, item) {
+    const slots2 = socketCount(item);
+    if (!slots2) return "";
+    const runes = item.runes ?? Array.from({ length: slots2 }, () => null);
+    const bag = Object.entries(save2.runes ?? {}).filter(([, n]) => n > 0);
+    return `<div class="fine">Runes ${runes.map((id, slot) => id ? `<button data-do="unsocket" data-item="${item.id}" data-slot="${slot}">Unsocket ${runeName(id)}</button>` : `<span>Empty ${slot + 1}</span> ${bag.map(([rune]) => `<button data-do="socket" data-item="${item.id}" data-slot="${slot}" data-rune="${rune}">Socket ${runeName(rune)}</button>`).join("")}`).join(" \xB7 ")}</div>`;
+  }
+  function fuseHtml(save2) {
+    return Object.entries(save2.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}">Fuse 3 ${runeName(id)}</button>`).join("");
+  }
+  function guidePanel(back) {
+    show("party", `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet">${guideHtml()}</div>`, { back }, back);
+  }
   function climbBuild(id) {
     const p = fighter(save, id);
     const sheet2 = sheetOf(p);
@@ -17422,7 +17650,8 @@ main.retro #tip {
         <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
         <button data-do="temper" data-item="${item.id}" ${(item.temper | 0) >= 5 ? "disabled" : ""}>Temper +${(item.temper | 0) + 1} \xB7 ${temper.shards}s</button>
         ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" ${convertible ? "" : "disabled"}>To ${SLOTS[slot]} \xB7 ${(save.setTokens ?? 0) >= 1 ? "1 token" : convert.coins + "c +" + convert.shards + "s"}${convertible ? "" : " \xB7 needs spare or token"}</button>`).join("") : ""}
-        <button data-do="salvage" data-item="${item.id}" ${item.locked || worn2 ? "disabled" : ""}>Salvage</button></div>`;
+        <button data-do="salvage" data-item="${item.id}" ${item.locked || worn2 ? "disabled" : ""}>Salvage</button>
+        ${runeForgeHtml(save, item)}</div>`;
     }).join("");
     const bulk = BULK_RARITIES.map((rarity) => {
       const plan = bulkSalvagePlan(save, rarity);
@@ -17470,6 +17699,7 @@ main.retro #tip {
     ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
     <div class="choices">${bulk}</div>
+    <p class="fine">${Object.entries(save.runes ?? {}).map(([id2, n]) => `${runeName(id2)} \xD7${n}`).join(" \xB7 ") || "No loose Runes."} ${fuseHtml(save)}</p>
     <h3>Auto-salvage</h3>
     <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
     <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -17490,7 +17720,7 @@ main.retro #tip {
         <b>${cast[g.id].name}<small>${g.fought ? "" : "watched"}</small></b><div class="xp"><u style="--from:${start * 100}%;width:${part2(g.after, g.to) * 100}%"></u></div>
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ""}</div>`;
       }).join("")}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` \xB7 ${haul.loot.name}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>` : ""}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` \xB7 ${haul.loot.name}` : ""}${haul.rune ? ` \xB7 ${runeName(haul.rune)}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>` : ""}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
       { next: done, party: () => party2(() => spoils2(gains, opened, done, haul)) },
@@ -17863,6 +18093,10 @@ main.retro #tip {
       ev.preventDefault();
       if (!ev.repeat) screen.querySelector(".press").click();
       return;
+    }
+    if (ev.key === "?" && !ev.target.matches?.("input, textarea, select")) {
+      ev.preventDefault();
+      return guidePanel(() => map());
     }
     if (ev.key === "Escape" && escape2) {
       ev.preventDefault();

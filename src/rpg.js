@@ -95,6 +95,7 @@ export function fromClimb(rpg, climb) {
     runs: climb.runs ?? rpg.runs,
     gauntletRecords: climb.gauntletRecords ?? rpg.gauntletRecords,
     mastery: climb.mastery ?? rpg.mastery,
+    runes: climb.runes ?? rpg.runes,
     level: climb.level ?? rpg.level,
     decks: { ...rpg.decks, ...climb.decks },
     deckStart: { ...(rpg.deckStart ?? {}), ...(climb.deckStart ?? {}) },

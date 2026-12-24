@@ -74,6 +74,8 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Mastery is on Saltfoot, the climb map, and the Build Sheet. Fourteen milestones unlock small permanent bonuses to coins, shards, power, HP, or Mythic weight. Progress stays on the RPG save, Playtest keeps it off the main save, and a new unlock shows a short banner. A save with no Mastery leaves Depth 0 fights and rewards unchanged.
 - The paradigm deck editor can fill a legal deck from Balanced Push, Stagger Rush, Boss Survival, All-Out Burst, or Debuff Engine, using only roles the current party has learned.
 - Saltfoot Camp gives each met member of the Seven a short line that follows Virtue, Sin, an even build, or Ascension.
+- Rare gear has 1 Ember Rune socket and Mythic gear has 2. Common and Uncommon have none. Runes drop from bosses, Depth 2+ fights, and Gauntlet waves, and the Relic shop sells a Rune Pouch. The Forge sockets and unsockets with no penalty, and fuses 3 identical Runes into the next tier. Rune bonuses feed the Build Sheet, Party Matrix, and Target Dummy. Old saves and SL1 build codes still load.
+- Guide, or ?, opens controls and a one-screen overview of Specs, Forge and Runes, Depth, Ascension, Gauntlet, Bounties, and the Target Dummy from Saltfoot, the climb map, and combat.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

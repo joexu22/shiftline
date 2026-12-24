@@ -63,6 +63,8 @@ import { codexHtml, codexTabs, inspectHtml } from './codex.js'
 import { applyOptimize, optimizeHtml, previewOptimize } from './optimize.js'
 import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.js'
 import { templateDeck } from './paradigm.js'
+import { addRune, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
+import { guideHtml } from './guide.js'
 import { SHOP, buyShop, oddsTip, shopCost } from './shop.js'
 import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from './codes.js'
@@ -490,7 +492,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
   show(
     'map',
     `${masteryBanner}<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="guide">Guide</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -517,6 +519,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       settings: () => options(() => map(at)),
       party: () => party(() => map(at)),
       mastery: () => masteryPanel(() => map(at)),
+      guide: () => guidePanel(() => map(at)),
       bounties: () => bounties(() => map(at)),
       codex: () => codex(() => map(at)),
       runs: () => runs(() => map(at)),
@@ -612,6 +615,8 @@ function gauntletFight() {
       }
       gauntletRun.time += state.time
       recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }))
+      const rune = rollRune({ seed: (next.lootSeq ?? 1) * 13 + gauntletRun.wave + gauntletRun.depth, depth: gauntletRun.depth, boss: true })
+      addRune(next, rune)
       const last = gauntletRun.wave + 1 >= waves.length
       noteGauntlet(next, { wave: gauntletRun.wave + 1, depth: gauntletRun.depth, cleared: last, seconds: gauntletRun.time })
       const unlocked = noteMastery(next, { win: true, depth: gauntletRun.depth, staggers: state.stats?.staggers ?? 0, boss: true, ids: save.party })
@@ -709,7 +714,7 @@ function relics(back) {
     <div class="sheet bounty-sheet"><h2>Relic shop</h2>
     <p>${save.coins ?? 0} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
     <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
-    <div class="choices">${ware('pouch')}${ware('token')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
+    <div class="choices">${ware('pouch')}${ware('token')}${ware('runepouch')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
     ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}</div>`,
     {
       back,
@@ -855,6 +860,21 @@ function party(back, id = met(save)[0]) {
         store(lockAffix(save, el.dataset.item, +el.dataset.affix))
         party(back, id)
       },
+      socket: (el) => {
+        const next = structuredClone(save)
+        if (socketRune(next, el.dataset.item, +el.dataset.slot, el.dataset.rune)) store(next)
+        party(back, id)
+      },
+      unsocket: (el) => {
+        const next = structuredClone(save)
+        if (unsocketRune(next, el.dataset.item, +el.dataset.slot)) store(next)
+        party(back, id)
+      },
+      fuse: (el) => {
+        const next = structuredClone(save)
+        if (fuseRunes(next, el.dataset.rune)) store(next)
+        party(back, id)
+      },
       temper: (el) => {
         store(temperLoot(save, el.dataset.item))
         const unlocked = noteMastery(save, {})
@@ -986,6 +1006,19 @@ function party(back, id = met(save)[0]) {
   const section = screen.querySelector('.pages section')
   if (section) section.scrollTop = keep
 }
+function runeForgeHtml(save, item) {
+  const slots = socketCount(item)
+  if (!slots) return ''
+  const runes = item.runes ?? Array.from({ length: slots }, () => null)
+  const bag = Object.entries(save.runes ?? {}).filter(([, n]) => n > 0)
+  return `<div class="fine">Runes ${runes.map((id, slot) => id ? `<button data-do="unsocket" data-item="${item.id}" data-slot="${slot}">Unsocket ${runeName(id)}</button>` : `<span>Empty ${slot + 1}</span> ${bag.map(([rune]) => `<button data-do="socket" data-item="${item.id}" data-slot="${slot}" data-rune="${rune}">Socket ${runeName(rune)}</button>`).join('')}`).join(' · ')}</div>`
+}
+function fuseHtml(save) {
+  return Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}">Fuse 3 ${runeName(id)}</button>`).join('')
+}
+function guidePanel(back) {
+  show('party', `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet">${guideHtml()}</div>`, { back }, back)
+}
 function climbBuild(id) {
   const p = fighter(save, id)
   const sheet = sheetOf(p)
@@ -1034,7 +1067,8 @@ function climbBuild(id) {
         <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
         <button data-do="temper" data-item="${item.id}" ${(item.temper | 0) >= 5 ? 'disabled' : ''}>Temper +${(item.temper | 0) + 1} · ${temper.shards}s</button>
         ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
-        <button data-do="salvage" data-item="${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button></div>`
+        <button data-do="salvage" data-item="${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button>
+        ${runeForgeHtml(save, item)}</div>`
     })
     .join('')
   const bulk = BULK_RARITIES.map((rarity) => {
@@ -1083,6 +1117,7 @@ function climbBuild(id) {
     ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
     <div class="choices">${bulk}</div>
+    <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${fuseHtml(save)}</p>
     <h3>Auto-salvage</h3>
     <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
     <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -1107,7 +1142,7 @@ function spoils(gains, opened, done, haul = null) {
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ''}</div>`
       })
       .join('')}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` · ${haul.loot.name}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>` : ''}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` · ${haul.loot.name}` : ''}${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>` : ''}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
     { next: done, party: () => party(() => spoils(gains, opened, done, haul)) },
@@ -1501,6 +1536,10 @@ document.addEventListener('keydown', (ev) => {
     ev.preventDefault()
     if (!ev.repeat) screen.querySelector('.press').click()
     return
+  }
+  if (ev.key === '?' && !ev.target.matches?.('input, textarea, select')) {
+    ev.preventDefault()
+    return guidePanel(() => map())
   }
   if (ev.key === 'Escape' && escape) {
     ev.preventDefault()

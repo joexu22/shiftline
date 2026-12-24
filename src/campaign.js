@@ -35,6 +35,7 @@ import { claimBounty, emptyBounties, validBounties } from './bounties.js'
 import { validRuns } from './analytics.js'
 import { validRecords } from './gauntlet.js'
 import { validMastery, masteryBonus } from './mastery.js'
+import { validRuneBag, normalizeRunes, rollRune, addRune, gildedBonus } from './runes.js'
 
 const person = (name, home, second, third, max, attack, charge, color, cloth, hair, shadow, look) => ({
   name,
@@ -752,6 +753,7 @@ export const fresh = () => ({
   depth: 0,
   lootSeq: 1,
   loot: [],
+  runes: {},
   wornLoot: emptyWornLoot(order),
   specs: emptySpecs(order),
   sockets: emptySockets(order),
@@ -1001,6 +1003,7 @@ export function restore(text) {
   save.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0
   save.lootSeq = Number.isFinite(raw.lootSeq) ? Math.max(1, Math.min(1e6, Math.round(raw.lootSeq))) : 1
   save.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : []
+  for (const item of save.loot) normalizeRunes(item)
   if (raw.embers && typeof raw.embers === 'object') {
     save.embers = {}
     for (const [k, who] of Object.entries(raw.embers)) if (typeof who === 'string' && order.includes(who)) save.embers[k] = who
@@ -1018,6 +1021,8 @@ export function restore(text) {
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)
   save.mastery = validMastery(raw.mastery)
+  save.runes = validRuneBag(raw.runes)
+  for (const item of save.loot) normalizeRunes(item)
   for (const id of order) {
     for (const pack of save.loadouts[id]) {
       if (!pack) continue
@@ -1032,8 +1037,9 @@ export function restore(text) {
 export function harvest(save, s, n, ids) {
   const depth = DEPTHS.includes(save.depth) ? save.depth : 0
   const bonus = masteryBonus(save)
-  const coins = Math.round(depthCoins(12 + levelAt(s, n) * 4 + (stops[s].nodes[n].type === 'boss' ? 20 : 0), depth) * (1 + bonus.coins))
-  const shards = Math.round(depthShards(depth) * (1 + bonus.shards))
+  const gilded = gildedBonus(save)
+  const coins = Math.round(depthCoins(12 + levelAt(s, n) * 4 + (stops[s].nodes[n].type === 'boss' ? 20 : 0), depth) * (1 + bonus.coins + gilded))
+  const shards = Math.round(depthShards(depth) * (1 + bonus.shards + gilded))
   const next = { ...save, coins: (save.coins ?? 0) + coins, shards: (save.shards ?? 0) + shards, loot: [...(save.loot ?? [])] }
   let loot = null
   if (next.loot.length < BAG) {
@@ -1050,7 +1056,13 @@ export function harvest(save, s, n, ids) {
     })
     if (loot) next.loot.push(loot)
   }
-  return { save: next, coins, loot }
+  const boss = stops[s].nodes[n].type === 'boss'
+  if (boss || depth >= 2) {
+    const rune = rollRune({ seed: (next.lootSeq ?? 1) * 41 + s * 7 + n + depth, depth, boss })
+    addRune(next, rune)
+    next.runeDrop = rune
+  }
+  return { save: next, coins, loot, rune: next.runeDrop ?? null }
 }
 export function wearLoot(save, id, slot, itemId) {
   if (!order.includes(id) || !['weapon', 'armor', 'relic'].includes(slot)) return save

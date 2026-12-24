@@ -7,6 +7,7 @@ import { SETS, RESONANCE } from './sets.js'
 import { FOE_AFFIXES, affixCount } from './foeaffix.js'
 import { TREES } from './specs.js'
 import { cast, order } from './campaign.js'
+import { runeCodexHtml } from './runes.js'
 
 export const CODEX_TABS = [
   ['uniques', 'Mythic Uniques'],
@@ -15,6 +16,7 @@ export const CODEX_TABS = [
   ['depth', 'Depth & Affixes'],
   ['capstones', 'Spec Capstones'],
   ['bestiary', 'Bestiary'],
+  ['runes', 'Runes'],
 ]
 
 export function ownedUniques(save) {
@@ -103,6 +105,7 @@ export function codexHtml(save, tab = 'uniques', depth = 0) {
       .join('')
     return rows + affixes
   }
+  if (tab === 'runes') return runeCodexHtml()
   if (tab === 'bestiary') return bestiaryHtml(depth)
   if (tab === 'capstones') {
     return order

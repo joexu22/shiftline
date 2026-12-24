@@ -19,5 +19,5 @@ export function stationTarget(id, save = {}) {
 }
 
 export function stationsHtml() {
-  return `<nav class="stations" aria-label="Town Stations">${TOWN_STATIONS.map((row) => `<button type="button" data-station="${row.id}">${row.label}</button>`).join('')}</nav>`
+  return `<nav class="stations" aria-label="Town Stations">${TOWN_STATIONS.map((row) => `<button type="button" data-station="${row.id}">${row.label}</button>`).join('')}<button type="button" data-jump-open>Jump</button></nav>`
 }

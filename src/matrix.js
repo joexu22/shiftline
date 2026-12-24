@@ -5,6 +5,7 @@ import { sheetOf } from './build.js'
 import { SETS, wornSetPieces } from './sets.js'
 import { TREES } from './specs.js'
 import { deckStartOf } from './paradigm.js'
+import { synergyChipsHtml } from './synergy.js'
 
 const ROLE_LIST = ['COM', 'RAV', 'SEN', 'MED', 'SYN', 'SAB']
 
@@ -64,12 +65,13 @@ export function partyMatrix(save, ids, fighterOf, deck) {
   return { rows, coverage, alerts, start, startName: deck[start]?.name ?? deck[0]?.name ?? '' }
 }
 
-export function matrixHtml(matrix) {
+export function matrixHtml(matrix, save = null) {
   const head = `<div class="matrix-row head"><span>Fighter</span><span>Lv</span><span>HP</span><span>ATK</span><span>MAG</span><span>DEF</span><span>SPD</span><span>Crit</span><span>Lean</span></div>`
   const rows = matrix.rows
     .map(
       (row) => `<div class="matrix-row"><b>${row.name}</b>${fighterBadges({ home: cast[row.id]?.home, second: cast[row.id]?.second, third: cast[row.id]?.third, virtue: row.virtue, sin: row.sin, ascend: row.ascend }).html}<span>${row.level}${row.ascend ? ' · A' + row.ascend : ''}</span><span>${row.hp}</span><span>${row.atk.toFixed(2)}</span><span>${row.mag.toFixed(2)}</span><span>${row.def.toFixed(2)}</span><span>${row.spd.toFixed(2)}</span><span>${row.crit}%</span><span>${row.lean === 'Virtue' ? 'V' : row.lean === 'Sin' ? 'S' : 'Even'} ${row.virtue}/${row.sin}</span>
-      <small>${Object.entries(row.sets).map(([id, n]) => `${SETS[id]?.name ?? id} ${n}/3`).join(' · ') || 'No set pieces'} · ${row.resonance.join(' · ') || 'No resonance'} · ${row.capstones.join(' · ') || 'No capstone'}</small></div>`,
+      <small>${Object.entries(row.sets).map(([id, n]) => `${SETS[id]?.name ?? id} ${n}/3`).join(' · ') || 'No set pieces'} · ${row.resonance.join(' · ') || 'No resonance'} · ${row.capstones.join(' · ') || 'No capstone'}</small>
+      ${save ? synergyChipsHtml(save, row.id) : ''}</div>`,
     )
     .join('')
   const cover = Object.entries(matrix.coverage)

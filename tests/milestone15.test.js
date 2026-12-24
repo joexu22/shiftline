@@ -65,7 +65,7 @@ test('every playtest entry boots with valid stats', () => {
           const person = climbFighter(save, id)
           assert.ok(person.max > 0 && person.attack > 0, point.id + ' ' + preset + ' ' + id)
         }
-        if (!point.gauntlet && point.id !== 'climb:gate') {
+        if (!point.gauntlet && !point.ember && point.id !== 'climb:gate') {
           const fight = setup(save, point.s, point.n, save.party)
           assert.ok(fight.enemy.max > 0 && fight.team.length === save.party.length, point.id + ' ' + preset)
         }

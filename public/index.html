@@ -2740,6 +2740,42 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
+.synergy-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+.synergy-chip {
+  border: 1px solid #c9b48a;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.jump-palette {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  top: 12vh;
+  transform: translateX(-50%);
+  width: min(420px, calc(100vw - 24px));
+  background: #f4efe4;
+  color: #1c2430;
+  border: 2px solid #1c2430;
+  padding: 12px;
+}
+.jump-palette input {
+  width: 100%;
+  margin: 6px 0 8px;
+}
+.jump-list {
+  display: grid;
+  gap: 4px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.jump-list button.on {
+  outline: 2px solid #c45c26;
+}
 .matrix {
   display: grid;
   gap: 6px;
@@ -10205,6 +10241,34 @@ main.retro #tip {
     };
   }
 
+  // src/synergy.js
+  function activeSynergies(save2, id) {
+    const loot = ["weapon", "armor", "relic"].map((slot) => (save2.loot ?? []).find((item) => item.id === save2.wornLoot?.[id]?.[slot])).filter(Boolean);
+    const chips = [];
+    for (const [setId, n] of Object.entries(wornSetPieces(save2.worn?.[id] ?? {}, loot))) {
+      if (n >= 2) chips.push({ kind: "set", label: `${n}pc ${SETS[setId]?.name ?? setId}` });
+    }
+    const taken = new Set(save2.specs?.[id] ?? []);
+    for (const node of TREES[id]?.nodes ?? []) {
+      if (taken.has(node.id) && (node.id.endsWith("v4") || node.id.endsWith("s5") || node.id.endsWith("f4"))) {
+        chips.push({ kind: "capstone", label: node.name });
+      }
+    }
+    for (const item of loot) {
+      if ((item.temper | 0) >= 5 && IMPRINTS[item.imprint]) chips.push({ kind: "imprint", label: `+5 ${IMPRINTS[item.imprint].name}` });
+      for (const rune of item.runes ?? []) {
+        const parsed = parseRune(rune);
+        if (parsed && (parsed.tier === "greater" || parsed.tier === "radiant")) chips.push({ kind: "rune", label: runeName(rune) });
+      }
+    }
+    return chips;
+  }
+  function synergyChipsHtml(save2, id) {
+    const chips = activeSynergies(save2, id);
+    if (!chips.length) return '<p class="synergy-chips fine">No active synergies yet.</p>';
+    return `<div class="synergy-chips" aria-label="Active synergies">${chips.map((chip) => `<span class="synergy-chip ${chip.kind}">${chip.label}</span>`).join("")}</div>`;
+  }
+
   // src/matrix.js
   var ROLE_LIST = ["COM", "RAV", "SEN", "MED", "SYN", "SAB"];
   function partyMatrix(save2, ids, fighterOf, deck2) {
@@ -10259,11 +10323,12 @@ main.retro #tip {
     const start = deckStartOf(save2, ids);
     return { rows: rows2, coverage, alerts, start, startName: deck2[start]?.name ?? deck2[0]?.name ?? "" };
   }
-  function matrixHtml(matrix) {
+  function matrixHtml(matrix, save2 = null) {
     const head = `<div class="matrix-row head"><span>Fighter</span><span>Lv</span><span>HP</span><span>ATK</span><span>MAG</span><span>DEF</span><span>SPD</span><span>Crit</span><span>Lean</span></div>`;
     const rows2 = matrix.rows.map(
       (row) => `<div class="matrix-row"><b>${row.name}</b>${fighterBadges({ home: cast[row.id]?.home, second: cast[row.id]?.second, third: cast[row.id]?.third, virtue: row.virtue, sin: row.sin, ascend: row.ascend }).html}<span>${row.level}${row.ascend ? " \xB7 A" + row.ascend : ""}</span><span>${row.hp}</span><span>${row.atk.toFixed(2)}</span><span>${row.mag.toFixed(2)}</span><span>${row.def.toFixed(2)}</span><span>${row.spd.toFixed(2)}</span><span>${row.crit}%</span><span>${row.lean === "Virtue" ? "V" : row.lean === "Sin" ? "S" : "Even"} ${row.virtue}/${row.sin}</span>
-      <small>${Object.entries(row.sets).map(([id, n]) => `${SETS[id]?.name ?? id} ${n}/3`).join(" \xB7 ") || "No set pieces"} \xB7 ${row.resonance.join(" \xB7 ") || "No resonance"} \xB7 ${row.capstones.join(" \xB7 ") || "No capstone"}</small></div>`
+      <small>${Object.entries(row.sets).map(([id, n]) => `${SETS[id]?.name ?? id} ${n}/3`).join(" \xB7 ") || "No set pieces"} \xB7 ${row.resonance.join(" \xB7 ") || "No resonance"} \xB7 ${row.capstones.join(" \xB7 ") || "No capstone"}</small>
+      ${save2 ? synergyChipsHtml(save2, row.id) : ""}</div>`
     ).join("");
     const cover = Object.entries(matrix.coverage).map(([role3, n]) => `${role3} ${n}`).join(" \xB7 ");
     return `<div class="matrix">${head}${rows2}</div>
@@ -11033,7 +11098,8 @@ main.retro #tip {
   // src/guide.js
   function guideHtml() {
     return `<h2>Guide</h2>
-    <p><b>1\u20136</b> Paradigm shift \xB7 <b>Space</b> Pause \xB7 <b>R</b> Battle speed 0.5\xD7\u20132\xD7 \xB7 <b>L</b> Combat log \xB7 <b>F</b> Focus \xB7 <b>Q</b> Fire early \xB7 <b>G</b> Sentry, or Surge when the gauge is full \xB7 <b>E</b> Break \xB7 <b>Esc</b> Close \xB7 <b>?</b> This guide</p>
+    <p><b>1\u20136</b> Paradigm shift \xB7 <b>Space</b> Pause \xB7 <b>R</b> Battle speed 0.5\xD7\u20132\xD7 \xB7 <b>L</b> Combat log \xB7 <b>F</b> Focus \xB7 <b>Q</b> Fire early \xB7 <b>G</b> Sentry, or Surge when the gauge is full \xB7 <b>E</b> Break \xB7 <b>Esc</b> Close \xB7 <b>?</b> This guide \xB7 <b>Ctrl+K</b> or <b>Cmd+K</b> Quick jump</p>
+    <p><button type="button" data-jump-open>Quick jump</button></p>
     <p>Pause to read a danger cast, inspect, or queue a shift or Surge. Hits, shifts, and staggers fill the Surge gauge. At 100%, a Virtue or balanced party fires Virtue Surge. A Sin-leaning party fires Sin Break. The stagger bar shows the seconds left and the chain multiplier.</p>
     <p>The Forge can imprint a piece once it is tempered to +5. Seeded Trials roll three bosses and one modifier from a short seed.</p>
     <p>Specs spend points on Virtue, Sin, and feats. The Forge rerolls, tempers, and sockets Ember Runes. Rare gear has 1 socket, Mythic gear has 2. Three identical Runes fuse upward.</p>
@@ -11167,6 +11233,36 @@ main.retro #tip {
     return `<div class="tactical-grade"><b>Tactical Grade ${result.grade}</b>
     <span>${mark(result.factors.speed, `Clear ${result.time}s / par ${result.par}s`)} \xB7 ${mark(result.factors.stagger, "Stagger")} \xB7 ${mark(result.factors.noKo, "No KO")} \xB7 ${mark(result.factors.surge, "Surge")}</span>
     ${result.bonus ? `<span>Shard bonus +${Math.round(result.bonus * 100)}%</span>` : ""}</div>`;
+  }
+
+  // src/jump.js
+  var JUMPS = [
+    { id: "party", label: "Party Sheet", keys: "party sheet roster" },
+    { id: "forge", label: "Forge", keys: "forge temper rune" },
+    { id: "deck", label: "Paradigm Deck", keys: "paradigm deck plans" },
+    { id: "dummy", label: "Target Dummy", keys: "dummy target practice" },
+    { id: "codex", label: "Codex", keys: "codex mythic" },
+    { id: "bestiary", label: "Bestiary", keys: "bestiary boss" },
+    { id: "relics", label: "Relic Shop", keys: "relic shop" },
+    { id: "bounties", label: "Bounties", keys: "bounty request" },
+    { id: "map", label: "Climb Map", keys: "climb map stair" },
+    { id: "saltfoot", label: "Saltfoot", keys: "saltfoot town camp" },
+    { id: "settings", label: "Settings", keys: "settings options" },
+    ...order.map((id) => ({ id: "build:" + id, label: `${cast[id].name} Build Sheet`, keys: `${id} ${cast[id].name} build` }))
+  ];
+  function filterJumps(query = "") {
+    const needle = String(query).trim().toLowerCase();
+    if (!needle) return JUMPS;
+    return JUMPS.filter((row) => `${row.label} ${row.keys}`.toLowerCase().includes(needle));
+  }
+  function jumpHtml(query = "", index = 0) {
+    const rows2 = filterJumps(query);
+    const at2 = rows2.length ? Math.max(0, Math.min(rows2.length - 1, index)) : 0;
+    return `<div class="jump-palette" role="dialog" aria-label="Quick jump">
+    <label>Jump <input data-jump-query value="${String(query).replace(/"/g, "&quot;")}" placeholder="forge, dummy, ash" autocomplete="off"></label>
+    <div class="jump-list">${rows2.length ? rows2.map((row, i) => `<button type="button" data-jump="${row.id}" class="${i === at2 ? "on" : ""}">${row.label}</button>`).join("") : '<p class="fine">No screens match.</p>'}</div>
+    <p class="fine">Ctrl+K or Cmd+K \xB7 arrows and Enter \xB7 Esc closes</p>
+  </div>`;
   }
 
   // src/session.js
@@ -13674,6 +13770,27 @@ main.retro #tip {
       });
     });
     list.push({ id: "climb:gauntlet", mode: "climb", group: "Gauntlet", label: "Boss rush", s: 0, n: 0, trial: false, gauntlet: true, level: 8 });
+    const warden2 = stops.findIndex((stop) => stop.key === "warden");
+    const sovereign = stops.findIndex((stop) => stop.key === "sovereign");
+    const wardenBoss = stops[warden2].nodes.findIndex((node) => node.enemy);
+    const sovereignBoss = stops[sovereign].nodes.findIndex((node) => node.enemy);
+    list.push({
+      id: "climb:warden",
+      mode: "climb",
+      group: "Phase 2",
+      label: "Depth 5 Warden",
+      s: warden2,
+      n: wardenBoss,
+      trial: true,
+      phase2: true,
+      level: 16,
+      depth: 5,
+      preset: "mythic",
+      ascend: 1
+    });
+    const crown = list.find((point) => point.id === "climb:sovereign");
+    if (crown) Object.assign(crown, { label: "Cinder Sovereign", level: 20, depth: 2, preset: "ascended", ascend: 2, s: sovereign, n: sovereignBoss });
+    list.push({ id: "climb:ember", mode: "climb", group: "Trial", label: "EMBER-42", s: 0, n: 0, ember: true, level: 12, depth: 2, preset: "matched", ascend: 0 });
     return list;
   }
   var journeySpot = (map2, spot) => {
@@ -13695,7 +13812,8 @@ main.retro #tip {
       { id: "journey:stairwell", mode: "journey", group: "Cistern", label: "The Bell Stair", ...journeySpot("stairwell", "south"), level: 7, stage: "shrine" },
       { id: "journey:ram", mode: "journey", group: "Boss", label: "The Old Ram", ...journeySpot("road", "west"), level: foes.ram.level, stage: "cal" },
       { id: "journey:hermit", mode: "journey", group: "Boss", label: "Tolling Hermit", ...journeySpot("bell", "south"), level: foes.hermit.level, stage: "shrine" },
-      { id: "journey:stair", mode: "journey", group: "Climb", label: "The open stair", ...journeySpot("town", "plaza"), level: 8, stage: "stair" }
+      { id: "journey:stair", mode: "journey", group: "Climb", label: "The open stair", ...journeySpot("town", "plaza"), level: 8, stage: "stair" },
+      { id: "journey:endgame", mode: "journey", group: "Saltfoot", label: "Endgame Hub", ...journeySpot("town", "plaza"), level: 16, stage: "stair", endgame: true, preset: "mythic", depth: 2, ascend: 1 }
     ];
   }
   var checkpoints = () => [...climbCheckpoints(), ...journeyCheckpoints()];
@@ -13826,16 +13944,16 @@ main.retro #tip {
     const level = clampLevel(opts.level ?? point.level);
     const save2 = fresh();
     save2.at = [point.s, point.n];
-    if (point.sovereign) {
+    if (point.sovereign || point.phase2 || point.ember) {
       save2.done = true;
       save2.playtestAll = true;
     }
     save2.level = clampDiff(opts.difficulty);
-    save2.depth = clampDepth(opts.depth);
-    const preset = PRESETS[opts.preset] ? opts.preset : "baseline";
-    const stacks = Math.max(0, Math.min(5, (opts.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0));
+    save2.depth = clampDepth(opts.depth ?? point.depth ?? 0);
+    const preset = PRESETS[opts.preset] ? opts.preset : PRESETS[point.preset] ? point.preset : "baseline";
+    const stacks = Math.max(0, Math.min(5, (opts.ascend ?? point.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0));
     for (const id of order) save2.ascend[id] = stacks;
-    if (opts.depth == null && PRESETS[preset]?.depth != null) save2.depth = clampDepth(PRESETS[preset].depth);
+    if (opts.depth == null && point.depth == null && PRESETS[preset]?.depth != null) save2.depth = clampDepth(PRESETS[preset].depth);
     const picked = Array.isArray(opts.party) ? opts.party.filter((id) => order.includes(id)) : null;
     save2.party = picked?.length === 3 ? picked : PRESETS[preset]?.showcase ? [...SHOWCASES[preset].party] : climbParty({ ...save2, at: [point.s, point.n] }, point.s);
     if (PRESETS[preset]?.showcase || picked) save2.playtestAll = true;
@@ -13927,7 +14045,7 @@ main.retro #tip {
     const level = clampLevel(opts.level ?? point.level);
     const save2 = fresh2();
     const stage = point.stage;
-    const preset = PRESETS[opts.preset] ? opts.preset : "baseline";
+    const preset = PRESETS[opts.preset] ? opts.preset : PRESETS[point.preset] ? point.preset : "baseline";
     const picked = Array.isArray(opts.party) ? [...new Set(opts.party)].filter((id) => people.includes(id)) : null;
     save2.party = picked?.length ? picked.slice(0, 3) : PRESETS[preset]?.showcase ? journeyShowcaseParty(preset) : journeyParty(stage);
     if (PRESETS[preset]?.showcase || picked) {
@@ -13939,7 +14057,7 @@ main.retro #tip {
     save2.at = [...point.at];
     save2.face = point.face;
     save2.level = clampDiff(opts.difficulty);
-    save2.depth = clampDepth(opts.depth);
+    save2.depth = clampDepth(opts.depth ?? point.depth ?? 0);
     save2.bag = { broth: 2, candle: 1 };
     if (stage !== "shore" && stage !== "town") save2.bag.key = 1;
     for (const id of save2.party) {
@@ -13949,14 +14067,37 @@ main.retro #tip {
     if (stage === "shrine" || stage === "stair") save2.grace = 18;
     journeyGear(save2, stage, preset);
     journeyEmbers(save2, stage, preset);
-    if (opts.depth == null && PRESETS[preset]?.depth != null) save2.depth = clampDepth(PRESETS[preset].depth);
-    const stacks = Math.max(0, Math.min(5, (opts.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0));
+    if (opts.depth == null && point.depth == null && PRESETS[preset]?.depth != null) save2.depth = clampDepth(PRESETS[preset].depth);
+    const stacks = Math.max(0, Math.min(5, (opts.ascend ?? point.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0));
     for (const id of people) save2.ascend[id] = stacks;
     for (const id of people) if (save2.playtestAll) save2.xp[id] = total(level);
     applyPreset(save2, people, preset, level, 2e3 + point.level * 11);
+    if (point.endgame) endgameHub(save2, level);
     const ready2 = restore2(JSON.stringify(save2), maps);
     for (const id of ready2.party) ready2.hp[id] = 99999;
     return restore2(JSON.stringify(ready2), maps);
+  }
+  function endgameHub(save2, level) {
+    save2.playtestAll = true;
+    save2.met = [...people];
+    save2.party = ["ash", "io", "cal"];
+    save2.flags = { ...journeyFlags.stair };
+    save2.climbDone = true;
+    save2.climbAt = [8, 0];
+    save2.done = true;
+    save2.coins = Math.max(save2.coins ?? 0, 800);
+    save2.shards = Math.max(save2.shards ?? 0, 48);
+    save2.setTokens = Math.max(save2.setTokens ?? 0, 3);
+    save2.runes = { ...save2.runes ?? {}, "ashfire:greater": 2, "aegis:radiant": 1, "fracture:minor": 3 };
+    for (const id of people) save2.xp[id] = total(level);
+    const piece = (save2.loot ?? []).find((item) => item.rarity === "mythic");
+    if (piece) {
+      piece.temper = 5;
+      piece.imprint = "staggering";
+      piece.runes = ["ashfire:greater", piece.runes?.[1] ?? "aegis:radiant"];
+    }
+    save2.requests = { done: { temper: true, socket: true, terrace: true }, claimed: {}, thanks: "" };
+    return save2;
   }
   function makeSave(checkpoint, opts = {}) {
     const point = typeof checkpoint === "string" ? checkpointOf(checkpoint) : checkpoint;
@@ -13970,14 +14111,15 @@ main.retro #tip {
     const id = raw.includes(":") ? raw : raw.replaceAll(".", ":");
     const point = checkpointOf(id) ?? checkpointOf(`climb:${id}`) ?? checkpointOf(`journey:${id}`);
     if (!point) return null;
+    const preset = PRESETS[q.get("preset")] ? q.get("preset") : PRESETS[point.preset] ? point.preset : "baseline";
     return {
       id: point.id,
-      preset: PRESETS[q.get("preset")] ? q.get("preset") : "baseline",
+      preset,
       level: q.has("level") ? clampLevel(q.get("level")) : point.level,
-      depth: q.has("depth") ? clampDepth(q.get("depth")) : PRESETS[q.get("preset")]?.depth ?? 0,
+      depth: q.has("depth") ? clampDepth(q.get("depth")) : point.depth ?? PRESETS[preset]?.depth ?? 0,
       difficulty: clampDiff(q.get("difficulty") ?? "standard"),
-      ascend: q.has("ascend") ? Math.max(0, Math.min(5, +q.get("ascend") || 0)) : PRESETS[q.get("preset")]?.ascend ?? 0,
-      party: q.get("party") ? q.get("party").split(",").map((id2) => id2.trim()).filter(Boolean) : null
+      ascend: q.has("ascend") ? Math.max(0, Math.min(5, +q.get("ascend") || 0)) : point.ascend ?? PRESETS[preset]?.ascend ?? 0,
+      party: q.get("party") ? q.get("party").split(",").map((id2) => id2.trim()).filter(Boolean) : PRESETS[preset]?.party ?? null
     };
   }
   function writeStore(storage, key2, value) {
@@ -17024,6 +17166,7 @@ main.retro #tip {
         const row = (k, v) => `<div class="stat"><b>${k}</b><span></span><span>${v}</span></div>`;
         return `${people2()}<div class="split"><section>
         <h3>${names3[who]} build</h3>
+        ${synergyChipsHtml(save2, who)}
         ${row("HP", sheet2.hp)}
         ${row("ATK", sheet2.atk.toFixed(3) + "\xD7")}
         ${row("ATB / sec", sheet2.chargePerSec.toFixed(3))}
@@ -17048,7 +17191,7 @@ main.retro #tip {
         ${runsHtml(save2.runs)}
         ${compsHtml(save2)}
         <h3>Party matrix</h3>
-        ${matrixHtml(partyMatrix(save2, save2.party, fighter2, deckOf(save2)))}
+        ${matrixHtml(partyMatrix(save2, save2.party, fighter2, deckOf(save2)), save2)}
         <h3>Target Dummy</h3>
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec2 === n}">${n}s</button>`).join("")}</div>
@@ -17600,7 +17743,7 @@ main.retro #tip {
     return null;
   }
   function stationsHtml() {
-    return `<nav class="stations" aria-label="Town Stations">${TOWN_STATIONS.map((row) => `<button type="button" data-station="${row.id}">${row.label}</button>`).join("")}</nav>`;
+    return `<nav class="stations" aria-label="Town Stations">${TOWN_STATIONS.map((row) => `<button type="button" data-station="${row.id}">${row.label}</button>`).join("")}<button type="button" data-jump-open>Jump</button></nav>`;
   }
 
   // src/world/world.js
@@ -18504,6 +18647,23 @@ main.retro #tip {
       if (keyFace[ev.code]) press(keyFace[ev.code], false);
     };
     const drop = () => held = Object.assign([], { run: false });
+    const onJump = (ev) => {
+      const id = ev.detail;
+      if (!alive) return;
+      if (id === "settings") {
+        options2(() => resume2());
+        return;
+      }
+      if (id === "map" || id === "saltfoot") {
+        if (id === "map" && save2.flags?.stair && onClimb) onClimb(save2);
+        return;
+      }
+      const tab = id === "party" || id?.startsWith("build:") ? "sheet" : id === "deck" ? "formations" : id === "dummy" ? "sheet" : id === "bestiary" ? "codex" : id;
+      if (!["forge", "sheet", "formations", "codex", "relics", "bounties"].includes(tab)) return;
+      if (!sheet2.hidden) sheet2.querySelector(`[data-tab="${tab}"]`)?.click();
+      else if (!busy) panel(menu, tab);
+    };
+    addEventListener("shiftline-jump", onJump);
     addEventListener("keydown", down2);
     addEventListener("keyup", up);
     addEventListener("blur", drop);
@@ -18676,6 +18836,7 @@ main.retro #tip {
     }
     function leave() {
       alive = false;
+      removeEventListener("shiftline-jump", onJump);
       removeEventListener("keydown", down2);
       removeEventListener("keyup", up);
       removeEventListener("blur", drop);
@@ -18965,10 +19126,14 @@ main.retro #tip {
     }
     unified = false;
     store(made);
-    if (point.gauntlet) {
+    if (point.gauntlet || point.ember) {
       made.party = playtestPick.party?.length === 3 ? playtestPick.party : ["ash", "io", "cal"];
       made.playtestAll = true;
       store(made);
+      if (point.ember) {
+        gauntletTab = "trial";
+        trialSeed = "EMBER-42";
+      }
       return gauntletLobby(() => map(0));
     }
     if (point.trial || point.sovereign) return fight3(point.s, point.n, field(made, point.s, point.n).ids);
@@ -19000,7 +19165,17 @@ main.retro #tip {
     <div class="row"><button data-do="back">Back</button><button class="main" data-do="jump" data-first>Jump in</button></div></div>`,
       {
         mode: (el) => playtestMenu({ mode: el.dataset.mode, id: null }),
-        pick: (el) => playtestMenu({ id: el.dataset.id }),
+        pick: (el) => {
+          const point2 = checkpointOf(el.dataset.id);
+          playtestMenu({
+            id: el.dataset.id,
+            level: point2?.level ?? playtestPick.level,
+            depth: point2?.depth ?? playtestPick.depth,
+            preset: point2?.preset ?? playtestPick.preset,
+            ascend: point2?.ascend ?? playtestPick.ascend,
+            party: PRESETS[point2?.preset]?.party ?? playtestPick.party
+          });
+        },
         preset: (el) => {
           const preset = el.dataset.preset;
           playtestMenu({
@@ -19123,7 +19298,7 @@ main.retro #tip {
       `${masteryBanner2}<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
       <nav class="map-nav" aria-label="Climb tools">
       <div class="map-primary"><button data-do="party">Party${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).specs + hudBadges(save, { party: save.party, openSpecs, canAscend }).fuse)}</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}</div>
-      <div class="map-tools"><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
+      <div class="map-tools"><button type="button" data-jump-open>Jump</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
       <div class="map-system"><button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
       </nav></header>
     <div class="choices map-depth"><button data-do="frontier">Next Frontier</button>${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
@@ -19926,6 +20101,7 @@ main.retro #tip {
       ${pack2 ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ""}</div>`;
     }).join("");
     return `<h3>Build sheet</h3>
+    ${synergyChipsHtml(save, id)}
     <p class="fine">HP ${sheet2.hp} \xB7 ATK ${sheet2.atk.toFixed(3)}\xD7 \xB7 ATB ${sheet2.chargePerSec.toFixed(3)}/s \xB7 Chain ${pct3(sheet2.chain)} \xB7 Hold +${sheet2.hold.toFixed(2)}s \xB7 Stagger +${sheet2.stagger.toFixed(1)}s \xB7 Regen ${sheet2.regen}/s \xB7 ${sheet2.calm ? "Jam immune" : "Can be Jammed"}${sheet2.overheal ? " \xB7 Overheal builds chain" : ""}</p>
     <p class="fine">${Object.entries(sheet2.fit).map(([r, v]) => `${r} ${pct3(v)}`).join(" \xB7 ")}</p>
     <p class="fine">${sheet2.traits.length ? sheet2.traits.join(" \xB7 ") : "No spec traits yet."} \xB7 ${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards</p>
@@ -19943,7 +20119,7 @@ main.retro #tip {
     <p class="fine"><button data-do="codex">Open Codex</button></p>
     ${compsHtml(save)}
     <h3>Party matrix</h3>
-    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)))}
+    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)), save)}
     <h3>Paradigm deck</h3>
     ${deckEditorHtml(save, save.party, deckFor(save, save.party), { nameOf: (who) => cast[who].name, levelOf: (who) => fighter(save, who).level, roleColor: (role3) => roles[role3].color })}
     <h3>Target Dummy</h3>
@@ -20419,7 +20595,100 @@ main.retro #tip {
       };
     });
   }
+  var jumpQuery = "";
+  var jumpIndex = 0;
+  function closeJump() {
+    document.getElementById("jump-palette")?.remove();
+  }
+  function paintJump() {
+    const host = document.getElementById("jump-palette");
+    if (!host) return;
+    host.innerHTML = jumpHtml(jumpQuery, jumpIndex);
+    const input = host.querySelector("[data-jump-query]");
+    input?.focus();
+    input?.setSelectionRange(jumpQuery.length, jumpQuery.length);
+  }
+  function openJump() {
+    closeJump();
+    const host = document.createElement("div");
+    host.id = "jump-palette";
+    document.body.append(host);
+    jumpQuery = "";
+    jumpIndex = 0;
+    paintJump();
+  }
+  function runJump(id) {
+    closeJump();
+    if (screen.classList.contains("world")) {
+      window.dispatchEvent(new CustomEvent("shiftline-jump", { detail: id }));
+      return;
+    }
+    const back = () => map();
+    if (id === "party" || id === "forge" || id === "deck" || id === "dummy") return party2(back);
+    if (id?.startsWith("build:")) return party2(back, id.slice(6));
+    if (id === "codex") {
+      codexTab = "uniques";
+      return codex(back);
+    }
+    if (id === "bestiary") {
+      codexTab = "bestiary";
+      return codex(back);
+    }
+    if (id === "relics") return relics(back);
+    if (id === "bounties") return bounties(back);
+    if (id === "map") return map();
+    if (id === "saltfoot") return unified ? leaveClimbToTown() : map();
+    if (id === "settings") return options(back);
+  }
+  document.addEventListener(
+    "keydown",
+    (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        if (document.getElementById("jump-palette")) closeJump();
+        else openJump();
+        return;
+      }
+      if (!document.getElementById("jump-palette")) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeJump();
+        return;
+      }
+      const rows2 = filterJumps(jumpQuery);
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        jumpIndex = (jumpIndex + (ev.key === "ArrowDown" ? 1 : -1) + rows2.length) % Math.max(1, rows2.length);
+        paintJump();
+        return;
+      }
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (rows2[jumpIndex]) runJump(rows2[jumpIndex].id);
+      }
+    },
+    true
+  );
+  document.addEventListener("input", (ev) => {
+    if (!ev.target.matches?.("[data-jump-query]")) return;
+    jumpQuery = ev.target.value;
+    jumpIndex = 0;
+    paintJump();
+  });
+  document.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-jump-open]")) {
+      ev.preventDefault();
+      openJump();
+      return;
+    }
+    const pick2 = ev.target.closest("[data-jump]");
+    if (pick2) runJump(pick2.dataset.jump);
+  });
   document.addEventListener("keydown", (ev) => {
+    if (document.getElementById("jump-palette")) return;
     if (screen.hidden || screen.classList.contains("world") || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (!started && !["Tab", "Shift", "Escape"].includes(ev.key)) {
       ev.preventDefault();

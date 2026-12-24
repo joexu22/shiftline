@@ -42,6 +42,7 @@ test('every climb checkpoint makes a restorable save whose fight can be set up',
         assert.equal(stops[point.s].nodes[point.n].title, 'Cinder Warden')
         continue
       }
+      if (point.ember) continue
       if (stops[point.s].nodes[point.n].type === 'gate') {
         assert.equal(climbFighter(save, 'ash').level >= 1, true)
         continue

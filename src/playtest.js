@@ -146,6 +146,27 @@ export function climbCheckpoints() {
     })
   })
   list.push({ id: 'climb:gauntlet', mode: 'climb', group: 'Gauntlet', label: 'Boss rush', s: 0, n: 0, trial: false, gauntlet: true, level: 8 })
+  const warden = stops.findIndex((stop) => stop.key === 'warden')
+  const sovereign = stops.findIndex((stop) => stop.key === 'sovereign')
+  const wardenBoss = stops[warden].nodes.findIndex((node) => node.enemy)
+  const sovereignBoss = stops[sovereign].nodes.findIndex((node) => node.enemy)
+  list.push({
+    id: 'climb:warden',
+    mode: 'climb',
+    group: 'Phase 2',
+    label: 'Depth 5 Warden',
+    s: warden,
+    n: wardenBoss,
+    trial: true,
+    phase2: true,
+    level: 16,
+    depth: 5,
+    preset: 'mythic',
+    ascend: 1,
+  })
+  const crown = list.find((point) => point.id === 'climb:sovereign')
+  if (crown) Object.assign(crown, { label: 'Cinder Sovereign', level: 20, depth: 2, preset: 'ascended', ascend: 2, s: sovereign, n: sovereignBoss })
+  list.push({ id: 'climb:ember', mode: 'climb', group: 'Trial', label: 'EMBER-42', s: 0, n: 0, ember: true, level: 12, depth: 2, preset: 'matched', ascend: 0 })
   return list
 }
 
@@ -170,6 +191,7 @@ export function journeyCheckpoints() {
     { id: 'journey:ram', mode: 'journey', group: 'Boss', label: 'The Old Ram', ...journeySpot('road', 'west'), level: foes.ram.level, stage: 'cal' },
     { id: 'journey:hermit', mode: 'journey', group: 'Boss', label: 'Tolling Hermit', ...journeySpot('bell', 'south'), level: foes.hermit.level, stage: 'shrine' },
     { id: 'journey:stair', mode: 'journey', group: 'Climb', label: 'The open stair', ...journeySpot('town', 'plaza'), level: 8, stage: 'stair' },
+    { id: 'journey:endgame', mode: 'journey', group: 'Saltfoot', label: 'Endgame Hub', ...journeySpot('town', 'plaza'), level: 16, stage: 'stair', endgame: true, preset: 'mythic', depth: 2, ascend: 1 },
   ]
 }
 
@@ -309,16 +331,16 @@ export function makeClimbSave(checkpoint, opts = {}) {
   const level = clampLevel(opts.level ?? point.level)
   const save = freshClimb()
   save.at = [point.s, point.n]
-  if (point.sovereign) {
+  if (point.sovereign || point.phase2 || point.ember) {
     save.done = true
     save.playtestAll = true
   }
   save.level = clampDiff(opts.difficulty)
-  save.depth = clampDepth(opts.depth)
-  const preset = PRESETS[opts.preset] ? opts.preset : 'baseline'
-  const stacks = Math.max(0, Math.min(5, (opts.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0))
+  save.depth = clampDepth(opts.depth ?? point.depth ?? 0)
+  const preset = PRESETS[opts.preset] ? opts.preset : PRESETS[point.preset] ? point.preset : 'baseline'
+  const stacks = Math.max(0, Math.min(5, (opts.ascend ?? point.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0))
   for (const id of order) save.ascend[id] = stacks
-  if (opts.depth == null && PRESETS[preset]?.depth != null) save.depth = clampDepth(PRESETS[preset].depth)
+  if (opts.depth == null && point.depth == null && PRESETS[preset]?.depth != null) save.depth = clampDepth(PRESETS[preset].depth)
   const picked = Array.isArray(opts.party) ? opts.party.filter((id) => order.includes(id)) : null
   save.party = picked?.length === 3 ? picked : PRESETS[preset]?.showcase ? [...(SHOWCASES[preset].party)] : climbParty({ ...save, at: [point.s, point.n] }, point.s)
   if (PRESETS[preset]?.showcase || picked) save.playtestAll = true
@@ -416,7 +438,7 @@ export function makeJourneySave(checkpoint, opts = {}) {
   const level = clampLevel(opts.level ?? point.level)
   const save = freshWorld()
   const stage = point.stage
-  const preset = PRESETS[opts.preset] ? opts.preset : 'baseline'
+  const preset = PRESETS[opts.preset] ? opts.preset : PRESETS[point.preset] ? point.preset : 'baseline'
   const picked = Array.isArray(opts.party) ? [...new Set(opts.party)].filter((id) => people.includes(id)) : null
   save.party = picked?.length ? picked.slice(0, 3) : PRESETS[preset]?.showcase ? journeyShowcaseParty(preset) : journeyParty(stage)
   if (PRESETS[preset]?.showcase || picked) {
@@ -428,7 +450,7 @@ export function makeJourneySave(checkpoint, opts = {}) {
   save.at = [...point.at]
   save.face = point.face
   save.level = clampDiff(opts.difficulty)
-  save.depth = clampDepth(opts.depth)
+  save.depth = clampDepth(opts.depth ?? point.depth ?? 0)
   save.bag = { broth: 2, candle: 1 }
   if (stage !== 'shore' && stage !== 'town') save.bag.key = 1
   for (const id of save.party) {
@@ -438,14 +460,38 @@ export function makeJourneySave(checkpoint, opts = {}) {
   if (stage === 'shrine' || stage === 'stair') save.grace = 18
   journeyGear(save, stage, preset)
   journeyEmbers(save, stage, preset)
-  if (opts.depth == null && PRESETS[preset]?.depth != null) save.depth = clampDepth(PRESETS[preset].depth)
-  const stacks = Math.max(0, Math.min(5, (opts.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0))
+  if (opts.depth == null && point.depth == null && PRESETS[preset]?.depth != null) save.depth = clampDepth(PRESETS[preset].depth)
+  const stacks = Math.max(0, Math.min(5, (opts.ascend ?? point.ascend ?? PRESETS[preset]?.ascend ?? 0) | 0))
   for (const id of people) save.ascend[id] = stacks
   for (const id of people) if (save.playtestAll) save.xp[id] = total(level)
   applyPreset(save, people, preset, level, 2000 + point.level * 11)
+  if (point.endgame) endgameHub(save, level)
   const ready = restoreWorld(JSON.stringify(save), maps)
   for (const id of ready.party) ready.hp[id] = 99999
   return restoreWorld(JSON.stringify(ready), maps)
+}
+
+function endgameHub(save, level) {
+  save.playtestAll = true
+  save.met = [...people]
+  save.party = ['ash', 'io', 'cal']
+  save.flags = { ...journeyFlags.stair }
+  save.climbDone = true
+  save.climbAt = [8, 0]
+  save.done = true
+  save.coins = Math.max(save.coins ?? 0, 800)
+  save.shards = Math.max(save.shards ?? 0, 48)
+  save.setTokens = Math.max(save.setTokens ?? 0, 3)
+  save.runes = { ...(save.runes ?? {}), 'ashfire:greater': 2, 'aegis:radiant': 1, 'fracture:minor': 3 }
+  for (const id of people) save.xp[id] = total(level)
+  const piece = (save.loot ?? []).find((item) => item.rarity === 'mythic')
+  if (piece) {
+    piece.temper = 5
+    piece.imprint = 'staggering'
+    piece.runes = ['ashfire:greater', piece.runes?.[1] ?? 'aegis:radiant']
+  }
+  save.requests = { done: { temper: true, socket: true, terrace: true }, claimed: {}, thanks: '' }
+  return save
 }
 
 export function makeSave(checkpoint, opts = {}) {
@@ -461,14 +507,15 @@ export function parsePlaytestQuery(search = '') {
   const id = raw.includes(':') ? raw : raw.replaceAll('.', ':')
   const point = checkpointOf(id) ?? checkpointOf(`climb:${id}`) ?? checkpointOf(`journey:${id}`)
   if (!point) return null
+  const preset = PRESETS[q.get('preset')] ? q.get('preset') : PRESETS[point.preset] ? point.preset : 'baseline'
   return {
     id: point.id,
-    preset: PRESETS[q.get('preset')] ? q.get('preset') : 'baseline',
+    preset,
     level: q.has('level') ? clampLevel(q.get('level')) : point.level,
-    depth: q.has('depth') ? clampDepth(q.get('depth')) : (PRESETS[q.get('preset')]?.depth ?? 0),
+    depth: q.has('depth') ? clampDepth(q.get('depth')) : (point.depth ?? PRESETS[preset]?.depth ?? 0),
     difficulty: clampDiff(q.get('difficulty') ?? 'standard'),
-    ascend: q.has('ascend') ? Math.max(0, Math.min(5, +q.get('ascend') || 0)) : (PRESETS[q.get('preset')]?.ascend ?? 0),
-    party: q.get('party') ? q.get('party').split(',').map((id) => id.trim()).filter(Boolean) : null,
+    ascend: q.has('ascend') ? Math.max(0, Math.min(5, +q.get('ascend') || 0)) : (point.ascend ?? PRESETS[preset]?.ascend ?? 0),
+    party: q.get('party') ? q.get('party').split(',').map((id) => id.trim()).filter(Boolean) : (PRESETS[preset]?.party ?? null),
   }
 }
 

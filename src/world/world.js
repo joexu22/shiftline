@@ -981,6 +981,23 @@ export function journey(host) {
     if (keyFace[ev.code]) press(keyFace[ev.code], false)
   }
   const drop = () => (held = Object.assign([], { run: false }))
+  const onJump = (ev) => {
+    const id = ev.detail
+    if (!alive) return
+    if (id === 'settings') {
+      options(() => resume())
+      return
+    }
+    if (id === 'map' || id === 'saltfoot') {
+      if (id === 'map' && save.flags?.stair && onClimb) onClimb(save)
+      return
+    }
+    const tab = id === 'party' || id?.startsWith('build:') ? 'sheet' : id === 'deck' ? 'formations' : id === 'dummy' ? 'sheet' : id === 'bestiary' ? 'codex' : id
+    if (!['forge', 'sheet', 'formations', 'codex', 'relics', 'bounties'].includes(tab)) return
+    if (!sheet.hidden) sheet.querySelector(`[data-tab="${tab}"]`)?.click()
+    else if (!busy) panel(menu, tab)
+  }
+  addEventListener('shiftline-jump', onJump)
   addEventListener('keydown', down)
   addEventListener('keyup', up)
   addEventListener('blur', drop)
@@ -1163,6 +1180,7 @@ export function journey(host) {
   }
   function leave() {
     alive = false
+    removeEventListener('shiftline-jump', onJump)
     removeEventListener('keydown', down)
     removeEventListener('keyup', up)
     removeEventListener('blur', drop)

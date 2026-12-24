@@ -82,6 +82,8 @@ import { guideHtml } from './guide.js'
 import { compShootoutHtml, compShootoutRows, deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
 import { saveSummary } from './summary.js'
 import { gradeHtml, shardBonus, tacticalGrade } from './grade.js'
+import { synergyChipsHtml } from './synergy.js'
+import { filterJumps, jumpHtml } from './jump.js'
 import { noteSession, resetSession, sessionHtml } from './session.js'
 import { lootCardHtml } from './quickloot.js'
 import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from './shop.js'
@@ -378,10 +380,14 @@ function startPlaytest(opts) {
   }
   unified = false
   store(made)
-  if (point.gauntlet) {
+  if (point.gauntlet || point.ember) {
     made.party = playtestPick.party?.length === 3 ? playtestPick.party : ['ash', 'io', 'cal']
     made.playtestAll = true
     store(made)
+    if (point.ember) {
+      gauntletTab = 'trial'
+      trialSeed = 'EMBER-42'
+    }
     return gauntletLobby(() => map(0))
   }
   if (point.trial || point.sovereign) return fight(point.s, point.n, field(made, point.s, point.n).ids)
@@ -413,7 +419,17 @@ function playtestMenu(next = {}) {
     <div class="row"><button data-do="back">Back</button><button class="main" data-do="jump" data-first>Jump in</button></div></div>`,
     {
       mode: (el) => playtestMenu({ mode: el.dataset.mode, id: null }),
-      pick: (el) => playtestMenu({ id: el.dataset.id }),
+      pick: (el) => {
+        const point = checkpointOf(el.dataset.id)
+        playtestMenu({
+          id: el.dataset.id,
+          level: point?.level ?? playtestPick.level,
+          depth: point?.depth ?? playtestPick.depth,
+          preset: point?.preset ?? playtestPick.preset,
+          ascend: point?.ascend ?? playtestPick.ascend,
+          party: PRESETS[point?.preset]?.party ?? playtestPick.party,
+        })
+      },
       preset: (el) => {
         const preset = el.dataset.preset
         playtestMenu({
@@ -550,7 +566,7 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
     `${masteryBanner}<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
       <nav class="map-nav" aria-label="Climb tools">
       <div class="map-primary"><button data-do="party">Party${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).specs + hudBadges(save, { party: save.party, openSpecs, canAscend }).fuse)}</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}</div>
-      <div class="map-tools"><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
+      <div class="map-tools"><button type="button" data-jump-open>Jump</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
       <div class="map-system"><button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
       </nav></header>
     <div class="choices map-depth"><button data-do="frontier">Next Frontier</button>${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
@@ -1372,6 +1388,7 @@ function climbBuild(id) {
       ${pack ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ''}</div>`
   }).join('')
   return `<h3>Build sheet</h3>
+    ${synergyChipsHtml(save, id)}
     <p class="fine">HP ${sheet.hp} · ATK ${sheet.atk.toFixed(3)}× · ATB ${sheet.chargePerSec.toFixed(3)}/s · Chain ${pct(sheet.chain)} · Hold +${sheet.hold.toFixed(2)}s · Stagger +${sheet.stagger.toFixed(1)}s · Regen ${sheet.regen}/s · ${sheet.calm ? 'Jam immune' : 'Can be Jammed'}${sheet.overheal ? ' · Overheal builds chain' : ''}</p>
     <p class="fine">${Object.entries(sheet.fit).map(([r, v]) => `${r} ${pct(v)}`).join(' · ')}</p>
     <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec traits yet.'} · ${save.coins ?? 0} coins · ${save.shards ?? 0} shards</p>
@@ -1389,7 +1406,7 @@ function climbBuild(id) {
     <p class="fine"><button data-do="codex">Open Codex</button></p>
     ${compsHtml(save)}
     <h3>Party matrix</h3>
-    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)))}
+    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)), save)}
     <h3>Paradigm deck</h3>
     ${deckEditorHtml(save, save.party, deckFor(save, save.party), { nameOf: (who) => cast[who].name, levelOf: (who) => fighter(save, who).level, roleColor: (role) => roles[role].color })}
     <h3>Target Dummy</h3>
@@ -1888,7 +1905,100 @@ function options(back, focusOn = null, walking = null) {
     }
   })
 }
+let jumpQuery = ''
+let jumpIndex = 0
+function closeJump() {
+  document.getElementById('jump-palette')?.remove()
+}
+function paintJump() {
+  const host = document.getElementById('jump-palette')
+  if (!host) return
+  host.innerHTML = jumpHtml(jumpQuery, jumpIndex)
+  const input = host.querySelector('[data-jump-query]')
+  input?.focus()
+  input?.setSelectionRange(jumpQuery.length, jumpQuery.length)
+}
+function openJump() {
+  closeJump()
+  const host = document.createElement('div')
+  host.id = 'jump-palette'
+  document.body.append(host)
+  jumpQuery = ''
+  jumpIndex = 0
+  paintJump()
+}
+function runJump(id) {
+  closeJump()
+  if (screen.classList.contains('world')) {
+    window.dispatchEvent(new CustomEvent('shiftline-jump', { detail: id }))
+    return
+  }
+  const back = () => map()
+  if (id === 'party' || id === 'forge' || id === 'deck' || id === 'dummy') return party(back)
+  if (id?.startsWith('build:')) return party(back, id.slice(6))
+  if (id === 'codex') {
+    codexTab = 'uniques'
+    return codex(back)
+  }
+  if (id === 'bestiary') {
+    codexTab = 'bestiary'
+    return codex(back)
+  }
+  if (id === 'relics') return relics(back)
+  if (id === 'bounties') return bounties(back)
+  if (id === 'map') return map()
+  if (id === 'saltfoot') return unified ? leaveClimbToTown() : map()
+  if (id === 'settings') return options(back)
+}
+document.addEventListener(
+  'keydown',
+  (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+      ev.preventDefault()
+      if (document.getElementById('jump-palette')) closeJump()
+      else openJump()
+      return
+    }
+    if (!document.getElementById('jump-palette')) return
+    if (ev.key === 'Escape') {
+      ev.preventDefault()
+      ev.stopPropagation()
+      closeJump()
+      return
+    }
+    const rows = filterJumps(jumpQuery)
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault()
+      ev.stopPropagation()
+      jumpIndex = (jumpIndex + (ev.key === 'ArrowDown' ? 1 : -1) + rows.length) % Math.max(1, rows.length)
+      paintJump()
+      return
+    }
+    if (ev.key === 'Enter') {
+      ev.preventDefault()
+      ev.stopPropagation()
+      if (rows[jumpIndex]) runJump(rows[jumpIndex].id)
+    }
+  },
+  true,
+)
+document.addEventListener('input', (ev) => {
+  if (!ev.target.matches?.('[data-jump-query]')) return
+  jumpQuery = ev.target.value
+  jumpIndex = 0
+  paintJump()
+})
+document.addEventListener('click', (ev) => {
+  if (ev.target.closest('[data-jump-open]')) {
+    ev.preventDefault()
+    openJump()
+    return
+  }
+  const pick = ev.target.closest('[data-jump]')
+  if (pick) runJump(pick.dataset.jump)
+})
 document.addEventListener('keydown', (ev) => {
+  if (document.getElementById('jump-palette')) return
   if (screen.hidden || screen.classList.contains('world') || ev.metaKey || ev.ctrlKey || ev.altKey) return
   if (!started && !['Tab', 'Shift', 'Escape'].includes(ev.key)) {
     ev.preventDefault()

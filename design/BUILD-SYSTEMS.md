@@ -8,6 +8,7 @@ How to test, from the title screen Playtest launcher or these jumps:
 
 - Journey: `?playtest=journey:shore`, `?playtest=journey:saltfoot`, `?playtest=journey:mouth`, `?playtest=journey:pillars`, `?playtest=journey:sluice`, `?playtest=journey:cell`, `?playtest=journey:breath`, `?playtest=journey:garden`, `?playtest=journey:matron`, `?playtest=journey:stairwell`, `?playtest=journey:ram`, `?playtest=journey:hermit`, `?playtest=journey:stair`
 - Climb: `?playtest=climb:gate`, `?playtest=climb:pride:1`, `?playtest=climb:wrath:1`, `?playtest=climb:trial`, `?playtest=climb:gauntlet`
+- Late game: `?playtest=climb:sovereign` (Ascended party), `?playtest=climb:warden` (Depth 5 Phase 2), `?playtest=climb:ember` (EMBER-42), `?playtest=journey:endgame` (Saltfoot hub, all seven)
 - Showcases: `?playtest=climb:trial&preset=virtue`, `preset=sin`, `preset=debuff`, `preset=shift`, `preset=ascended`
 - Builds: add `&preset=baseline`, `&preset=matched`, or `&preset=mythic`. Depth and level can be set with `&depth=2&level=8`
 - Forge: open Forge, fuse with Fuse All Ready when three matching Runes are loose, and use Temper Max to spend shards up to +5 or the highest affordable tier
@@ -32,8 +33,11 @@ How to test, from the title screen Playtest launcher or these jumps:
 - Tactical Grade: Victory on the climb, Gauntlet, and Cinder Sovereign shows an S/A/B/C grade from clear speed, stagger, no KOs, and Surge. S adds 15% shards and A adds 8%
 - Mythic lore: each unique has a lore line and a farm source. Target Farm jumps to that boss on the climb map when the terrace is open
 - Campfire banter: Camp shows a party-pair line when both people are in the party, with Next Banter and a seen mark on the save
+- Late-game Playtest: drop into Cinder Sovereign, the Depth 5 Warden, EMBER-42, or the Saltfoot endgame hub. Playtest still writes only the playtest keys
+- Quick jump: Ctrl+K or Cmd+K, or the Jump button, filters screens and character Build Sheets. Arrows and Enter choose, Esc closes
+- Active synergies: the Build Sheet and Party Matrix show chips for set bonuses, capstones, +5 imprints, and Greater or Radiant Runes
 
-Milestones 1–27 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, party Surge with a stagger countdown, visual identity with optional dummy Surge and Auto-Surge, stash filters, climb briefings, and Saltfoot village requests, full-party comps, the Cinder Sovereign, and a compact touch pass, party-comp shootouts, Mythic pity, and the title save summary, instant rematch, three save slots, and display settings, Ascension forecasts, Next Frontier, and the Depth stepper, boss Phase 2, Codex search, and Saltfoot station jumps, and tactical grades, Mythic farm sources, and campfire banter.
+Milestones 1–28 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, party Surge with a stagger countdown, visual identity with optional dummy Surge and Auto-Surge, stash filters, climb briefings, and Saltfoot village requests, full-party comps, the Cinder Sovereign, and a compact touch pass, party-comp shootouts, Mythic pity, and the title save summary, instant rematch, three save slots, and display settings, Ascension forecasts, Next Frontier, and the Depth stepper, boss Phase 2, Codex search, and Saltfoot station jumps, tactical grades, Mythic farm sources, and campfire banter, and late-game Playtest drop-ins, the quick-jump palette, and active synergy chips.
 
 Recorded 2026-12-24. These are design decisions for the systems-first direction of the game. Story work remains paused in `PICK-UP-HERE.md`. This note is about how a fight is earned: items, specs, and the grind that feeds them.
 
@@ -151,6 +155,9 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Climb, Gauntlet, and Cinder Sovereign victories show a tactical grade of S, A, B, or C from clear speed against par time, stagger, zero KOs, and Surge use. The grade stays on the 10-run fight history. S adds 15% shards and A adds 8%. Depth 0 combat math is unchanged.
 - Each Mythic unique has a lore line and a source tag for its boss terrace, Depth affinity, and Relic Shop Forge Undiscovered Mythic. Target Farm jumps to that boss on the climb map when the terrace is open.
 - Camp shows party-pair banter when both characters are in the active party. Next Banter advances the line, and seen banter stays on the save.
+- Playtest can drop into Cinder Sovereign with an Ascended party, the Depth 5 Warden for Phase 2 and tactical grades, the EMBER-42 Seeded Trial, and a Saltfoot endgame hub with all seven unlocked. Playtest saves stay off the three campaign slots.
+- Ctrl+K or Cmd+K opens a Quick-Jump Palette for Party Sheet, Forge, Paradigm Deck, Target Dummy, Codex, Bestiary, Relic Shop, Bounties, Climb Map, Saltfoot, Settings, and each character Build Sheet.
+- The Build Sheet and Party Matrix show Active Synergy chips for live set bonuses, unlocked capstones, +5 imprints, and socketed Greater or Radiant Runes.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

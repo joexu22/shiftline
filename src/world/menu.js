@@ -36,6 +36,7 @@ import { guideHtml } from '../guide.js'
 import { settings, keep, allowSalvage } from '../settings.js'
 import { ascensionForecast, ascensionForecastHtml } from '../forecast.js'
 import { SALVAGE_FILTERS } from '../farm.js'
+import { synergyChipsHtml } from '../synergy.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
 const part = (xp, level) => (level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level)))
@@ -326,6 +327,7 @@ export function menu(el, ctx) {
       const row = (k, v) => `<div class="stat"><b>${k}</b><span></span><span>${v}</span></div>`
       return `${people()}<div class="split"><section>
         <h3>${names[who]} build</h3>
+        ${synergyChipsHtml(save, who)}
         ${row('HP', sheet.hp)}
         ${row('ATK', sheet.atk.toFixed(3) + '×')}
         ${row('ATB / sec', sheet.chargePerSec.toFixed(3))}
@@ -350,7 +352,7 @@ export function menu(el, ctx) {
         ${runsHtml(save.runs)}
         ${compsHtml(save)}
         <h3>Party matrix</h3>
-        ${matrixHtml(partyMatrix(save, save.party, S.fighter, S.deckOf(save)))}
+        ${matrixHtml(partyMatrix(save, save.party, S.fighter, S.deckOf(save)), save)}
         <h3>Target Dummy</h3>
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>

@@ -8,6 +8,7 @@ import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollPrice, rerollItem, s
 import { claimBounty, emptyBounties, validBounties } from '../bounties.js'
 import { validRuns } from '../analytics.js'
 import { validRecords } from '../gauntlet.js'
+import { validMastery, masteryBonus } from '../mastery.js'
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from '../loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from '../sets.js'
@@ -56,6 +57,7 @@ export const fresh = () => ({
   setTokens: 0,
   runs: [],
   gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
+  mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
   grace: 12,
   lamp: null,
   level: 'standard',
@@ -173,23 +175,24 @@ export function spoils(save, kind, team, luck = Math.random()) {
   })
   const purse = Math.max(0, ...save.party.map((id) => fighter(save, id).purse))
   const depth = DEPTHS.includes(save.depth) ? save.depth : 0
-  const coins = depthCoins(Math.round(f.coins * (1 + purse)), depth)
+  const bonus = masteryBonus(save)
+  const coins = Math.round(depthCoins(Math.round(f.coins * (1 + purse)), depth) * (1 + bonus.coins))
   save.coins += coins
-  save.shards = (save.shards ?? 0) + depthShards(depth)
+  save.shards = (save.shards ?? 0) + Math.round(depthShards(depth) * (1 + bonus.shards))
   const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null
   if (drop) save.bag[drop] = (save.bag[drop] ?? 0) + 1
-  const loot = takeDrop(save, { foeLevel: f.level, depth, boss: !!f.boss, luck })
+  const loot = takeDrop(save, { foeLevel: f.level, depth, boss: !!f.boss, luck, mythicBonus: bonus.mythic })
   save.seen[kind] = (save.seen[kind] ?? 0) + 1
   keepHp(save, team)
   for (const g of gains) if (g.to > g.from) save.hp[g.id] = Math.min(fighter(save, g.id).max, save.hp[g.id] + Math.round(fighter(save, g.id).max * 0.3))
   return { gains, coins, drop, loot }
 }
-function takeDrop(save, { foeLevel, depth, boss, luck }) {
+function takeDrop(save, { foeLevel, depth, boss, luck, mythicBonus = 0 }) {
   if ((save.loot?.length ?? 0) >= BAG) return null
   const seq = save.lootSeq ?? 1
   save.lootSeq = seq + 1
   const seed = (seq * 997 + Math.floor((luck ?? Math.random()) * 1e6) + foeLevel * 13 + depth * 17) >>> 0
-  const item = rollDrop({ seed, id: `loot-${seq}`, foeLevel, depth, boss })
+  const item = rollDrop({ seed, id: `loot-${seq}`, foeLevel, depth, boss, mythicBonus })
   if (!item) return null
   save.loot.push(item)
   return item
@@ -477,6 +480,7 @@ export function restore(text, maps = null) {
   save.setTokens = Math.round(num(raw.setTokens, 0, 999) ?? 0)
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)
+  save.mastery = validMastery(raw.mastery)
   for (const id of people) {
     for (const pack of save.loadouts[id]) {
       if (!pack) continue

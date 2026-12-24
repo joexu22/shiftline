@@ -22,6 +22,9 @@ import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, imp
 import { restoreRpg } from '../rpg.js'
 import { maps } from './maps.js'
 import { applyOptimize, optimizeHtml, previewOptimize } from '../optimize.js'
+import { masteryHtml, noteMastery } from '../mastery.js'
+import { campHtml } from '../camp.js'
+import { templateDeck } from '../paradigm.js'
 import { settings, keep } from '../settings.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 
@@ -40,7 +43,7 @@ const boon = (g) =>
   ]
     .filter(Boolean)
     .join(' · ')
-const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', bounties: 'Bounties', relics: 'Relics', codex: 'Codex', runs: 'Runs', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
+const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', bounties: 'Bounties', relics: 'Relics', mastery: 'Mastery', camp: 'Camp', codex: 'Codex', runs: 'Runs', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
 const pct = (n) => Math.round(n * 100) + '%'
 const lootLine = (item) =>
   item
@@ -248,6 +251,13 @@ export function menu(el, ctx) {
         <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
         <div class="who">${ware('pouch')}${ware('token')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
         ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}`
+    },
+    mastery() {
+      return masteryHtml(save)
+    },
+    camp() {
+      const ids = (save.met ?? save.party).filter((id) => names[id])
+      return `<p class="lead">Camp. Each line follows how that person is built right now.</p>${campHtml(save, ids.length ? ids : save.party)}`
     },
     codex() {
       return `<div class="who">${codexTabs(codexTab)}</div>${codexHtml(save, codexTab, codexDepth)}`
@@ -576,6 +586,8 @@ export function menu(el, ctx) {
       },
       dummyrun: () => {
         dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth })
+        noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
+        ctx.changed()
         noteDummy(save)
         ctx.changed()
         return 'effect'
@@ -605,6 +617,11 @@ export function menu(el, ctx) {
           if (!d[row].custom) d[row].name = paradigmName(d[row].roles)
         }
         S.keepDeck(save, d)
+      },
+      decktemplate: (b) => {
+        const deck = templateDeck(save.party, (id) => S.levelIn(save, id), b.dataset.template)
+        S.keepDeck(save, deck)
+        ctx.changed()
       },
       deckstart: (b) => {
         save.deckStart ??= {}

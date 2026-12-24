@@ -70,9 +70,41 @@ export function deckStartOf(save, ids) {
   return Number.isInteger(start) && start >= 0 && start < deck.length ? start : 0
 }
 
+export const DECK_TEMPLATES = [
+  ['balanced', 'Balanced Push'],
+  ['stagger', 'Stagger Rush'],
+  ['survive', 'Boss Survival'],
+  ['burst', 'All-Out Burst'],
+  ['debuff', 'Debuff Engine'],
+]
+
+const TEMPLATE_WANTS = {
+  balanced: [['COM', 'RAV', 'MED'], ['RAV', 'RAV', 'COM'], ['SEN', 'MED', 'COM'], ['COM', 'SEN', 'MED'], ['RAV', 'SAB', 'SYN'], ['COM', 'RAV', 'SEN']],
+  stagger: [['RAV', 'RAV', 'RAV'], ['RAV', 'RAV', 'COM'], ['COM', 'RAV', 'RAV'], ['RAV', 'SAB', 'RAV'], ['COM', 'COM', 'RAV'], ['SEN', 'RAV', 'MED']],
+  survive: [['SEN', 'MED', 'SEN'], ['SEN', 'SEN', 'MED'], ['MED', 'MED', 'SEN'], ['SEN', 'MED', 'SYN'], ['COM', 'SEN', 'MED'], ['MED', 'SEN', 'COM']],
+  burst: [['COM', 'COM', 'COM'], ['COM', 'COM', 'RAV'], ['COM', 'RAV', 'COM'], ['RAV', 'COM', 'COM'], ['COM', 'SAB', 'COM'], ['SEN', 'COM', 'MED']],
+  debuff: [['SAB', 'SYN', 'RAV'], ['SAB', 'SAB', 'SYN'], ['SYN', 'SAB', 'COM'], ['RAV', 'SAB', 'SYN'], ['SAB', 'COM', 'MED'], ['SYN', 'SEN', 'SAB']],
+}
+
+function pickRole(id, level, want, slot) {
+  const open = availableRoles(id, level)
+  if (open.includes(want)) return want
+  return open[slot % open.length] ?? open[0]
+}
+
+export function templateDeck(ids, levelOf, template = 'balanced') {
+  const wants = TEMPLATE_WANTS[template] ?? TEMPLATE_WANTS.balanced
+  const slots = Math.max(1, ids.length)
+  return wants.map((want) => {
+    const roles = ids.map((id, i) => pickRole(id, levelOf(id), want[i % want.length] ?? want[0], i + wants.indexOf(want)))
+    return { name: paradigmName(roles), roles: roles.slice(0, slots), custom: false }
+  })
+}
+
 export function deckEditorHtml(save, ids, deck, { nameOf, levelOf, roleColor }) {
   const start = deckStartOf(save, ids)
   return `<p class="fine">Up to six paradigms. Keys 1–6 shift in a fight. The starting paradigm opens the battle. Names follow the roles unless you type your own.</p>
+    <div class="choices">${DECK_TEMPLATES.map(([id, label]) => `<button data-do="decktemplate" data-template="${id}">${label}</button>`).join('')}</div>
     <div class="choices">${deck.map((formation, i) => `<button data-do="deckstart" data-start="${i}" aria-pressed="${start === i}">Start ${i + 1}</button>`).join('')}</div>
     ${deck
       .map((formation, i) => {

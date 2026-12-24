@@ -343,6 +343,13 @@
   gap: 6px;
   align-items: center;
 }
+.mastery-toast {
+  margin: 8px 12px;
+  padding: 8px 12px;
+  background: #fff6df;
+  color: #2a2418;
+  border: 1px solid #c4a46a;
+}
 textarea[data-build-code],
 textarea[data-save-json] {
   width: 100%;

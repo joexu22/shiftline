@@ -61,6 +61,8 @@ import { unlockAudio } from './sfx.js'
 import { breakdownHtml, recordRun, runsHtml, summarizeFight } from './analytics.js'
 import { codexHtml, codexTabs, inspectHtml } from './codex.js'
 import { applyOptimize, optimizeHtml, previewOptimize } from './optimize.js'
+import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.js'
+import { templateDeck } from './paradigm.js'
 import { SHOP, buyShop, oddsTip, shopCost } from './shop.js'
 import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from './codes.js'
@@ -487,8 +489,8 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
     : art(at && save.done ? 'cast-bright' : 'cast-dark')
   show(
     'map',
-    `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+    `${masteryBanner}<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
+      <button data-do="party">Party</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -514,6 +516,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       tale: (el) => act(el.dataset.id, () => map(at), () => map(at)),
       settings: () => options(() => map(at)),
       party: () => party(() => map(at)),
+      mastery: () => masteryPanel(() => map(at)),
       bounties: () => bounties(() => map(at)),
       codex: () => codex(() => map(at)),
       runs: () => runs(() => map(at)),
@@ -611,6 +614,8 @@ function gauntletFight() {
       recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }))
       const last = gauntletRun.wave + 1 >= waves.length
       noteGauntlet(next, { wave: gauntletRun.wave + 1, depth: gauntletRun.depth, cleared: last, seconds: gauntletRun.time })
+      const unlocked = noteMastery(next, { win: true, depth: gauntletRun.depth, staggers: state.stats?.staggers ?? 0, boss: true, ids: save.party })
+      if (unlocked.length) masteryBanner = masteryToast(unlocked)
       store(next)
       gauntletWave(reward, drop, last)
     },
@@ -643,6 +648,16 @@ function gauntletWave(reward, drop, last) {
       gauntletRun = null
       map(0)
     },
+  )
+}
+let masteryBanner = ''
+function masteryPanel(back) {
+  show(
+    'party',
+    `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Mastery</h2>${masteryHtml(save)}</div>`,
+    { back },
+    back,
   )
 }
 let codexTab = 'uniques'
@@ -842,6 +857,9 @@ function party(back, id = met(save)[0]) {
       },
       temper: (el) => {
         store(temperLoot(save, el.dataset.item))
+        const unlocked = noteMastery(save, {})
+        if (unlocked.length) masteryBanner = masteryToast(unlocked)
+        store(save)
         play('clink')
         party(back, id)
       },
@@ -905,6 +923,9 @@ function party(back, id = met(save)[0]) {
       },
       dummyrun: () => {
         dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth })
+        const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
+        if (unlocked.length) masteryBanner = masteryToast(unlocked)
+        store(save)
         store(noteDummy(structuredClone(save)))
         party(back, id)
       },
@@ -914,6 +935,15 @@ function party(back, id = met(save)[0]) {
       },
       ascend: () => {
         store(ascend(save, id))
+        const unlocked = noteMastery(save, {})
+        if (unlocked.length) masteryBanner = masteryToast(unlocked)
+        store(save)
+        party(back, id)
+      },
+      mastery: () => masteryPanel(() => party(back, id)),
+      decktemplate: (el) => {
+        const deck = templateDeck(save.party, (who) => fighter(save, who).level, el.dataset.template)
+        store(keepDeck(save, save.party, deck))
         party(back, id)
       },
       deckstart: (el) => {
@@ -1021,6 +1051,7 @@ function climbBuild(id) {
     <p class="fine">HP ${sheet.hp} · ATK ${sheet.atk.toFixed(3)}× · ATB ${sheet.chargePerSec.toFixed(3)}/s · Chain ${pct(sheet.chain)} · Hold +${sheet.hold.toFixed(2)}s · Stagger +${sheet.stagger.toFixed(1)}s · Regen ${sheet.regen}/s · ${sheet.calm ? 'Jam immune' : 'Can be Jammed'}${sheet.overheal ? ' · Overheal builds chain' : ''}</p>
     <p class="fine">${Object.entries(sheet.fit).map(([r, v]) => `${r} ${pct(v)}`).join(' · ')}</p>
     <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec traits yet.'} · ${save.coins ?? 0} coins · ${save.shards ?? 0} shards</p>
+    <p class="fine">Mastery ${save.mastery?.unlocked?.length ?? 0} · <button data-do="mastery">Open Mastery</button></p>
     <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'} · ${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'} · Ascension ${sheet.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
     <h3>Loadouts</h3>${loadouts}
@@ -1307,6 +1338,8 @@ function fight(s, n, ids) {
         roles: rolesOf(ids ?? field(save, s, n).ids, cast),
       })
       recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }))
+      const unlocked = noteMastery(next, { win: true, depth: save.depth ?? 0, staggers: state.stats?.staggers ?? 0, boss: node.type === 'boss', ids: ids ?? field(save, s, n).ids })
+      if (unlocked.length) masteryBanner = masteryToast(unlocked)
       store(next)
       spoils(won.gains, opened, () => {
         if (s === stops.length - 1 && first) return ACTED ? act('finale', ending, ending) : ending()

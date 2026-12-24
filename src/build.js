@@ -3,6 +3,7 @@ import { addMods, emptyMods, itemMods } from './loot.js'
 import { keystoneMods, specMods } from './specs.js'
 import { resonanceMods, setMods } from './sets.js'
 import { gear, embers, vows as journeyVows } from './world/data.js'
+import { masteryBonus } from './mastery.js'
 
 const ROLES = {
   ash: { home: 'SEN', second: 'MED' },
@@ -128,6 +129,9 @@ export function journeyGearMods(save, id) {
 
 export function buildMods(save, id) {
   const mods = emptyMods()
+  const mastery = masteryBonus(save)
+  if (mastery.power) mods.atk = (mods.atk ?? 0) + mastery.power * 100
+  if (mastery.hp) mods.hpPct = (mods.hpPct ?? 0) + mastery.hp * 100
   addMods(mods, specMods(id, save.specs?.[id] ?? []))
   const lootWorn = wornLootOf(save, id)
   for (const item of lootWorn) addMods(mods, itemMods(item))

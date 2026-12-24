@@ -15,6 +15,8 @@ import { restoreRpg } from '../rpg.js'
 import { noteFight, rolesOf } from '../bounties.js'
 import { cast } from '../campaign.js'
 import { breakdownHtml, recordRun, summarizeFight } from '../analytics.js'
+import { noteMastery, masteryToast } from '../mastery.js'
+let masteryBanner = ''
 
 const STEP_TIME = 0.17
 const RUN_TIME = 0.115
@@ -434,6 +436,8 @@ export function journey(host) {
               boss: !!foes[kind]?.boss,
               roles: rolesOf(save.party, cast),
             })
+            const unlocked = noteMastery(save, { win: true, depth: save.depth ?? 0, staggers: s.stats?.staggers ?? 0, boss: !!foes[kind]?.boss, ids: save.party })
+            if (unlocked.length) masteryBanner = masteryToast(unlocked)
             const levels = Object.fromEntries(save.party.map((id) => [id, S.levelIn(save, id)]))
             const won = S.spoils(save, kind, s.team)
             const filtered = applyAutoSalvage(save, won.loot, settings.autoSalvage)
@@ -471,7 +475,7 @@ export function journey(host) {
     const vow = save.party.filter((id) => S.openVows(save, id) && [3, 6, 9].some((n) => was[id] < n && S.levelIn(save, id) >= n))
     sheet.hidden = false
     sheet.className = 'sheet tally'
-    sheet.innerHTML = `<div class="panel"><h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
+    sheet.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
       <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.loot ? ` · ${won.loot.name}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
       ${breakdownHtml(save.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}

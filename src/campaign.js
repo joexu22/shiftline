@@ -34,6 +34,7 @@ import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
 import { claimBounty, emptyBounties, validBounties } from './bounties.js'
 import { validRuns } from './analytics.js'
 import { validRecords } from './gauntlet.js'
+import { validMastery, masteryBonus } from './mastery.js'
 
 const person = (name, home, second, third, max, attack, charge, color, cloth, hair, shadow, look) => ({
   name,
@@ -740,6 +741,7 @@ export const fresh = () => ({
   deckStart: {},
   runs: [],
   gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
+  mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
   best: {},
   level: 'standard',
   told: {},
@@ -1015,6 +1017,7 @@ export function restore(text) {
   save.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)
+  save.mastery = validMastery(raw.mastery)
   for (const id of order) {
     for (const pack of save.loadouts[id]) {
       if (!pack) continue
@@ -1028,8 +1031,10 @@ export function restore(text) {
 
 export function harvest(save, s, n, ids) {
   const depth = DEPTHS.includes(save.depth) ? save.depth : 0
-  const coins = depthCoins(12 + levelAt(s, n) * 4 + (stops[s].nodes[n].type === 'boss' ? 20 : 0), depth)
-  const next = { ...save, coins: (save.coins ?? 0) + coins, shards: (save.shards ?? 0) + depthShards(depth), loot: [...(save.loot ?? [])] }
+  const bonus = masteryBonus(save)
+  const coins = Math.round(depthCoins(12 + levelAt(s, n) * 4 + (stops[s].nodes[n].type === 'boss' ? 20 : 0), depth) * (1 + bonus.coins))
+  const shards = Math.round(depthShards(depth) * (1 + bonus.shards))
+  const next = { ...save, coins: (save.coins ?? 0) + coins, shards: (save.shards ?? 0) + shards, loot: [...(save.loot ?? [])] }
   let loot = null
   if (next.loot.length < BAG) {
     const seq = next.lootSeq ?? 1
@@ -1041,6 +1046,7 @@ export function harvest(save, s, n, ids) {
       foeLevel: levelAt(s, n),
       depth,
       boss: stops[s].nodes[n].type === 'boss',
+      mythicBonus: bonus.mythic,
     })
     if (loot) next.loot.push(loot)
   }

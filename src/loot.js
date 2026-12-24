@@ -247,13 +247,14 @@ export function validItem(item) {
   )
 }
 
-export function rarityWeights(depth = 0, boss = false) {
+export function rarityWeights(depth = 0, boss = false, mythicBonus = 0) {
   const d = Math.max(0, Math.min(10, depth | 0))
+  const mythic = 2 + d * 2 + (boss ? 4 : 0) + (d >= 6 ? 4 : 0)
   return [
     ['common', Math.max(4, 62 - d * 6)],
     ['uncommon', 26 + d * 2],
     ['rare', 10 + d * 4 + (boss ? 6 : 0)],
-    ['mythic', 2 + d * 2 + (boss ? 4 : 0) + (d >= 6 ? 4 : 0)],
+    ['mythic', Math.round(mythic * (1 + Math.max(0, mythicBonus)))],
   ]
 }
 export function rarityOdds(depth = 0, boss = false) {
@@ -261,8 +262,8 @@ export function rarityOdds(depth = 0, boss = false) {
   const total = weights.reduce((n, [, w]) => n + w, 0)
   return Object.fromEntries(weights.map(([key, w]) => [key, w / total]))
 }
-function rarityFor(rand, depth, boss) {
-  const weights = rarityWeights(depth, boss)
+function rarityFor(rand, depth, boss, mythicBonus = 0) {
+  const weights = rarityWeights(depth, boss, mythicBonus)
   const total = weights.reduce((n, [, w]) => n + w, 0)
   let roll = rand() * total
   for (const [key, w] of weights) {
@@ -272,10 +273,10 @@ function rarityFor(rand, depth, boss) {
   return 'common'
 }
 
-export function rollItem({ seed = 1, id, slot, rarity, ilvl = 1, depth = 0, boss = false, unique: forcedUnique, set: forcedSet } = {}) {
+export function rollItem({ seed = 1, id, slot, rarity, ilvl = 1, depth = 0, boss = false, unique: forcedUnique, set: forcedSet, mythicBonus = 0 } = {}) {
   const rand = typeof seed === 'function' ? seed : rng(seed)
   const chosenSlot = slot && Object.hasOwn(SLOTS, slot) ? slot : pick(rand, Object.keys(SLOTS))
-  const chosenRarity = rarity && Object.hasOwn(RARITY, rarity) ? rarity : rarityFor(rand, depth, boss)
+  const chosenRarity = rarity && Object.hasOwn(RARITY, rarity) ? rarity : rarityFor(rand, depth, boss, mythicBonus)
   const level = Math.max(1, Math.min(MAX_ILVL, Math.round(ilvl + depth)))
   const used = new Set()
   const affixes = []
@@ -300,10 +301,10 @@ export function dropChance(depth, boss) {
   return Math.min(0.95, 0.42 + Math.max(0, Math.min(10, depth | 0)) * 0.05 + (boss ? 0.2 : 0))
 }
 
-export function rollDrop({ seed = 1, id, foeLevel = 1, depth = 0, boss = false, force = false } = {}) {
+export function rollDrop({ seed = 1, id, foeLevel = 1, depth = 0, boss = false, force = false, mythicBonus = 0 } = {}) {
   const rand = typeof seed === 'function' ? seed : rng(seed)
   if (!force && rand() > dropChance(depth, boss)) return null
-  return rollItem({ seed: rand, id, ilvl: foeLevel, depth, boss })
+  return rollItem({ seed: rand, id, ilvl: foeLevel, depth, boss, mythicBonus })
 }
 
 export const rerollCost = (item) => ({ coins: 18 + item.ilvl * 4 + RARITY[item.rarity].shards * 6, shards: item.rarity === 'common' ? 0 : 1 })

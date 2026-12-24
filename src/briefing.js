@@ -14,6 +14,7 @@ const LORE = {
   gluttony: 'Rue locked the kitchen and called it temperance. The terrace asks the party to stay at the table while the window is open.',
   lust: 'Len saved the perfect opening and called it honor. The terrace asks a flawed hit to be spent on purpose.',
   warden: 'The Warden keeps the stair. The seven roads meet here, and the climb is only finished if the party can spend what each of them saved.',
+  sovereign: 'Past the Warden, the stair keeps a second fire. The Cinder Sovereign is optional, and it asks for the build the climb only hinted at.',
 }
 
 const COUNTER = {
@@ -26,6 +27,7 @@ const COUNTER = {
   gluttony: 'Stay on offense while the stagger window is open.',
   lust: 'Spend a flawed hit on purpose instead of waiting for the perfect one.',
   warden: 'Bring Commando, Ravager, and Sentinel, and brace for the marked cast.',
+  sovereign: 'Stagger through Cinder pyre, and spend Surge while the crown is open.',
 }
 
 export function terraceBriefing(stopIndex, depth = 0) {

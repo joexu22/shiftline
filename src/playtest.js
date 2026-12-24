@@ -116,13 +116,14 @@ export function climbCheckpoints() {
     stop.nodes.forEach((node, n) => {
       if (node.type !== 'gate' && !node.enemy) return
       list.push({
-        id: stop.key === 'warden' ? 'climb:trial' : stop.key === 'gate' ? 'climb:gate' : `climb:${stop.key}:${n}`,
+        id: stop.key === 'warden' ? 'climb:trial' : stop.key === 'sovereign' ? 'climb:sovereign' : stop.key === 'gate' ? 'climb:gate' : `climb:${stop.key}:${n}`,
         mode: 'climb',
         group: stop.name,
         label: node.title,
         s,
         n,
         trial: stop.key === 'warden',
+        sovereign: stop.key === 'sovereign',
         level: node.type === 'gate' ? 1 : levelAt(s, n),
       })
     })
@@ -291,6 +292,10 @@ export function makeClimbSave(checkpoint, opts = {}) {
   const level = clampLevel(opts.level ?? point.level)
   const save = freshClimb()
   save.at = [point.s, point.n]
+  if (point.sovereign) {
+    save.done = true
+    save.playtestAll = true
+  }
   save.level = clampDiff(opts.difficulty)
   save.depth = clampDepth(opts.depth)
   const preset = PRESETS[opts.preset] ? opts.preset : 'baseline'

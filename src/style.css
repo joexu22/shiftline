@@ -592,6 +592,35 @@ select {
     height: 40px;
   }
 }
+@media (max-width: 800px) {
+  header nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  nav button,
+  #pause,
+  #speed,
+  #assist,
+  #autosurge,
+  #log,
+  #help,
+  #music,
+  #mute {
+    min-width: 44px;
+    min-height: 44px;
+    width: auto;
+    height: 44px;
+  }
+  .formation,
+  #surge {
+    min-height: 44px;
+  }
+  main,
+  #screen {
+    overflow-x: hidden;
+  }
+}
 @media (max-width: 850px) {
   .formation {
     justify-content: center;

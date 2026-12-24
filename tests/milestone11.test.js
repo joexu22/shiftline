@@ -9,7 +9,7 @@ import { realSaves, realSavesUntouched, REAL_RPG_KEY } from '../src/playtest.js'
 import { sheetOf } from '../src/build.js'
 
 test('mastery unlocks, bonuses, and a blank save stays at the baseline', () => {
-  assert.equal(MASTERIES.length, 14)
+  assert.equal(MASTERIES.length, 15)
   const save = freshClimb()
   assert.deepEqual(masteryBonus(save), { coins: 0, shards: 0, power: 0, hp: 0, mythic: 0 })
   const before = sheetOf(fighter(save, 'ash'))

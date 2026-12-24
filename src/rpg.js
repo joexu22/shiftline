@@ -90,6 +90,8 @@ export function fromClimb(rpg, climb) {
     shards: climb.shards ?? rpg.shards,
     depth: climb.depth ?? rpg.depth,
     loadouts: climb.loadouts ?? rpg.loadouts,
+    comps: climb.comps ?? rpg.comps,
+    sovereignClear: !!(climb.sovereignClear || rpg.sovereignClear),
     bounties: climb.bounties ?? rpg.bounties,
     requests: climb.requests ?? rpg.requests,
     setTokens: climb.setTokens ?? rpg.setTokens,

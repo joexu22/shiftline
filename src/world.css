@@ -375,6 +375,19 @@
     width: 100%;
   }
 }
+@media (max-width: 800px) {
+  #screen.world .panel {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  #screen.world .panel :is(.tabs button, header > button, .choices button, .row button) {
+    min-height: 44px;
+  }
+  #screen.world .tabs,
+  #screen.world .tab-group {
+    flex-wrap: wrap;
+  }
+}
 #screen.world .panel :is(.tabs button, header > button) {
   padding: calc(var(--u) * 2) calc(var(--u) * 2.4) calc(var(--u) * 1.5);
 }

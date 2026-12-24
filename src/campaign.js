@@ -23,6 +23,7 @@ import {
   convertSetItem,
   spareSetPiece,
   rollDrop,
+  rollItem,
   salvageValue,
   scaleEnemy,
   upgradeCost,
@@ -36,6 +37,7 @@ import { canTake, emptySockets, emptySpecs, freePoints, specLean, specPoints, ta
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
 import { claimBounty, emptyBounties, validBounties } from './bounties.js'
 import { validRequests } from './requests.js'
+import { validComps } from './comps.js'
 import { validRuns } from './analytics.js'
 import { validRecords } from './gauntlet.js'
 import { validMastery, masteryBonus } from './mastery.js'
@@ -719,6 +721,40 @@ export const stops = [
       ),
     ],
   },
+  {
+    key: 'sovereign',
+    name: 'Cinder Sovereign',
+    place: 'past the last lock',
+    scene: 'city',
+    optional: true,
+    line: 'The Warden was the lock. The Sovereign is what the lock was keeping warm.',
+    nodes: [
+      trial(
+        'Cinder Sovereign',
+        'An optional pinnacle. Bring Ascension, Mythic gear, +5 imprints, and Radiant Runes.',
+        {
+          name: 'Cinder Sovereign',
+          sprite: 'arch',
+          max: 340000,
+          limit: 210,
+          threshold: 240,
+          stagger: 8,
+          chainResistance: 0.08,
+          resist: { slow: 0.3 },
+          phases: [
+            { at: 1, pattern: ['brand', 'crown', 'brand', 'pyre'] },
+            { at: 0.55, barrier: 14, pattern: ['crown', 'pyre', 'brand', 'pyre'] },
+          ],
+          moves: {
+            brand: { name: 'Sovereign brand', kind: 'magic', time: 3.6, power: 780, all: false },
+            crown: { name: 'Crown sweep', kind: 'physical', time: 4.4, power: 640, all: true },
+            pyre: { name: 'Cinder pyre', kind: 'magic', time: 5.2, power: 2200, all: true, danger: true },
+          },
+        },
+        [],
+      ),
+    ],
+  },
 ]
 export const epilogue = [
   ['ash', 'Ash sleeps through the second hour. Someone else has the arch.'],
@@ -747,7 +783,7 @@ export const fresh = () => ({
   runs: [],
   gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
   trialBest: 0,
-  mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
+  mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false },
   best: {},
   level: 'standard',
   told: {},
@@ -765,13 +801,22 @@ export const fresh = () => ({
   embers: {},
   ascend: emptyAscend(order),
   loadouts: emptyLoadouts(order),
+  comps: [null, null, null],
+  sovereignClear: false,
   bounties: emptyBounties(),
   requests: { done: {}, claimed: {}, thanks: '' },
   setTokens: 0,
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
-export const cleared = (save, s, n) => save.done || before([s, n], save.at)
-export const open = (save, s, n) => !!stops[s]?.nodes[n] && (save.done || !before(save.at, [s, n]))
+export const cleared = (save, s, n) => {
+  if (stops[s]?.optional) return !!save.sovereignClear || !!save.best?.[s + '.' + n]
+  return save.done || before([s, n], save.at)
+}
+export const open = (save, s, n) => {
+  if (!stops[s]?.nodes[n]) return false
+  if (stops[s].optional) return !!save.done || !!save.playtestAll
+  return save.done || !before(save.at, [s, n])
+}
 export const climbed = (save, id) => {
   const s = stops.findIndex((t) => t.who === id)
   return cleared(save, s, stops[s].nodes.length - 1)
@@ -797,9 +842,13 @@ export function met(save) {
   })
 }
 export function advance(save, s, n) {
+  if (stops[s]?.optional) {
+    if (!open(save, s, n)) return save
+    return { ...save, sovereignClear: true }
+  }
   if (save.done || save.at[0] !== s || save.at[1] !== n) return save
   const next = stops[s].nodes[n + 1] ? [s, n + 1] : [s + 1, 0]
-  if (!stops[next[0]]) return { ...save, done: true }
+  if (!stops[next[0]] || stops[next[0]]?.optional) return { ...save, done: true }
   return { ...save, at: next }
 }
 // Which fighters a node fields: fixed early, chosen from Wrath on.
@@ -982,6 +1031,7 @@ export function restore(text) {
   const [s, n] = Array.isArray(raw.at) ? raw.at : []
   if (Number.isInteger(s) && Number.isInteger(n) && stops[s]?.nodes[n]) save.at = [s, n]
   save.done = raw.done === true
+  save.sovereignClear = raw.sovereignClear === true
   if (raw.playtestAll === true) save.playtestAll = true
   if (Object.hasOwn(levels, raw.level)) save.level = raw.level
   if (Array.isArray(raw.party)) {
@@ -1034,6 +1084,7 @@ export function restore(text) {
     }
   }
   save.loadouts = validLoadouts(raw.loadouts, order)
+  save.comps = validComps(raw.comps)
   save.bounties = validBounties(raw.bounties)
   save.requests = validRequests(raw.requests)
   save.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0
@@ -1062,7 +1113,7 @@ export function harvest(save, s, n, ids) {
   const shards = Math.round(depthShards(depth) * (1 + bonus.shards + gilded))
   const next = { ...save, coins: (save.coins ?? 0) + coins, shards: (save.shards ?? 0) + shards, loot: [...(save.loot ?? [])] }
   let loot = null
-  if (next.loot.length < BAG) {
+  if (stops[s].key !== 'sovereign' && next.loot.length < BAG) {
     const seq = next.lootSeq ?? 1
     next.lootSeq = seq + 1
     const seed = (seq * 997 + levelAt(s, n) * 13 + depth * 17 + s * 31 + n) >>> 0
@@ -1077,6 +1128,20 @@ export function harvest(save, s, n, ids) {
     if (loot) next.loot.push(loot)
   }
   const boss = stops[s].nodes[n].type === 'boss'
+  if (stops[s].key === 'sovereign') {
+    next.shards = (next.shards ?? 0) + 24
+    if (next.loot.length < BAG) {
+      const seq = next.lootSeq ?? 1
+      next.lootSeq = seq + 1
+      loot = rollItem({ seed: (seq * 997 + s * 31 + n) >>> 0, id: `loot-${seq}`, rarity: 'mythic', ilvl: Math.min(30, levelAt(s, n) + 2), boss: true })
+      next.loot.push(loot)
+    }
+    const rune = depth >= 8 ? 'ashfire:radiant' : 'ashfire:greater'
+    addRune(next, rune)
+    next.runeDrop = rune
+    next.sovereignClear = true
+    return { save: next, coins, loot, rune, shards: 24 }
+  }
   if (boss || depth >= 2) {
     const rune = rollRune({ seed: (next.lootSeq ?? 1) * 41 + s * 7 + n + depth, depth, boss })
     addRune(next, rune)

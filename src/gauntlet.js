@@ -2,8 +2,8 @@
 import { stops } from './campaign.js'
 
 export function gauntletWaves() {
-  return stops.flatMap((stop, s) =>
-    stop.nodes.flatMap((node, n) => (node.type === 'boss' ? [{ s, n, title: node.title, who: stop.who ?? null }] : [])),
+  return stops.flatMap((stop, s) => (stop.optional ? [] :
+    stop.nodes.flatMap((node, n) => (node.type === 'boss' ? [{ s, n, title: node.title, who: stop.who ?? null }] : []))),
   )
 }
 

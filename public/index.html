@@ -598,6 +598,35 @@ select {
     height: 40px;
   }
 }
+@media (max-width: 800px) {
+  header nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  nav button,
+  #pause,
+  #speed,
+  #assist,
+  #autosurge,
+  #log,
+  #help,
+  #music,
+  #mute {
+    min-width: 44px;
+    min-height: 44px;
+    width: auto;
+    height: 44px;
+  }
+  .formation,
+  #surge {
+    min-height: 44px;
+  }
+  main,
+  #screen {
+    overflow-x: hidden;
+  }
+}
 @media (max-width: 850px) {
   .formation {
     justify-content: center;
@@ -1883,6 +1912,22 @@ textarea[data-build-code],
 textarea[data-save-json] {
   width: 100%;
   margin: 6px 0;
+}
+@media (max-width: 800px) {
+  .map header,
+  .map-nav,
+  .map-tools,
+  .pages section .choices {
+    flex-wrap: wrap;
+  }
+  #screen .map button,
+  #screen .pages button,
+  #screen .choices button {
+    min-height: 44px;
+  }
+  .pages section {
+    overflow-x: hidden;
+  }
 }
 @media (max-width: 820px) {
   .map .columns {
@@ -3616,6 +3661,19 @@ body:has(#screen.party .bounty-sheet) {
   }
   .world .tabs {
     width: 100%;
+  }
+}
+@media (max-width: 800px) {
+  #screen.world .panel {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  #screen.world .panel :is(.tabs button, header > button, .choices button, .row button) {
+    min-height: 44px;
+  }
+  #screen.world .tabs,
+  #screen.world .tab-group {
+    flex-wrap: wrap;
   }
 }
 #screen.world .panel :is(.tabs button, header > button) {
@@ -7080,9 +7138,10 @@ main.retro #tip {
     { id: "gauntlet8", name: "Gauntlet Clear", tip: "Clear all 8 Gauntlet bosses.", bonus: { power: 0.01 } },
     { id: "dummy", name: "Dummy Benchmark", tip: "Reach 400 DPS on the Target Dummy.", bonus: { hp: 0.01 } },
     { id: "virtueboss", name: "Virtue Boss", tip: "Clear a boss with a Virtue-leaning party.", bonus: { coins: 0.02 } },
-    { id: "sinboss", name: "Sin Boss", tip: "Clear a boss with a Sin-leaning party.", bonus: { shards: 0.02 } }
+    { id: "sinboss", name: "Sin Boss", tip: "Clear a boss with a Sin-leaning party.", bonus: { shards: 0.02 } },
+    { id: "sovereign", name: "Sovereign Clear", tip: "Defeat the Cinder Sovereign.", bonus: { power: 0.01 } }
   ];
-  var emptyMastery = () => ({ unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false });
+  var emptyMastery = () => ({ unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false });
   function validMastery(raw) {
     const out2 = emptyMastery();
     if (!raw || typeof raw !== "object") return out2;
@@ -7093,6 +7152,7 @@ main.retro #tip {
     out2.dummyDps = Number.isFinite(raw.dummyDps) ? Math.max(0, raw.dummyDps) : 0;
     out2.virtueBoss = !!raw.virtueBoss;
     out2.sinBoss = !!raw.sinBoss;
+    out2.sovereign = !!raw.sovereign;
     return out2;
   }
   function partyLean2(save2, ids = save2.party ?? []) {
@@ -7136,6 +7196,7 @@ main.retro #tip {
     if (id === "dummy") return mastery.dummyDps >= 400;
     if (id === "virtueboss") return mastery.virtueBoss;
     if (id === "sinboss") return mastery.sinBoss;
+    if (id === "sovereign") return mastery.sovereign || !!save2.sovereignClear;
     return false;
   }
   function masteryBonus(save2) {
@@ -7152,6 +7213,7 @@ main.retro #tip {
     if (event.staggers > 0) save2.mastery.stagger = true;
     if (event.win && Number.isFinite(event.depth)) save2.mastery.depth = Math.max(save2.mastery.depth, event.depth | 0);
     if (Number.isFinite(event.dummyDps)) save2.mastery.dummyDps = Math.max(save2.mastery.dummyDps, event.dummyDps);
+    if (event.sovereign) save2.mastery.sovereign = true;
     if (event.win && event.boss) {
       const lean = partyLean2(save2, event.ids ?? save2.party);
       if (lean === "virtue") save2.mastery.virtueBoss = true;
@@ -7731,6 +7793,110 @@ main.retro #tip {
     return `<h3>Village requests</h3><p class="fine">Four one-time asks from Saltfoot. They stay on this save.</p>${requests.thanks ? `<p class="fine">${requests.thanks}</p>` : ""}${rows2}`;
   }
 
+  // src/comps.js
+  var COMP_SLOTS = 3;
+  var COMP_NAMES = ["Boss Killer", "Speed Farm", "Gauntlet"];
+  var emptyComps = () => Array.from({ length: COMP_SLOTS }, () => null);
+  function snapshotComp(save2, name) {
+    const party3 = [...save2.party ?? []];
+    return {
+      name: cleanName(name, "Comp"),
+      party: party3,
+      members: Object.fromEntries(
+        party3.map((id) => [
+          id,
+          {
+            specs: [...save2.specs?.[id] ?? []],
+            wornLoot: {
+              weapon: save2.wornLoot?.[id]?.weapon ?? null,
+              armor: save2.wornLoot?.[id]?.armor ?? null,
+              relic: save2.wornLoot?.[id]?.relic ?? null
+            },
+            socket: save2.sockets?.[id] ?? null
+          }
+        ])
+      ),
+      deck: Array.isArray(save2.decks?.[party3.join("-")]) ? structuredClone(save2.decks[party3.join("-")]) : null,
+      deckStart: save2.deckStart?.[party3.join("-")] ?? 0
+    };
+  }
+  function validComp(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const party3 = Array.isArray(raw.party) ? raw.party.filter((id) => typeof id === "string") : [];
+    const members = {};
+    for (const id of party3) {
+      const row = raw.members?.[id];
+      if (!row || typeof row !== "object") continue;
+      const worn = row.wornLoot && typeof row.wornLoot === "object" ? row.wornLoot : {};
+      members[id] = {
+        specs: Array.isArray(row.specs) ? row.specs.filter((node) => typeof node === "string") : [],
+        wornLoot: {
+          weapon: typeof worn.weapon === "string" ? worn.weapon : null,
+          armor: typeof worn.armor === "string" ? worn.armor : null,
+          relic: typeof worn.relic === "string" ? worn.relic : null
+        },
+        socket: typeof row.socket === "string" ? row.socket : null
+      };
+    }
+    return {
+      name: cleanName(raw.name, "Comp"),
+      party: party3,
+      members,
+      deck: Array.isArray(raw.deck) ? raw.deck : null,
+      deckStart: Number.isInteger(raw.deckStart) ? raw.deckStart : 0
+    };
+  }
+  function validComps(raw) {
+    const out2 = emptyComps();
+    if (!Array.isArray(raw)) return out2;
+    for (let i = 0; i < COMP_SLOTS; i++) out2[i] = validComp(raw[i]);
+    return out2;
+  }
+  function applyComp(save2, pack2, { known = [], levelOf: levelOf2 = () => 1, people: people2 = [] } = {}) {
+    if (!pack2) return false;
+    const allowed = new Set(known.length ? known : people2);
+    const party3 = (pack2.party ?? []).filter((id) => allowed.has(id));
+    if (party3.length < 1) return false;
+    if ((save2.party ?? []).length === 3 && party3.length !== 3) return false;
+    save2.party = party3;
+    for (const id of party3) {
+      const row = pack2.members?.[id];
+      if (!row) continue;
+      const level = levelOf2(id);
+      const stacks = save2.ascend?.[id] ?? 0;
+      save2.specs ??= {};
+      save2.specs[id] = [];
+      for (const node of row.specs ?? []) {
+        if (canTake(id, node, save2.specs[id], level, stacks)) save2.specs[id] = takeNode(id, node, save2.specs[id], level, stacks);
+      }
+      applyLoadout(
+        save2,
+        id,
+        { specs: save2.specs[id], wornLoot: row.wornLoot, socket: row.socket, deck: null, deckParty: [], deckStart: 0 },
+        { level, stacks, people: people2 }
+      );
+    }
+    const key2 = party3.join("-");
+    if (pack2.deck) {
+      save2.decks ??= {};
+      save2.decks[key2] = structuredClone(pack2.deck);
+      save2.deckStart ??= {};
+      save2.deckStart[key2] = pack2.deckStart ?? 0;
+    }
+    return true;
+  }
+  function compsHtml(save2) {
+    const comps = validComps(save2.comps);
+    const rows2 = comps.map((pack2, i) => {
+      const label = pack2 ? pack2.name : COMP_NAMES[i];
+      return `<div class="loot-slot comp-slot"><b>${label}</b>
+        <button data-do="savecomp" data-slot="${i}" data-k="save-comp-${i}">Save</button>
+        ${pack2 ? `<button data-do="loadcomp" data-slot="${i}" data-k="load-comp-${i}">Load</button><button data-do="namecomp" data-slot="${i}" data-k="name-comp-${i}">Rename</button>` : ""}
+        <span class="fine">${pack2 ? pack2.party.join(", ") : "Empty party slot"}</span></div>`;
+    }).join("");
+    return `<h3>Party comps</h3><p class="fine">Three named slots save the active roster, specs, worn gear, and paradigm deck. Missing gear and locked climbers are skipped.</p>${rows2}`;
+  }
+
   // src/analytics.js
   var RUN_CAP = 10;
   function summarizeFight(state, { title: title2 = "Fight", depth = 0, win = false } = {}) {
@@ -7802,7 +7968,7 @@ main.retro #tip {
   // src/gauntlet.js
   function gauntletWaves() {
     return stops.flatMap(
-      (stop, s2) => stop.nodes.flatMap((node, n) => node.type === "boss" ? [{ s: s2, n, title: node.title, who: stop.who ?? null }] : [])
+      (stop, s2) => stop.optional ? [] : stop.nodes.flatMap((node, n) => node.type === "boss" ? [{ s: s2, n, title: node.title, who: stop.who ?? null }] : [])
     );
   }
   var emptyRecords = () => ({ bestWave: 0, highestDepth: -1, fastestClear: null });
@@ -8510,6 +8676,40 @@ main.retro #tip {
           []
         )
       ]
+    },
+    {
+      key: "sovereign",
+      name: "Cinder Sovereign",
+      place: "past the last lock",
+      scene: "city",
+      optional: true,
+      line: "The Warden was the lock. The Sovereign is what the lock was keeping warm.",
+      nodes: [
+        trial(
+          "Cinder Sovereign",
+          "An optional pinnacle. Bring Ascension, Mythic gear, +5 imprints, and Radiant Runes.",
+          {
+            name: "Cinder Sovereign",
+            sprite: "arch",
+            max: 34e4,
+            limit: 210,
+            threshold: 240,
+            stagger: 8,
+            chainResistance: 0.08,
+            resist: { slow: 0.3 },
+            phases: [
+              { at: 1, pattern: ["brand", "crown", "brand", "pyre"] },
+              { at: 0.55, barrier: 14, pattern: ["crown", "pyre", "brand", "pyre"] }
+            ],
+            moves: {
+              brand: { name: "Sovereign brand", kind: "magic", time: 3.6, power: 780, all: false },
+              crown: { name: "Crown sweep", kind: "physical", time: 4.4, power: 640, all: true },
+              pyre: { name: "Cinder pyre", kind: "magic", time: 5.2, power: 2200, all: true, danger: true }
+            }
+          },
+          []
+        )
+      ]
     }
   ];
   var epilogue = [
@@ -8536,7 +8736,7 @@ main.retro #tip {
     runs: [],
     gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
     trialBest: 0,
-    mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
+    mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false },
     best: {},
     level: "standard",
     told: {},
@@ -8554,13 +8754,22 @@ main.retro #tip {
     embers: {},
     ascend: emptyAscend(order),
     loadouts: emptyLoadouts(order),
+    comps: [null, null, null],
+    sovereignClear: false,
     bounties: emptyBounties(),
     requests: { done: {}, claimed: {}, thanks: "" },
     setTokens: 0
   });
   var before = (a, b2) => a[0] < b2[0] || a[0] === b2[0] && a[1] < b2[1];
-  var cleared = (save2, s2, n) => save2.done || before([s2, n], save2.at);
-  var open = (save2, s2, n) => !!stops[s2]?.nodes[n] && (save2.done || !before(save2.at, [s2, n]));
+  var cleared = (save2, s2, n) => {
+    if (stops[s2]?.optional) return !!save2.sovereignClear || !!save2.best?.[s2 + "." + n];
+    return save2.done || before([s2, n], save2.at);
+  };
+  var open = (save2, s2, n) => {
+    if (!stops[s2]?.nodes[n]) return false;
+    if (stops[s2].optional) return !!save2.done || !!save2.playtestAll;
+    return save2.done || !before(save2.at, [s2, n]);
+  };
   var climbed = (save2, id) => {
     const s2 = stops.findIndex((t) => t.who === id);
     return cleared(save2, s2, stops[s2].nodes.length - 1);
@@ -8586,9 +8795,13 @@ main.retro #tip {
     });
   }
   function advance(save2, s2, n) {
+    if (stops[s2]?.optional) {
+      if (!open(save2, s2, n)) return save2;
+      return { ...save2, sovereignClear: true };
+    }
     if (save2.done || save2.at[0] !== s2 || save2.at[1] !== n) return save2;
     const next = stops[s2].nodes[n + 1] ? [s2, n + 1] : [s2 + 1, 0];
-    if (!stops[next[0]]) return { ...save2, done: true };
+    if (!stops[next[0]] || stops[next[0]]?.optional) return { ...save2, done: true };
     return { ...save2, at: next };
   }
   function field(save2, s2, n) {
@@ -8749,6 +8962,7 @@ main.retro #tip {
     const [s2, n] = Array.isArray(raw.at) ? raw.at : [];
     if (Number.isInteger(s2) && Number.isInteger(n) && stops[s2]?.nodes[n]) save2.at = [s2, n];
     save2.done = raw.done === true;
+    save2.sovereignClear = raw.sovereignClear === true;
     if (raw.playtestAll === true) save2.playtestAll = true;
     if (Object.hasOwn(levels, raw.level)) save2.level = raw.level;
     if (Array.isArray(raw.party)) {
@@ -8801,6 +9015,7 @@ main.retro #tip {
       }
     }
     save2.loadouts = validLoadouts(raw.loadouts, order);
+    save2.comps = validComps(raw.comps);
     save2.bounties = validBounties(raw.bounties);
     save2.requests = validRequests(raw.requests);
     save2.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0;
@@ -8828,7 +9043,7 @@ main.retro #tip {
     const shards = Math.round(depthShards(depth) * (1 + bonus.shards + gilded));
     const next = { ...save2, coins: (save2.coins ?? 0) + coins, shards: (save2.shards ?? 0) + shards, loot: [...save2.loot ?? []] };
     let loot = null;
-    if (next.loot.length < BAG) {
+    if (stops[s2].key !== "sovereign" && next.loot.length < BAG) {
       const seq = next.lootSeq ?? 1;
       next.lootSeq = seq + 1;
       const seed = seq * 997 + levelAt(s2, n) * 13 + depth * 17 + s2 * 31 + n >>> 0;
@@ -8843,6 +9058,20 @@ main.retro #tip {
       if (loot) next.loot.push(loot);
     }
     const boss2 = stops[s2].nodes[n].type === "boss";
+    if (stops[s2].key === "sovereign") {
+      next.shards = (next.shards ?? 0) + 24;
+      if (next.loot.length < BAG) {
+        const seq = next.lootSeq ?? 1;
+        next.lootSeq = seq + 1;
+        loot = rollItem({ seed: seq * 997 + s2 * 31 + n >>> 0, id: `loot-${seq}`, rarity: "mythic", ilvl: Math.min(30, levelAt(s2, n) + 2), boss: true });
+        next.loot.push(loot);
+      }
+      const rune = depth >= 8 ? "ashfire:radiant" : "ashfire:greater";
+      addRune(next, rune);
+      next.runeDrop = rune;
+      next.sovereignClear = true;
+      return { save: next, coins, loot, rune, shards: 24 };
+    }
     if (boss2 || depth >= 2) {
       const rune = rollRune({ seed: (next.lootSeq ?? 1) * 41 + s2 * 7 + n + depth, depth, boss: boss2 });
       addRune(next, rune);
@@ -9086,13 +9315,15 @@ main.retro #tip {
     sockets: emptySockets(people),
     ascend: emptyAscend(people),
     loadouts: emptyLoadouts(people),
+    comps: [null, null, null],
+    sovereignClear: false,
     bounties: emptyBounties(),
     requests: { done: {}, claimed: {}, thanks: "" },
     setTokens: 0,
     runs: [],
     gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
     trialBest: 0,
-    mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
+    mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false },
     runes: {},
     grace: 12,
     lamp: null,
@@ -9542,6 +9773,8 @@ main.retro #tip {
       save2.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0;
     }
     save2.loadouts = validLoadouts(raw.loadouts, people);
+    save2.comps = validComps(raw.comps);
+    save2.sovereignClear = raw.sovereignClear === true;
     save2.bounties = validBounties(raw.bounties);
     save2.requests = validRequests(raw.requests);
     save2.setTokens = Math.round(num2(raw.setTokens, 0, 999) ?? 0);
@@ -10155,7 +10388,8 @@ main.retro #tip {
     greed: "Nia closed the second room and called it mercy. The terrace asks one person to stay down long enough for the others to leave.",
     gluttony: "Rue locked the kitchen and called it temperance. The terrace asks the party to stay at the table while the window is open.",
     lust: "Len saved the perfect opening and called it honor. The terrace asks a flawed hit to be spent on purpose.",
-    warden: "The Warden keeps the stair. The seven roads meet here, and the climb is only finished if the party can spend what each of them saved."
+    warden: "The Warden keeps the stair. The seven roads meet here, and the climb is only finished if the party can spend what each of them saved.",
+    sovereign: "Past the Warden, the stair keeps a second fire. The Cinder Sovereign is optional, and it asks for the build the climb only hinted at."
   };
   var COUNTER = {
     gate: "Learn one verb at a time. Strike, wall, and mend before the ram.",
@@ -10166,7 +10400,8 @@ main.retro #tip {
     greed: "Let one ally stay down until the road is taken.",
     gluttony: "Stay on offense while the stagger window is open.",
     lust: "Spend a flawed hit on purpose instead of waiting for the perfect one.",
-    warden: "Bring Commando, Ravager, and Sentinel, and brace for the marked cast."
+    warden: "Bring Commando, Ravager, and Sentinel, and brace for the marked cast.",
+    sovereign: "Stagger through Cinder pyre, and spend Surge while the crown is open."
   };
   function nodeBriefing(stopIndex, nodeIndex, depth = 0) {
     const stop = stops[stopIndex];
@@ -12966,13 +13201,14 @@ main.retro #tip {
       stop.nodes.forEach((node, n) => {
         if (node.type !== "gate" && !node.enemy) return;
         list.push({
-          id: stop.key === "warden" ? "climb:trial" : stop.key === "gate" ? "climb:gate" : `climb:${stop.key}:${n}`,
+          id: stop.key === "warden" ? "climb:trial" : stop.key === "sovereign" ? "climb:sovereign" : stop.key === "gate" ? "climb:gate" : `climb:${stop.key}:${n}`,
           mode: "climb",
           group: stop.name,
           label: node.title,
           s: s2,
           n,
           trial: stop.key === "warden",
+          sovereign: stop.key === "sovereign",
           level: node.type === "gate" ? 1 : levelAt(s2, n)
         });
       });
@@ -13130,6 +13366,10 @@ main.retro #tip {
     const level = clampLevel(opts.level ?? point.level);
     const save2 = fresh();
     save2.at = [point.s, point.n];
+    if (point.sovereign) {
+      save2.done = true;
+      save2.playtestAll = true;
+    }
     save2.level = clampDiff(opts.difficulty);
     save2.depth = clampDepth(opts.depth);
     const preset = PRESETS[opts.preset] ? opts.preset : "baseline";
@@ -15920,6 +16160,8 @@ main.retro #tip {
       shards: climb.shards ?? rpg2.shards,
       depth: climb.depth ?? rpg2.depth,
       loadouts: climb.loadouts ?? rpg2.loadouts,
+      comps: climb.comps ?? rpg2.comps,
+      sovereignClear: !!(climb.sovereignClear || rpg2.sovereignClear),
       bounties: climb.bounties ?? rpg2.bounties,
       requests: climb.requests ?? rpg2.requests,
       setTokens: climb.setTokens ?? rpg2.setTokens,
@@ -16289,6 +16531,7 @@ main.retro #tip {
         </section><section>
         <h3>Recent runs</h3>
         ${runsHtml(save2.runs)}
+        ${compsHtml(save2)}
         <h3>Party matrix</h3>
         ${matrixHtml(partyMatrix(save2, save2.party, fighter2, deckOf(save2)))}
         <h3>Target Dummy</h3>
@@ -16612,6 +16855,33 @@ main.retro #tip {
           dummyReport2 = null;
           ctx2.changed();
           return ok ? "effect" : false;
+        },
+        savecomp: (b2) => {
+          const slot2 = +b2.dataset.slot;
+          const comps = validComps(save2.comps);
+          const name = prompt("Name this party comp", comps[slot2]?.name || COMP_NAMES[slot2]);
+          if (name == null) return false;
+          comps[slot2] = snapshotComp(save2, name);
+          save2.comps = comps;
+          ctx2.changed();
+          return "effect";
+        },
+        loadcomp: (b2) => {
+          const pack2 = validComps(save2.comps)[+b2.dataset.slot];
+          const ok = applyComp(save2, pack2, { known: save2.met ?? save2.party, levelOf: (id) => levelIn(save2, id), people: save2.met ?? save2.party });
+          dummyReport2 = null;
+          ctx2.changed();
+          return ok ? "effect" : false;
+        },
+        namecomp: (b2) => {
+          const slot2 = +b2.dataset.slot;
+          save2.comps = validComps(save2.comps);
+          if (!save2.comps[slot2]) return false;
+          const name = prompt("Rename party comp", save2.comps[slot2].name);
+          if (name == null) return false;
+          save2.comps[slot2] = { ...save2.comps[slot2], name: name.trim().slice(0, 24) || save2.comps[slot2].name };
+          ctx2.changed();
+          return "ui";
         },
         nameloadout: (b2) => {
           const pack2 = save2.loadouts?.[who]?.[+b2.dataset.slot];
@@ -18090,7 +18360,7 @@ main.retro #tip {
       store(made);
       return gauntletLobby(() => map(0));
     }
-    if (point.trial) return fight3(point.s, point.n, field(made, point.s, point.n).ids);
+    if (point.trial || point.sovereign) return fight3(point.s, point.n, field(made, point.s, point.n).ids);
     enter(point.s, point.n);
   }
   function playtestMenu(next = {}) {
@@ -18208,7 +18478,7 @@ main.retro #tip {
     });
   }
   var looking = null;
-  function map(at2 = save.done ? stops.length - 1 : save.at[0]) {
+  function map(at2 = save.done ? stops.findIndex((stop) => stop.key === "warden") : save.at[0]) {
     looking = at2;
     const t = stops[at2];
     hum(t.who ?? (at2 ? null : "opening"));
@@ -18256,7 +18526,8 @@ main.retro #tip {
       ${road ? `<p class="roadline"><b>${isUp ? "The road taken" : "The road out"}</b> ${road.text}.</p>` : ""}
       <div class="nodes">${nodes}</div>
       ${ACTED && t.who && save.told[t.who] ? `<div class="again"><small>Watch again</small><button data-do="tale" data-id="${t.who}2">The Shade</button>${isUp ? `<button data-do="tale" data-id="${t.who}3">The Return</button>` : ""}</div>` : ""}
-      ${save.done && at2 === stops.length - 1 ? '<button data-do="end">See the ending again</button>' : ""}</div>
+      ${save.sovereignClear ? '<p class="fine">Sovereign Clear</p>' : ""}
+      ${save.done && stops[at2]?.key === "warden" ? '<button data-do="end">See the ending again</button>' : ""}</div>
     </section></div>`,
       {
         stop: (el) => map(+el.dataset.at),
@@ -18756,6 +19027,32 @@ main.retro #tip {
           dummyReport = null;
           party2(back, id);
         },
+        savecomp: (el) => {
+          const slot = +el.dataset.slot;
+          const comps = validComps(save.comps);
+          const name = prompt("Name this party comp", comps[slot]?.name || COMP_NAMES[slot]);
+          if (name == null) return;
+          comps[slot] = snapshotComp(save, name);
+          store({ ...save, comps });
+          party2(back, id);
+        },
+        loadcomp: (el) => {
+          const next = structuredClone(save);
+          const pack2 = validComps(next.comps)[+el.dataset.slot];
+          if (applyComp(next, pack2, { known: met(next), levelOf: (who) => fighter(next, who).level, people: order })) store(next);
+          dummyReport = null;
+          party2(back, next.party.includes(id) ? id : next.party[0]);
+        },
+        namecomp: (el) => {
+          const slot = +el.dataset.slot;
+          const comps = validComps(save.comps);
+          if (!comps[slot]) return;
+          const name = prompt("Rename party comp", comps[slot].name);
+          if (name == null) return;
+          comps[slot] = { ...comps[slot], name: name.trim().slice(0, 24) || comps[slot].name };
+          store({ ...save, comps });
+          party2(back, id);
+        },
         nameloadout: (el) => {
           const pack2 = save.loadouts?.[id]?.[+el.dataset.slot];
           const name = prompt("Rename loadout", pack2?.name || "");
@@ -18967,6 +19264,7 @@ main.retro #tip {
     <h3>Recent runs</h3>
     ${runsHtml(save.runs)}
     <p class="fine"><button data-do="codex">Open Codex</button></p>
+    ${compsHtml(save)}
     <h3>Party matrix</h3>
     ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)))}
     <h3>Paradigm deck</h3>
@@ -19256,11 +19554,11 @@ main.retro #tip {
           roles: rolesOf(ids ?? field(save, s2, n).ids, cast)
         });
         recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }));
-        const unlocked = noteMastery(next, { win: true, depth: save.depth ?? 0, staggers: state.stats?.staggers ?? 0, boss: node.type === "boss", ids: ids ?? field(save, s2, n).ids });
+        const unlocked = noteMastery(next, { win: true, depth: save.depth ?? 0, staggers: state.stats?.staggers ?? 0, boss: node.type === "boss", sovereign: stops[s2].key === "sovereign", ids: ids ?? field(save, s2, n).ids });
         if (unlocked.length) masteryBanner2 = masteryToast(unlocked);
         store(next);
         spoils2(won.gains, opened, () => {
-          if (s2 === stops.length - 1 && first) return ACTED ? act("finale", ending, ending) : ending();
+          if (stops[s2]?.key === "warden" && first) return ACTED ? act("finale", ending, ending) : ending();
           if (node.after?.length && first) return after(s2, node);
           map(s2);
         }, haul);

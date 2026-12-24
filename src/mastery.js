@@ -18,9 +18,10 @@ export const MASTERIES = [
   { id: 'dummy', name: 'Dummy Benchmark', tip: 'Reach 400 DPS on the Target Dummy.', bonus: { hp: 0.01 } },
   { id: 'virtueboss', name: 'Virtue Boss', tip: 'Clear a boss with a Virtue-leaning party.', bonus: { coins: 0.02 } },
   { id: 'sinboss', name: 'Sin Boss', tip: 'Clear a boss with a Sin-leaning party.', bonus: { shards: 0.02 } },
+  { id: 'sovereign', name: 'Sovereign Clear', tip: 'Defeat the Cinder Sovereign.', bonus: { power: 0.01 } },
 ]
 
-export const emptyMastery = () => ({ unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false })
+export const emptyMastery = () => ({ unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false })
 
 export function validMastery(raw) {
   const out = emptyMastery()
@@ -32,6 +33,7 @@ export function validMastery(raw) {
   out.dummyDps = Number.isFinite(raw.dummyDps) ? Math.max(0, raw.dummyDps) : 0
   out.virtueBoss = !!raw.virtueBoss
   out.sinBoss = !!raw.sinBoss
+  out.sovereign = !!raw.sovereign
   return out
 }
 
@@ -78,6 +80,7 @@ export function masteryMet(save, id) {
   if (id === 'dummy') return mastery.dummyDps >= 400
   if (id === 'virtueboss') return mastery.virtueBoss
   if (id === 'sinboss') return mastery.sinBoss
+  if (id === 'sovereign') return mastery.sovereign || !!save.sovereignClear
   return false
 }
 
@@ -96,6 +99,7 @@ export function noteMastery(save, event = {}) {
   if (event.staggers > 0) save.mastery.stagger = true
   if (event.win && Number.isFinite(event.depth)) save.mastery.depth = Math.max(save.mastery.depth, event.depth | 0)
   if (Number.isFinite(event.dummyDps)) save.mastery.dummyDps = Math.max(save.mastery.dummyDps, event.dummyDps)
+  if (event.sovereign) save.mastery.sovereign = true
   if (event.win && event.boss) {
     const lean = partyLean(save, event.ids ?? save.party)
     if (lean === 'virtue') save.mastery.virtueBoss = true

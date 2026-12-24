@@ -13,6 +13,7 @@ import { KEYSTONES, TREES } from '../specs.js'
 import { compareLoot, deltaHtml, sheetDelta, sheetOf } from '../build.js'
 import { dummyEnemy, dummyFromWorld, DUMMY_TIMES } from '../dummy.js'
 import { LOADOUT_SLOTS } from '../loadouts.js'
+import { applyComp, compsHtml, snapshotComp, validComps, COMP_NAMES } from '../comps.js'
 import { isPlaytest } from '../playtest.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from '../paradigm.js'
 import { matrixHtml, partyMatrix } from '../matrix.js'
@@ -330,6 +331,7 @@ export function menu(el, ctx) {
         </section><section>
         <h3>Recent runs</h3>
         ${runsHtml(save.runs)}
+        ${compsHtml(save)}
         <h3>Party matrix</h3>
         ${matrixHtml(partyMatrix(save, save.party, S.fighter, S.deckOf(save)))}
         <h3>Target Dummy</h3>
@@ -668,6 +670,33 @@ export function menu(el, ctx) {
         dummyReport = null
         ctx.changed()
         return ok ? 'effect' : false
+      },
+      savecomp: (b) => {
+        const slot = +b.dataset.slot
+        const comps = validComps(save.comps)
+        const name = prompt('Name this party comp', comps[slot]?.name || COMP_NAMES[slot])
+        if (name == null) return false
+        comps[slot] = snapshotComp(save, name)
+        save.comps = comps
+        ctx.changed()
+        return 'effect'
+      },
+      loadcomp: (b) => {
+        const pack = validComps(save.comps)[+b.dataset.slot]
+        const ok = applyComp(save, pack, { known: save.met ?? save.party, levelOf: (id) => S.levelIn(save, id), people: save.met ?? save.party })
+        dummyReport = null
+        ctx.changed()
+        return ok ? 'effect' : false
+      },
+      namecomp: (b) => {
+        const slot = +b.dataset.slot
+        save.comps = validComps(save.comps)
+        if (!save.comps[slot]) return false
+        const name = prompt('Rename party comp', save.comps[slot].name)
+        if (name == null) return false
+        save.comps[slot] = { ...save.comps[slot], name: name.trim().slice(0, 24) || save.comps[slot].name }
+        ctx.changed()
+        return 'ui'
       },
       nameloadout: (b) => {
         const pack = save.loadouts?.[who]?.[+b.dataset.slot]

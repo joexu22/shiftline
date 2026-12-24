@@ -56,6 +56,7 @@ import { TREES } from './specs.js'
 import { compareLoot, deltaHtml, sheetOf } from './build.js'
 import { dummyEnemy, dummyFromClimb, DUMMY_TIMES } from './dummy.js'
 import { LOADOUT_SLOTS } from './loadouts.js'
+import { applyComp, compsHtml, snapshotComp, validComps, COMP_NAMES } from './comps.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from './paradigm.js'
 import { matrixHtml, partyMatrix } from './matrix.js'
 import { badgesFor, itemMarks } from './identity.js'
@@ -347,7 +348,7 @@ function startPlaytest(opts) {
     store(made)
     return gauntletLobby(() => map(0))
   }
-  if (point.trial) return fight(point.s, point.n, field(made, point.s, point.n).ids)
+  if (point.trial || point.sovereign) return fight(point.s, point.n, field(made, point.s, point.n).ids)
   enter(point.s, point.n)
 }
 function playtestMenu(next = {}) {
@@ -467,7 +468,7 @@ function trial() {
 }
 
 let looking = null
-function map(at = save.done ? stops.length - 1 : save.at[0]) {
+function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') : save.at[0]) {
   looking = at
   const t = stops[at]
   hum(t.who ?? (at ? null : 'opening'))
@@ -527,7 +528,8 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       ${road ? `<p class="roadline"><b>${isUp ? 'The road taken' : 'The road out'}</b> ${road.text}.</p>` : ''}
       <div class="nodes">${nodes}</div>
       ${ACTED && t.who && save.told[t.who] ? `<div class="again"><small>Watch again</small><button data-do="tale" data-id="${t.who}2">The Shade</button>${isUp ? `<button data-do="tale" data-id="${t.who}3">The Return</button>` : ''}</div>` : ''}
-      ${save.done && at === stops.length - 1 ? '<button data-do="end">See the ending again</button>' : ''}</div>
+      ${save.sovereignClear ? '<p class="fine">Sovereign Clear</p>' : ''}
+      ${save.done && stops[at]?.key === 'warden' ? '<button data-do="end">See the ending again</button>' : ''}</div>
     </section></div>`,
     {
       stop: (el) => map(+el.dataset.at),
@@ -1040,6 +1042,32 @@ function party(back, id = met(save)[0]) {
         dummyReport = null
         party(back, id)
       },
+      savecomp: (el) => {
+        const slot = +el.dataset.slot
+        const comps = validComps(save.comps)
+        const name = prompt('Name this party comp', comps[slot]?.name || COMP_NAMES[slot])
+        if (name == null) return
+        comps[slot] = snapshotComp(save, name)
+        store({ ...save, comps })
+        party(back, id)
+      },
+      loadcomp: (el) => {
+        const next = structuredClone(save)
+        const pack = validComps(next.comps)[+el.dataset.slot]
+        if (applyComp(next, pack, { known: met(next), levelOf: (who) => fighter(next, who).level, people: order })) store(next)
+        dummyReport = null
+        party(back, next.party.includes(id) ? id : next.party[0])
+      },
+      namecomp: (el) => {
+        const slot = +el.dataset.slot
+        const comps = validComps(save.comps)
+        if (!comps[slot]) return
+        const name = prompt('Rename party comp', comps[slot].name)
+        if (name == null) return
+        comps[slot] = { ...comps[slot], name: name.trim().slice(0, 24) || comps[slot].name }
+        store({ ...save, comps })
+        party(back, id)
+      },
       nameloadout: (el) => {
         const pack = save.loadouts?.[id]?.[+el.dataset.slot]
         const name = prompt('Rename loadout', pack?.name || '')
@@ -1257,6 +1285,7 @@ function climbBuild(id) {
     <h3>Recent runs</h3>
     ${runsHtml(save.runs)}
     <p class="fine"><button data-do="codex">Open Codex</button></p>
+    ${compsHtml(save)}
     <h3>Party matrix</h3>
     ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)))}
     <h3>Paradigm deck</h3>
@@ -1566,11 +1595,11 @@ function fight(s, n, ids) {
         roles: rolesOf(ids ?? field(save, s, n).ids, cast),
       })
       recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }))
-      const unlocked = noteMastery(next, { win: true, depth: save.depth ?? 0, staggers: state.stats?.staggers ?? 0, boss: node.type === 'boss', ids: ids ?? field(save, s, n).ids })
+      const unlocked = noteMastery(next, { win: true, depth: save.depth ?? 0, staggers: state.stats?.staggers ?? 0, boss: node.type === 'boss', sovereign: stops[s].key === 'sovereign', ids: ids ?? field(save, s, n).ids })
       if (unlocked.length) masteryBanner = masteryToast(unlocked)
       store(next)
       spoils(won.gains, opened, () => {
-        if (s === stops.length - 1 && first) return ACTED ? act('finale', ending, ending) : ending()
+        if (stops[s]?.key === 'warden' && first) return ACTED ? act('finale', ending, ending) : ending()
         if (node.after?.length && first) return after(s, node)
         map(s)
       }, haul)

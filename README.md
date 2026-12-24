@@ -1,6 +1,8 @@
 # Shiftline
 
-A single-player, real-time party game: a gate, seven terraces, and the Warden at the top. Open **Shiftline.html** for the standalone game or **dist/index.html** with its neighboring MP3 and art folder in a recent browser. The game runs offline with original pixel art, no external asset requests and no account. Progress, formations, best times and settings are saved in browser storage where available. File URLs and the local preview have separate storage.
+Shiftline is a single-player, real-time party RPG. Walk a drowned coast, climb seven terraces, and shift the whole party’s jobs at once. One repository builds the HTML5 game for [patch.gg](https://patch.gg/play/joe-xu/shiftline) and a DOM-free fight adapter for [Spawn 7](https://www.spawn.co/docs/spawn-7).
+
+Open **Shiftline.html** for the standalone game, or **dist/index.html** with its neighboring MP3 and art folder in a recent browser. The game runs offline with original pixel art, no external asset requests and no account. Progress, formations, best times and settings are saved in browser storage where available. File URLs and the local preview have separate storage.
 
 ## The journey
 
@@ -73,13 +75,14 @@ npm run build
 npm run preview
 ```
 
-The preview is at http://127.0.0.1:7634/. Rebuild and refresh after editing. The build bundles the game into dist/index.html and dist/cinder-rush.mp3 for Patch and writes a standalone Shiftline.html with embedded music. The instrumental score **Cinder Rush** was created with Google Lyria through Gemini. The original direction is in assets/lyria-prompt.txt. Each of the seven has a theme, also made with Lyria, that plays on their terrace, prologue and party screens. The prompts are in music/themes.mjs, every take is in music/takes, and music/listen.html compares them. `npm run themes -- io` makes a new take of one theme and bills the signed-in Google Cloud account.
+The preview is at http://127.0.0.1:7634/. Rebuild and refresh after editing. `npm run build` bundles the game into `dist/index.html` and `dist/cinder-rush.mp3`, mirrors that tree to `public/`, and writes a standalone `Shiftline.html` with embedded music. The instrumental score **Cinder Rush** was created with Google Lyria through Gemini. The original direction is in assets/lyria-prompt.txt. Each of the seven has a theme, also made with Lyria, that plays on their terrace, prologue and party screens. The prompts are in music/themes.mjs, every take is in music/takes, and music/listen.html compares them. `npm run themes -- io` makes a new take of one theme and bills the signed-in Google Cloud account.
 
 - **src/content.js** contains the six presets, role descriptions, timing, character stats and Warden attack patterns. Each phase starts on a fractional HP threshold. Its pattern starts after the pending attack.
 - **src/combat.js** is the deterministic 20 Hz simulation. Pass a different enemy to createBattle(deck, enemy) to run another encounter. Each role has an action function. Returning false saves the slot when no valid action exists. Add new role metadata and an action together. The event stream is bounded to the last 120 entries.
 - **src/campaign.js** holds the cast, stops, enemies, story text, save format and progress rules. It has no DOM. **src/app.js** draws the title, map, story, party, settings and ending screens, and hands one encounter at a time to openBattle in src/ui.js.
 - **src/scenes.js** and **src/foes.js** draw the backdrops and terrace enemies with the primitives in src/pixel.js. **src/sfx.js** synthesizes the sound effects.
 - **src/ui.js** handles time accumulation, user input, deck persistence, hints and the HUD. **src/arena.js** draws the canvas from the state and events. Swap the renderer without changing combat rules.
+- **src/spawn-adapter.js** is the headless session for Spawn 7. It never reads a page shell. **src/battle-engine.js** stays the drop-in barrel around **src/combat.js**.
 - **tests/bot.js** plays every campaign fight at several reaction speeds and on every difficulty. The tests also check that no single formation wins by standing still.
 - **tests/sim.js** drives automated strategies using the same shift and step functions as the player. The tests include seeded input sequences, timing boundaries, fixed-formation failures and multiple winning decision intervals.
 
@@ -89,9 +92,31 @@ Fights field one to three party members against one enemy. Multiple enemies woul
 
 [Play Shiftline](https://patch.gg/play/joe-xu/shiftline) · [Listing and feedback](https://patch.gg/games/joe-xu/shiftline)
 
-Version 0.4.0, the journey and the climb, is public on Patch under joe-xu/shiftline since 2026-12-23. Release with `node node_modules/@patchgg/cli/dist/cli.js publish`. The source repository is closed. A release contains everything in dist: index.html, cinder-rush.mp3, and the art, letters, themes and voice folders. The description, summary, release notes and gameplay images are stored in listing/0.4.0.
+Version 0.5.0 is the RPG and build-systems release, ready to publish on Patch under `joe-xu/shiftline`. A release contains everything in `dist/`: `index.html`, `cinder-rush.mp3`, and the art, letters, themes and voice folders. Listing copy and screenshots for the previous public build are in `listing/0.4.0`.
 
-For a future release, increment the version in patch.json, rebuild, run tests and use `./node_modules/.bin/pch validate`. The configured release channel is public.
+```sh
+npm test
+npm run build:patch
+npx pch validate
+npx pch publish
+```
+
+`npm run build:patch` rebuilds `dist/`, checks `patch.json`, and confirms `public/` matches `dist/`. `npm run check:patch` repeats those file checks and runs `pch validate` when the CLI can work offline. The configured release channel is public. Each Patch version publishes once, so bump both `package.json` and `patch.json` before the next upload.
+
+## Spawn 7
+
+Spawn 7 runs on a WebGPU canvas with typed multiplayer fields. It has no page shell. `src/spawn-adapter.js` wraps the pure fight (`src/battle-engine.js`, `src/combat.js`, specs, loot, paradigms) and exposes `createSpawnSession`, `step(dt, inputs)`, and `getRenderState()`. The starter tree is in `spawn/`.
+
+```sh
+npm run build:spawn
+```
+
+That writes a gitignored `spawn-export/` bundle:
+
+- `spawn-export/source/` — text source, `GAME-SPEC.md`, and `ASSETS.md`
+- `spawn-export/spawn/` — the Spawn 7 tree plus a self-contained ESM bundle of the adapter
+
+Follow [Bring a Game You Already Made](https://www.spawn.co/docs/bring-a-game-you-already-made): carry the assets, copy `spawn-export/spawn/` into the world, and push to `main`. Details are in `spawn/DEPLOY.md`. Co-op surge uses a shared charge field so allies can add with `+=`.
 
 ## The tales (draft)
 

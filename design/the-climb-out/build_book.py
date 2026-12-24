@@ -6,8 +6,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-SRC = Path("/Users/m5/.grok/sessions/%2FUsers%2Fm5/01a2a437-1d21-7cd0-ac6f-bef40702b618/images")
-ROOT = Path("/Users/m5/Developer/shiftline/design/the-climb-out")
+ROOT = Path(__file__).resolve().parent
+SRC = ROOT / "art"
 PAGES = ROOT / "pages"
 
 W, H = 1600, 2560

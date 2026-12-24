@@ -124,9 +124,10 @@ import {
   rpgSaveKey,
   writeStore,
   activeSlot,
-  setActiveSlot,
   slotSaveKey,
+  setActiveSlot,
 } from './playtest.js'
+import { cloneSlot, deleteSlot, firstEmptySlot, renameSlot, slotLabel } from './slots.js'
 import { asClimb, fromClimb, loadCampaign, openStair, restoreRpg, RPG_KEY } from './rpg.js'
 
 // The acted tales are still a draft. Set this to false for the original prose prologues.
@@ -200,6 +201,7 @@ function reloadRealClimb() {
   unified = false
 }
 let escape = null
+let pendingDelete = 0
 let acting = null
 // Every screen is a string and a set of handlers keyed by data-do.
 function show(name, html, on, back = null) {
@@ -255,7 +257,9 @@ function title() {
         const kept = loadCampaign(localStorage, maps, slotSaveKey(slot))
         const summary = kept ? saveSummary(kept, (id) => cast[id]?.name ?? id) : null
         const line = summary ? `${summary.party.join(', ') || 'No party'} · Depth ${summary.depth} · ★${summary.stars} · Mythics ${summary.mythics}${summary.sovereign ? ' · Sovereign' : ''}` : 'Empty Slot'
-        return `<button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>Slot ${slot}</b><small>${line}</small></button>`
+        const del = pendingDelete === slot ? 'Confirm Delete' : 'Delete'
+        return `<div class="save-slot"><button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>${slotLabel(slot)}</b><small>${line}</small></button>
+          <span class="slot-tools"><button data-do="slotrename" data-slot="${slot}" ${kept ? '' : 'disabled'}>Rename</button><button data-do="slotclone" data-slot="${slot}" ${kept && firstEmptySlot() ? '' : 'disabled'}>Clone</button><button data-do="slotdelete" data-slot="${slot}" ${kept ? '' : 'disabled'}>${del}</button></span></div>`
       }).join('')}</div>
       <button data-do="arrive" ${walked ? '' : 'data-first'}>New journey</button>
       <button data-do="arena">Quick climb${save ? `<small>${place}</small>` : '<small>Sandbox</small>'}</button>
@@ -274,7 +278,34 @@ function title() {
       },
       walk: () => continueRpg(walked),
       slot: (el) => {
+        pendingDelete = 0
         setActiveSlot(+el.dataset.slot)
+        reloadRealClimb()
+        title()
+      },
+      slotrename: (el) => {
+        const slot = +el.dataset.slot
+        const next = prompt('Rename slot', slotLabel(slot))
+        if (next == null) return
+        renameSlot(slot, next)
+        title()
+      },
+      slotclone: (el) => {
+        const to = cloneSlot(+el.dataset.slot)
+        if (to) setActiveSlot(to)
+        reloadRealClimb()
+        title()
+      },
+      slotdelete: (el) => {
+        const slot = +el.dataset.slot
+        if (pendingDelete !== slot) {
+          pendingDelete = slot
+          title()
+          return
+        }
+        deleteSlot(slot)
+        pendingDelete = 0
+        if (activeSlot() === slot) setActiveSlot(1)
         reloadRealClimb()
         title()
       },

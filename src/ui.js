@@ -32,6 +32,7 @@ import { hear, play as sound, unlockAudio } from './sfx.js'
 import { settings, keep, toggleMute, motionReduced } from './settings.js'
 import { burstLogLine, burstReadout, emptyBurst, noteBurst } from './burst.js'
 import { typingInField } from './hotkeys.js'
+import { dangerCounterHint } from './counterhint.js'
 import { inspectHtml } from './codex.js'
 import { guideHtml } from './guide.js'
 import { advanceBattleClock, assistIndex, nextSpeed, validSpeed } from './farm.js'
@@ -520,6 +521,12 @@ function render() {
   }
   cast.hidden = end || (chapter === 'gate' && !f.move.power && !f.move.danger)
   cast.className = f.stagger ? 'stagger' : f.move.danger ? 'danger' : ''
+  const hintPill = $('counterHint')
+  if (hintPill) {
+    const showHint = !!(f.move.danger && !f.stagger && !end && mode === 'live')
+    hintPill.hidden = !showHint
+    hintPill.textContent = showHint ? dangerCounterHint(s.enemy?.name, cfg?.title) : ''
+  }
   const aim = f.move.all && s.sentry === null ? 'All' : targets(s)[0]?.name
   cast.firstElementChild.textContent =
     (f.stagger ? 'Frozen · ' : f.move.kind === 'magic' ? 'Magic · ' : 'Physical · ') +

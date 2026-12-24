@@ -1458,6 +1458,18 @@ main.hitstop #arena {
 main.danger-cast #cast.danger {
   animation: dangerPulse 0.55s ease-in-out infinite;
 }
+#counterHint {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 8px;
+  background: #ffcf65;
+  color: #281c3f;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+#counterHint[hidden] {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   #cast.danger,
   main.danger-cast #cast.danger,

@@ -1464,6 +1464,18 @@ main.hitstop #arena {
 main.danger-cast #cast.danger {
   animation: dangerPulse 0.55s ease-in-out infinite;
 }
+#counterHint {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 8px;
+  background: #ffcf65;
+  color: #281c3f;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+#counterHint[hidden] {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   #cast.danger,
   main.danger-cast #cast.danger,
@@ -1720,6 +1732,9 @@ main.danger-cast #cast.danger {
   margin: 4px 0 8px;
   width: min(34em, 92vw);
 }
+.title .save-slot { display: grid; gap: 3px; }
+.title .slot-tools { display: flex; gap: 4px; }
+.title .slot-tools button { flex: 1; }
 #screen.title .save-slots button {
   text-align: left;
   background: #1a132ef2;
@@ -4720,6 +4735,7 @@ main.retro #tip {
 <div id="tactics">
 <div id="activeName"></div>
 <div id="cast"><span></span><i></i></div>
+<b id="counterHint" hidden></b>
 <div class="conditions" id="buffs"></div>
 <div id="road" hidden><b></b><span></span></div>
 </div>
@@ -13556,6 +13572,30 @@ main.retro #tip {
     return sync;
   }
 
+  // src/counterhint.js
+  var PILL = {
+    gate: "Counter: Learn the verb",
+    pride: "Counter: Shift SEN / Guard",
+    envy: "Counter: Favor the lead",
+    wrath: "Counter: Break with RAV",
+    sloth: "Counter: Shift, leave a slot",
+    greed: "Counter: Hold the revive",
+    gluttony: "Counter: Stay on offense",
+    lust: "Counter: Spend a flawed hit",
+    warden: "Counter: Shift SEN / Guard",
+    sovereign: "Counter: Stagger, then Surge"
+  };
+  function dangerCounterHint(enemyName = "", title2 = "") {
+    const needle = `${enemyName} ${title2}`.toLowerCase();
+    for (const stop of stops) {
+      const names3 = [stop.name, stop.key, ...stop.nodes.flatMap((node) => [node.title, node.enemy?.name])].filter(Boolean).map((text) => String(text).toLowerCase());
+      if (names3.some((name) => needle.includes(name))) return PILL[stop.key] ?? "Counter: Shift and brace";
+    }
+    if (/sovereign/.test(needle)) return PILL.sovereign;
+    if (/warden/.test(needle)) return PILL.warden;
+    return "Counter: Shift and brace";
+  }
+
   // src/world/maps.js
   var npc2 = (id, look, extra = {}) => ({ type: "npc", id, look, ...extra });
   var foe3 = (kind, extra = {}) => ({ type: "foe", kind, ...extra });
@@ -14692,6 +14732,13 @@ main.retro #tip {
       party: q.get("party") ? q.get("party").split(",").map((id2) => id2.trim()).filter(Boolean) : PRESETS[preset]?.party ?? null
     };
   }
+  function readStore(storage, key2) {
+    try {
+      return storage.getItem(key2);
+    } catch {
+      return null;
+    }
+  }
   function writeStore(storage, key2, value) {
     try {
       storage.setItem(key2, value);
@@ -15108,6 +15155,12 @@ main.retro #tip {
     }
     cast2.hidden = end || chapter === "gate" && !f.move.power && !f.move.danger;
     cast2.className = f.stagger ? "stagger" : f.move.danger ? "danger" : "";
+    const hintPill = $("counterHint");
+    if (hintPill) {
+      const showHint = !!(f.move.danger && !f.stagger && !end && mode === "live");
+      hintPill.hidden = !showHint;
+      hintPill.textContent = showHint ? dangerCounterHint(s.enemy?.name, cfg?.title) : "";
+    }
     const aim = f.move.all && s.sentry === null ? "All" : targets(s)[0]?.name;
     cast2.firstElementChild.textContent = (f.stagger ? "Frozen \xB7 " : f.move.kind === "magic" ? "Magic \xB7 " : "Physical \xB7 ") + f.move.name + " \u2192 " + aim + "  \xB7  " + castTime(s).toFixed(1) + "s";
     fill2(cast2.lastElementChild, f.stagger ? f.stagger / e.stagger : 1 - f.cast / f.move.time);
@@ -19568,6 +19621,65 @@ main.retro #tip {
     return self;
   }
 
+  // src/slots.js
+  var LABEL_KEY = "shiftline-rpg-slot-labels";
+  function slotLabel(slot, storage = globalThis.localStorage) {
+    const labels = readLabels(storage);
+    const custom = labels[slot];
+    return custom || `Slot ${slot}`;
+  }
+  function readLabels(storage = globalThis.localStorage) {
+    try {
+      const raw = JSON.parse(readStore(storage, LABEL_KEY) || "{}");
+      const out2 = {};
+      for (const slot of [1, 2, 3]) {
+        if (typeof raw?.[slot] === "string" && raw[slot].trim()) out2[slot] = raw[slot].trim().slice(0, 24);
+      }
+      return out2;
+    } catch {
+      return {};
+    }
+  }
+  function renameSlot(slot, label, storage = globalThis.localStorage) {
+    if (![1, 2, 3].includes(slot)) return slotLabel(slot, storage);
+    const labels = readLabels(storage);
+    const clean = String(label ?? "").trim().slice(0, 24);
+    if (clean) labels[slot] = clean;
+    else delete labels[slot];
+    writeStore(storage, LABEL_KEY, JSON.stringify(labels));
+    return slotLabel(slot, storage);
+  }
+  function slotOccupied(slot, storage = globalThis.localStorage) {
+    return !!readStore(storage, slotSaveKey(slot));
+  }
+  function firstEmptySlot(storage = globalThis.localStorage) {
+    return [1, 2, 3].find((slot) => !slotOccupied(slot, storage)) ?? null;
+  }
+  function cloneSlot(from, storage = globalThis.localStorage) {
+    if (![1, 2, 3].includes(from) || !slotOccupied(from, storage)) return null;
+    const to = firstEmptySlot(storage);
+    if (!to) return null;
+    const raw = readStore(storage, slotSaveKey(from));
+    writeStore(storage, slotSaveKey(to), raw);
+    const labels = readLabels(storage);
+    if (labels[from]) {
+      labels[to] = `${labels[from]} copy`.slice(0, 24);
+      writeStore(storage, LABEL_KEY, JSON.stringify(labels));
+    }
+    return to;
+  }
+  function deleteSlot(slot, storage = globalThis.localStorage) {
+    if (![1, 2, 3].includes(slot)) return false;
+    try {
+      storage.removeItem(slotSaveKey(slot));
+    } catch {
+    }
+    const labels = readLabels(storage);
+    delete labels[slot];
+    writeStore(storage, LABEL_KEY, JSON.stringify(labels));
+    return !slotOccupied(slot, storage);
+  }
+
   // src/app.js
   var ACTED = true;
   var screen = document.getElementById("screen");
@@ -19636,6 +19748,7 @@ main.retro #tip {
     unified = false;
   }
   var escape2 = null;
+  var pendingDelete = 0;
   var acting = null;
   function show(name, html, on, back = null) {
     closeBattle();
@@ -19685,7 +19798,9 @@ main.retro #tip {
         const kept = loadCampaign(localStorage, maps, slotSaveKey(slot));
         const summary = kept ? saveSummary(kept, (id) => cast[id]?.name ?? id) : null;
         const line = summary ? `${summary.party.join(", ") || "No party"} \xB7 Depth ${summary.depth} \xB7 \u2605${summary.stars} \xB7 Mythics ${summary.mythics}${summary.sovereign ? " \xB7 Sovereign" : ""}` : "Empty Slot";
-        return `<button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>Slot ${slot}</b><small>${line}</small></button>`;
+        const del = pendingDelete === slot ? "Confirm Delete" : "Delete";
+        return `<div class="save-slot"><button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>${slotLabel(slot)}</b><small>${line}</small></button>
+          <span class="slot-tools"><button data-do="slotrename" data-slot="${slot}" ${kept ? "" : "disabled"}>Rename</button><button data-do="slotclone" data-slot="${slot}" ${kept && firstEmptySlot() ? "" : "disabled"}>Clone</button><button data-do="slotdelete" data-slot="${slot}" ${kept ? "" : "disabled"}>${del}</button></span></div>`;
       }).join("")}</div>
       <button data-do="arrive" ${walked ? "" : "data-first"}>New journey</button>
       <button data-do="arena">Quick climb${save ? `<small>${place}</small>` : "<small>Sandbox</small>"}</button>
@@ -19702,7 +19817,34 @@ main.retro #tip {
         },
         walk: () => continueRpg(walked),
         slot: (el) => {
+          pendingDelete = 0;
           setActiveSlot(+el.dataset.slot);
+          reloadRealClimb();
+          title();
+        },
+        slotrename: (el) => {
+          const slot = +el.dataset.slot;
+          const next = prompt("Rename slot", slotLabel(slot));
+          if (next == null) return;
+          renameSlot(slot, next);
+          title();
+        },
+        slotclone: (el) => {
+          const to = cloneSlot(+el.dataset.slot);
+          if (to) setActiveSlot(to);
+          reloadRealClimb();
+          title();
+        },
+        slotdelete: (el) => {
+          const slot = +el.dataset.slot;
+          if (pendingDelete !== slot) {
+            pendingDelete = slot;
+            title();
+            return;
+          }
+          deleteSlot(slot);
+          pendingDelete = 0;
+          if (activeSlot() === slot) setActiveSlot(1);
           reloadRealClimb();
           title();
         },

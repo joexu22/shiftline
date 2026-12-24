@@ -1,7 +1,7 @@
 // What the journey remembers, and what a person is worth in a fight. No DOM.
 import { cast, defaultDeck, fits, levels } from '../campaign.js'
 import { createBattle } from '../combat.js'
-import { vigor, force, total, levelOf, need, has, CAP } from '../growth.js'
+import { vigor, force, total, levelOf, need, has, BENCH, CAP } from '../growth.js'
 import { items, gear, embers, vows, vowLevels, foes } from './data.js'
 import { applyBuild, buildMods } from '../build.js'
 import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollPrice, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds, temperCost, temperItem, convertCost, convertSetItem, spareSetPiece } from '../loot.js'
@@ -10,6 +10,7 @@ import { validRuns } from '../analytics.js'
 import { validRecords } from '../gauntlet.js'
 import { validMastery, masteryBonus } from '../mastery.js'
 import { validRuneBag, normalizeRunes, rollRune, addRune, gildedBonus } from '../runes.js'
+import { deckAfterSwap } from '../roster.js'
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from '../loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from '../sets.js'
@@ -135,6 +136,15 @@ export function deckOf(save) {
   const kept = save.decks[deckKey(save.party)]
   return structuredClone(fits(kept, save.party) ? kept : defaultDeck(save.party))
 }
+export function setParty(save, ids) {
+  const known = save.met ?? save.party
+  const party = [...new Set(ids)].filter((id) => known.includes(id) || id === 'ash')
+  if (party.length !== save.party.length || !party.includes('ash')) return false
+  const deck = deckAfterSwap(save, party, (id) => levelIn(save, id))
+  save.party = party
+  save.decks[deckKey(party)] = deck
+  return true
+}
 export function keepDeck(save, d) {
   save.decks[deckKey(save.party)] = structuredClone(d)
 }
@@ -173,8 +183,14 @@ export function spoils(save, kind, team, luck = Math.random()) {
     // Someone behind the foe's level catches up faster.
     const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18))
     save.xp[id] = Math.min(total(CAP), before + depthXp(Math.round(prize(kind) * share), save.depth ?? 0))
-    return { id, before, after: save.xp[id], from, to: levelOf(save.xp[id]) }
+    return { id, fought: true, before, after: save.xp[id], from, to: levelOf(save.xp[id]) }
   })
+  for (const id of save.met ?? []) {
+    if (save.party.includes(id)) continue
+    const before = xpOf(save, id)
+    save.xp[id] = Math.min(total(CAP), before + depthXp(Math.round(prize(kind) * BENCH), save.depth ?? 0))
+    gains.push({ id, fought: false, before, after: save.xp[id], from: levelOf(before), to: levelOf(save.xp[id]) })
+  }
   const purse = Math.max(0, ...save.party.map((id) => fighter(save, id).purse))
   const depth = DEPTHS.includes(save.depth) ? save.depth : 0
   const bonus = masteryBonus(save)

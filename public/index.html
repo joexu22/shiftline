@@ -432,6 +432,9 @@ kbd {
   font-size: 11px;
   letter-spacing: 0.2px;
 }
+#combatLog { margin: 8px 16px; padding: 8px 10px; max-height: 140px; overflow: auto; background: #1b1a2c; color: #efe7d6; font-size: 12px; }
+#combatLog p { margin: 0 0 4px; }
+.conditions span:focus { outline: 1px solid #f0d7a2; }
 .unit {
   gap: 12px;
   border-left: 3px solid var(--role, #797494);
@@ -4253,6 +4256,7 @@ main.retro #tip {
 </div>
 <div id="advice"></div>
 </section>
+<aside id="combatLog" hidden><b>Log</b><div id="logfeed"></div></aside>
 <div id="console">
 <section><div class="heading"><h2>Paradigm shift</h2><span id="refresh"></span><button id="edit">Edit deck</button></div>
 <div id="deck"></div>
@@ -5626,7 +5630,7 @@ main.retro #tip {
   var pace = (fight4) => 1 + 0.55 * fight4;
   var foeLevel = (fight4) => Math.floor(pace(fight4) + 1e-6);
   var worth = (fight4, first) => Math.round((total(pace(fight4 + 1)) - total(pace(fight4))) * (first ? 1 : 0.5));
-  var BENCH = 0.7;
+  var BENCH = 0.6;
   var perks = [
     { level: 5, key: "second", name: "Second nature", tip: (r) => `${r.second} becomes 15% stronger.` },
     { level: 8, key: "third", name: "New trick", tip: (r) => `Learns ${r.third}. No more 25% penalty.` },
@@ -7083,6 +7087,126 @@ main.retro #tip {
     return deltaBits(delta).map((bit) => `<em class="${bit.up ? "up" : "down"}">${bit.text}</em>`).join(" ");
   }
 
+  // src/paradigm.js
+  var cleanDeckName = (name, fallback = "Paradigm") => {
+    const text = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+    return text || fallback;
+  };
+  function availableRoles(id, level = 1) {
+    const person4 = cast[id];
+    if (!person4) return [];
+    const list = [person4.home, person4.second];
+    if (has("third", level) && person4.third && !list.includes(person4.third)) list.push(person4.third);
+    return list;
+  }
+  function paradigmName(roleList = []) {
+    const count2 = (role3) => roleList.filter((r) => r === role3).length;
+    const hasRole = (role3) => count2(role3) > 0;
+    const unique = new Set(roleList).size;
+    if (count2("RAV") === 3) return "Tri-Disaster";
+    if (count2("COM") === 3) return "Cerberus";
+    if (count2("SEN") === 3) return "Tortoise";
+    if (count2("MED") === 3) return "Salvation";
+    if (count2("COM") && count2("RAV") >= 2) return "Relentless Assault";
+    if (count2("COM") && count2("SEN") && count2("MED")) return "Solidarity";
+    if (count2("COM") >= 2 && count2("RAV")) return "Bully";
+    if (count2("SEN") >= 2 && count2("MED")) return "Tortoise";
+    if (count2("RAV") >= 2 && count2("SAB")) return "Smart Bomb";
+    if (count2("COM") && count2("MED") >= 2) return "Combat Clinic";
+    if (unique === roleList.length && roleList.length >= 3) return "Diversity";
+    if (hasRole("SAB") && hasRole("SYN")) return "Premeditation";
+    if (hasRole("SEN") && hasRole("MED")) return "Protection";
+    return "Paradigm";
+  }
+  function validParadigmDeck(deck2, ids) {
+    const base = defaultDeck(ids);
+    return Array.isArray(deck2) && deck2.length === base.length && deck2.every(
+      (formation) => formation && typeof formation.name === "string" && cleanDeckName(formation.name, "") && Array.isArray(formation.roles) && formation.roles.length === ids.length && formation.roles.every((role3) => typeof role3 === "string" && Object.hasOwn(roles, role3))
+    );
+  }
+  function deckStartOf(save2, ids) {
+    const start = save2?.deckStart?.[ids.join("-")];
+    const deck2 = defaultDeck(ids);
+    return Number.isInteger(start) && start >= 0 && start < deck2.length ? start : 0;
+  }
+  var DECK_TEMPLATES = [
+    ["balanced", "Balanced Push"],
+    ["stagger", "Stagger Rush"],
+    ["survive", "Boss Survival"],
+    ["burst", "All-Out Burst"],
+    ["debuff", "Debuff Engine"]
+  ];
+  var TEMPLATE_WANTS = {
+    balanced: [["COM", "RAV", "MED"], ["RAV", "RAV", "COM"], ["SEN", "MED", "COM"], ["COM", "SEN", "MED"], ["RAV", "SAB", "SYN"], ["COM", "RAV", "SEN"]],
+    stagger: [["RAV", "RAV", "RAV"], ["RAV", "RAV", "COM"], ["COM", "RAV", "RAV"], ["RAV", "SAB", "RAV"], ["COM", "COM", "RAV"], ["SEN", "RAV", "MED"]],
+    survive: [["SEN", "MED", "SEN"], ["SEN", "SEN", "MED"], ["MED", "MED", "SEN"], ["SEN", "MED", "SYN"], ["COM", "SEN", "MED"], ["MED", "SEN", "COM"]],
+    burst: [["COM", "COM", "COM"], ["COM", "COM", "RAV"], ["COM", "RAV", "COM"], ["RAV", "COM", "COM"], ["COM", "SAB", "COM"], ["SEN", "COM", "MED"]],
+    debuff: [["SAB", "SYN", "RAV"], ["SAB", "SAB", "SYN"], ["SYN", "SAB", "COM"], ["RAV", "SAB", "SYN"], ["SAB", "COM", "MED"], ["SYN", "SEN", "SAB"]]
+  };
+  function pickRole(id, level, want, slot) {
+    const open3 = availableRoles(id, level);
+    if (open3.includes(want)) return want;
+    return open3[slot % open3.length] ?? open3[0];
+  }
+  function templateDeck(ids, levelOf2, template = "balanced") {
+    const wants = TEMPLATE_WANTS[template] ?? TEMPLATE_WANTS.balanced;
+    const slots2 = Math.max(1, ids.length);
+    return wants.map((want) => {
+      const roles2 = ids.map((id, i) => pickRole(id, levelOf2(id), want[i % want.length] ?? want[0], i + wants.indexOf(want)));
+      return { name: paradigmName(roles2), roles: roles2.slice(0, slots2), custom: false };
+    });
+  }
+  function deckEditorHtml(save2, ids, deck2, { nameOf: nameOf2, levelOf: levelOf2, roleColor }) {
+    const start = deckStartOf(save2, ids);
+    return `<p class="fine">Up to six paradigms. Keys 1\u20136 shift in a fight. The starting paradigm opens the battle. Names follow the roles unless you type your own.</p>
+    <div class="choices">${DECK_TEMPLATES.map(([id, label]) => `<button data-do="decktemplate" data-template="${id}">${label}</button>`).join("")}</div>
+    <div class="choices">${deck2.map((formation, i) => `<button data-do="deckstart" data-start="${i}" aria-pressed="${start === i}">Start ${i + 1}</button>`).join("")}</div>
+    ${deck2.map((formation, i) => {
+      const rolesHtml = formation.roles.map((role3, j) => {
+        const id = ids[j];
+        const open3 = availableRoles(id, levelOf2(id));
+        const choices = open3.includes(role3) ? open3 : [...open3, role3];
+        return `<select data-deck-role data-row="${i}" data-col="${j}" aria-label="${formation.name}, ${nameOf2(id)}" style="color:${roleColor(role3)}">${choices.map((key2) => `<option value="${key2}" ${key2 === role3 ? "selected" : ""}>${key2}</option>`).join("")}</select>`;
+      }).join("");
+      return `<div class="plan deck-plan"><span><kbd>${i + 1}</kbd></span><input data-deck-name data-row="${i}" maxlength="24" value="${formation.name.replace(/"/g, "")}" aria-label="Paradigm ${i + 1} name">${rolesHtml}<button data-do="autoname" data-row="${i}">Auto</button></div>`;
+    }).join("")}
+    <button data-do="deckdefaults">Restore defaults</button>`;
+  }
+
+  // src/roster.js
+  function legalizeDeck(deck2, ids, levelOf2) {
+    const base = defaultDeck(ids);
+    const source = validParadigmDeck(deck2, ids) ? deck2 : base;
+    return source.map((formation, row) => {
+      const roles2 = ids.map((id, i) => {
+        const open3 = availableRoles(id, levelOf2(id));
+        const want = formation.roles?.[i];
+        if (open3.includes(want)) return want;
+        return open3[(i + row) % open3.length] ?? open3[0];
+      });
+      return { ...formation, name: formation.custom ? formation.name : paradigmName(roles2), roles: roles2 };
+    });
+  }
+  var LOG_CAP = 24;
+  function deckAfterSwap(save2, nextParty, levelOf2) {
+    const previous = save2.party ?? [];
+    const kept = save2.decks?.[previous.join("-")];
+    const source = Array.isArray(kept) ? kept : defaultDeck(nextParty);
+    return legalizeDeck(source, nextParty, levelOf2);
+  }
+  function notableLog(event) {
+    if (!event) return false;
+    if (event.type === "stagger" || event.type === "shift" || event.type === "dispel" || event.type === "block") return true;
+    if (event.type === "hit" && (event.big || (event.damage ?? 0) >= 400 || ["Shift strike", "Full spend", "Counter", "Overflow"].includes(event.name))) return true;
+    if (event.type === "heal" && ((event.heal ?? 0) >= 200 || event.revive)) return true;
+    if (event.type === "effect" && event.name === "Shift") return true;
+    return false;
+  }
+  function pushLog(feed, entry, cap = LOG_CAP) {
+    const next = [...feed ?? [], entry];
+    return next.length > cap ? next.slice(next.length - cap) : next;
+  }
+
   // src/loadouts.js
   var LOADOUT_SLOTS = 3;
   var SLOTS2 = ["weapon", "armor", "relic"];
@@ -8216,6 +8340,14 @@ main.retro #tip {
     const kept = save2.decks[deckKey(ids)];
     return structuredClone(fits(kept, ids) ? kept : defaultDeck(ids));
   }
+  function setParty(save2, ids) {
+    const known = met(save2);
+    const party3 = [...new Set(ids)].filter((id) => known.includes(id));
+    if (party3.length !== 3) return save2;
+    const next = { ...save2, party: party3 };
+    next.decks = { ...save2.decks ?? {}, [party3.join("-")]: deckAfterSwap(save2, party3, (id) => fighter(next, id).level) };
+    return next;
+  }
   var keepDeck = (save2, ids, d) => ({
     ...save2,
     decks: { ...save2.decks, [deckKey(ids)]: structuredClone(d) }
@@ -8650,6 +8782,15 @@ main.retro #tip {
     const kept = save2.decks[deckKey2(save2.party)];
     return structuredClone(fits(kept, save2.party) ? kept : defaultDeck(save2.party));
   }
+  function setParty2(save2, ids) {
+    const known = save2.met ?? save2.party;
+    const party3 = [...new Set(ids)].filter((id) => known.includes(id) || id === "ash");
+    if (party3.length !== save2.party.length || !party3.includes("ash")) return false;
+    const deck2 = deckAfterSwap(save2, party3, (id) => levelIn(save2, id));
+    save2.party = party3;
+    save2.decks[deckKey2(party3)] = deck2;
+    return true;
+  }
   function keepDeck2(save2, d) {
     save2.decks[deckKey2(save2.party)] = structuredClone(d);
   }
@@ -8685,8 +8826,14 @@ main.retro #tip {
       const before2 = xpOf2(save2, id), from = levelOf(before2);
       const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18));
       save2.xp[id] = Math.min(total(CAP), before2 + depthXp(Math.round(prize(kind) * share), save2.depth ?? 0));
-      return { id, before: before2, after: save2.xp[id], from, to: levelOf(save2.xp[id]) };
+      return { id, fought: true, before: before2, after: save2.xp[id], from, to: levelOf(save2.xp[id]) };
     });
+    for (const id of save2.met ?? []) {
+      if (save2.party.includes(id)) continue;
+      const before2 = xpOf2(save2, id);
+      save2.xp[id] = Math.min(total(CAP), before2 + depthXp(Math.round(prize(kind) * BENCH), save2.depth ?? 0));
+      gains.push({ id, fought: false, before: before2, after: save2.xp[id], from: levelOf(before2), to: levelOf(save2.xp[id]) });
+    }
     const purse = Math.max(0, ...save2.party.map((id) => fighter2(save2, id).purse));
     const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
     const bonus = masteryBonus(save2);
@@ -9151,86 +9298,6 @@ main.retro #tip {
       favor: !!save2.flags?.shrine || !!save2.unified,
       breakOn: ids.includes("cal")
     });
-  }
-
-  // src/paradigm.js
-  var cleanDeckName = (name, fallback = "Paradigm") => {
-    const text = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
-    return text || fallback;
-  };
-  function availableRoles(id, level = 1) {
-    const person4 = cast[id];
-    if (!person4) return [];
-    const list = [person4.home, person4.second];
-    if (has("third", level) && person4.third && !list.includes(person4.third)) list.push(person4.third);
-    return list;
-  }
-  function paradigmName(roleList = []) {
-    const count2 = (role3) => roleList.filter((r) => r === role3).length;
-    const hasRole = (role3) => count2(role3) > 0;
-    const unique = new Set(roleList).size;
-    if (count2("RAV") === 3) return "Tri-Disaster";
-    if (count2("COM") === 3) return "Cerberus";
-    if (count2("SEN") === 3) return "Tortoise";
-    if (count2("MED") === 3) return "Salvation";
-    if (count2("COM") && count2("RAV") >= 2) return "Relentless Assault";
-    if (count2("COM") && count2("SEN") && count2("MED")) return "Solidarity";
-    if (count2("COM") >= 2 && count2("RAV")) return "Bully";
-    if (count2("SEN") >= 2 && count2("MED")) return "Tortoise";
-    if (count2("RAV") >= 2 && count2("SAB")) return "Smart Bomb";
-    if (count2("COM") && count2("MED") >= 2) return "Combat Clinic";
-    if (unique === roleList.length && roleList.length >= 3) return "Diversity";
-    if (hasRole("SAB") && hasRole("SYN")) return "Premeditation";
-    if (hasRole("SEN") && hasRole("MED")) return "Protection";
-    return "Paradigm";
-  }
-  function deckStartOf(save2, ids) {
-    const start = save2?.deckStart?.[ids.join("-")];
-    const deck2 = defaultDeck(ids);
-    return Number.isInteger(start) && start >= 0 && start < deck2.length ? start : 0;
-  }
-  var DECK_TEMPLATES = [
-    ["balanced", "Balanced Push"],
-    ["stagger", "Stagger Rush"],
-    ["survive", "Boss Survival"],
-    ["burst", "All-Out Burst"],
-    ["debuff", "Debuff Engine"]
-  ];
-  var TEMPLATE_WANTS = {
-    balanced: [["COM", "RAV", "MED"], ["RAV", "RAV", "COM"], ["SEN", "MED", "COM"], ["COM", "SEN", "MED"], ["RAV", "SAB", "SYN"], ["COM", "RAV", "SEN"]],
-    stagger: [["RAV", "RAV", "RAV"], ["RAV", "RAV", "COM"], ["COM", "RAV", "RAV"], ["RAV", "SAB", "RAV"], ["COM", "COM", "RAV"], ["SEN", "RAV", "MED"]],
-    survive: [["SEN", "MED", "SEN"], ["SEN", "SEN", "MED"], ["MED", "MED", "SEN"], ["SEN", "MED", "SYN"], ["COM", "SEN", "MED"], ["MED", "SEN", "COM"]],
-    burst: [["COM", "COM", "COM"], ["COM", "COM", "RAV"], ["COM", "RAV", "COM"], ["RAV", "COM", "COM"], ["COM", "SAB", "COM"], ["SEN", "COM", "MED"]],
-    debuff: [["SAB", "SYN", "RAV"], ["SAB", "SAB", "SYN"], ["SYN", "SAB", "COM"], ["RAV", "SAB", "SYN"], ["SAB", "COM", "MED"], ["SYN", "SEN", "SAB"]]
-  };
-  function pickRole(id, level, want, slot) {
-    const open3 = availableRoles(id, level);
-    if (open3.includes(want)) return want;
-    return open3[slot % open3.length] ?? open3[0];
-  }
-  function templateDeck(ids, levelOf2, template = "balanced") {
-    const wants = TEMPLATE_WANTS[template] ?? TEMPLATE_WANTS.balanced;
-    const slots2 = Math.max(1, ids.length);
-    return wants.map((want) => {
-      const roles2 = ids.map((id, i) => pickRole(id, levelOf2(id), want[i % want.length] ?? want[0], i + wants.indexOf(want)));
-      return { name: paradigmName(roles2), roles: roles2.slice(0, slots2), custom: false };
-    });
-  }
-  function deckEditorHtml(save2, ids, deck2, { nameOf: nameOf2, levelOf: levelOf2, roleColor }) {
-    const start = deckStartOf(save2, ids);
-    return `<p class="fine">Up to six paradigms. Keys 1\u20136 shift in a fight. The starting paradigm opens the battle. Names follow the roles unless you type your own.</p>
-    <div class="choices">${DECK_TEMPLATES.map(([id, label]) => `<button data-do="decktemplate" data-template="${id}">${label}</button>`).join("")}</div>
-    <div class="choices">${deck2.map((formation, i) => `<button data-do="deckstart" data-start="${i}" aria-pressed="${start === i}">Start ${i + 1}</button>`).join("")}</div>
-    ${deck2.map((formation, i) => {
-      const rolesHtml = formation.roles.map((role3, j) => {
-        const id = ids[j];
-        const open3 = availableRoles(id, levelOf2(id));
-        const choices = open3.includes(role3) ? open3 : [...open3, role3];
-        return `<select data-deck-role data-row="${i}" data-col="${j}" aria-label="${formation.name}, ${nameOf2(id)}" style="color:${roleColor(role3)}">${choices.map((key2) => `<option value="${key2}" ${key2 === role3 ? "selected" : ""}>${key2}</option>`).join("")}</select>`;
-      }).join("");
-      return `<div class="plan deck-plan"><span><kbd>${i + 1}</kbd></span><input data-deck-name data-row="${i}" maxlength="24" value="${formation.name.replace(/"/g, "")}" aria-label="Paradigm ${i + 1} name">${rolesHtml}<button data-do="autoname" data-row="${i}">Auto</button></div>`;
-    }).join("")}
-    <button data-do="deckdefaults">Restore defaults</button>`;
   }
 
   // src/matrix.js
@@ -12609,7 +12676,7 @@ main.retro #tip {
     el.innerHTML = entries.map(([k, v]) => {
       const { name, tip } = statuses[k];
       const good = side === "party" || k === "barrier";
-      return `<span class="${good ? "positive" : "negative"}" title="${tip}">${good ? "\u2191" : "\u2193"} ${name} ${Math.ceil(v)}s</span>`;
+      return `<span class="${good ? "positive" : "negative"}" tabindex="0" title="${tip}" aria-label="${name}. ${tip}">${good ? "\u2191" : "\u2193"} ${name} ${Math.ceil(v)}s</span>`;
     }).join("");
   }
   function statusPanel() {
@@ -12772,6 +12839,7 @@ main.retro #tip {
   }
   var make = () => cfg.make ? cfg.make() : createBattle(formations);
   function reset() {
+    combatFeed = [];
     $("pop").replaceChildren();
     freeze = banner = 0;
     s = make();
@@ -13095,10 +13163,20 @@ main.retro #tip {
   <p>Try Disrupt for one volley. Buffs and debuffs last ${rules.duration}s across shifts. Some bosses raise a Barrier at half HP. Open Status to pause and inspect all active effects.</p>
   ${Object.values(statuses).map((v) => `<p><b>${v.name}</b> \xB7 ${v.tip}</p>`).join("")}`
   );
-  $("log").onclick = () => openPanel(
-    "Combat log",
-    `<div id="loglist">${s.events.slice().reverse().map((e) => timer(e.time) + " &nbsp; " + describe(e)).join("<br>") || "No actions yet."}</div>`
-  );
+  var combatFeed = [];
+  function renderLog() {
+    const feed = $("logfeed");
+    if (!feed) return;
+    feed.innerHTML = combatFeed.map((line) => `<p>${line}</p>`).join("") || "<p>No notable events yet.</p>";
+  }
+  function toggleLog() {
+    const panel = $("combatLog");
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    $("log").setAttribute("aria-pressed", String(!panel.hidden));
+    renderLog();
+  }
+  $("log").onclick = () => toggleLog();
   $("edit").onclick = () => {
     if (cfg.onEdit) return cfg.onEdit();
     const editor = (d) => `<p>Choose one role per fighter. Use the field guide for role details.</p>
@@ -13202,6 +13280,7 @@ main.retro #tip {
     else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()));
     else if (ev.code === "KeyM") $("music").click();
     else if (ev.key === "?") $("help").click();
+    else if (ev.code === "KeyL") toggleLog();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && mode === "live") play2();
@@ -13238,9 +13317,17 @@ main.retro #tip {
       const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen);
       seen = s.serial;
       const wind = mode === "live" && s.foe.move.danger && !s.foe.stagger ? s.foe.index : null;
-      if (wind !== null && wind !== warned) play("danger");
+      if (wind !== null && wind !== warned) {
+        play("danger");
+        combatFeed = pushLog(combatFeed, timer(s.time) + " \xB7 Danger cast \xB7 " + s.foe.move.name);
+        if (!$("combatLog")?.hidden) renderLog();
+      }
       warned = wind;
       for (const e of news) {
+        if (notableLog(e)) {
+          combatFeed = pushLog(combatFeed, timer(e.time) + " \xB7 " + describe(e));
+          if (!$("combatLog")?.hidden) renderLog();
+        }
         hear(e);
         if (e.type === "stagger") {
           if (!still2.matches) freeze = Math.max(freeze, 0.09);
@@ -15353,6 +15440,7 @@ main.retro #tip {
         <div class="stat"><b>ATB</b><span class="pips">${"<u></u>".repeat(p.slots)}</span><span>${p.slots} slots</span></div>
         <p class="jobs">${[p.home, p.second, p.third].map((r) => `${role(r)} ${Math.round((p.fit[r] ?? 0.75) * 100)}%`).join(" &nbsp; ")}</p>
         <p class="fine">${openSpecs2(save2, who)} spec points left.</p>
+        <div class="who">${(save2.met ?? save2.party).filter((id) => names3[id]).map((id) => `<button data-do="roster" data-id="${id}" data-k="roster-${id}">${save2.party.includes(id) ? "Bench" : "Field"} ${names3[id]}</button>`).join("")}</div>
         </section><section><h3>Vows</h3>${vowLevels.map((n, i) => {
           const can2 = p.level >= n;
           return `<div class="vow ${can2 ? "" : "shut"}"><small>Lv ${n}</small>${vows2[who][i].map((v, k) => `<button data-do="vow" data-n="${i}" data-pick="${k}" data-k="vow-${i}-${k}" aria-pressed="${save2.vows[who][i] === k}" ${can2 ? "" : "disabled"}><b>${can2 ? v.name : "\xB7 \xB7 \xB7"}</b><span>${can2 ? v.tip : ""}</span></button>`).join("")}</div>`;
@@ -15586,6 +15674,22 @@ main.retro #tip {
         who: (b2) => {
           who = b2.dataset.id;
           slot = null;
+        },
+        roster: (b2) => {
+          const id = b2.dataset.id;
+          if (save2.party.length < 3) return false;
+          if (save2.party.includes(id)) {
+            const spare = (save2.met ?? []).find((other) => !save2.party.includes(other));
+            if (!spare || id === "ash") return false;
+            setParty2(save2, save2.party.map((other) => other === id ? spare : other));
+            who = spare;
+          } else if ((save2.met ?? []).includes(id)) {
+            const outgoing = save2.party.find((other) => other !== "ash") ?? save2.party[save2.party.length - 1];
+            setParty2(save2, save2.party.map((other) => other === outgoing ? id : other));
+            who = id;
+          }
+          ctx2.changed();
+          return "effect";
         },
         vow: (b2) => {
           save2.vows[who][b2.dataset.n] = +b2.dataset.pick;
@@ -16360,6 +16464,7 @@ main.retro #tip {
       sheet2.className = "sheet tally";
       sheet2.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? "Level up!" : "Victory"}</h2>${rows2}
       <p class="coins">+${won.coins} coins${won.drop ? " \xB7 " + nameOf(won.drop) : ""}${won.rune ? ` \xB7 ${won.rune}` : ""}${won.salvaged ? ` \xB7 ${won.salvaged.text}` : ""}</p>
+      ${won.gains.some((g) => g.fought === false) ? `<p class="fine">Bench XP \xB7 ${won.gains.filter((g) => g.fought === false).map((g) => `${names2[g.id]} +${g.after - g.before}`).join(" \xB7 ")}</p>` : ""}
       ${lootCardHtml(save2, won.loot, fighter2, (id) => names2[id])}
       ${breakdownHtml(save2.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names2[id]).join(" and ")} can choose a vow. Open the menu.</p>` : ""}
@@ -17705,8 +17810,9 @@ main.retro #tip {
     <div class="pages"><nav aria-label="Party">${order.map((k) => {
         const seen2 = known.includes(k);
         return `<button data-do="who" data-id="${k}" class="${k === id ? "on" : ""}" ${seen2 ? "" : "disabled"} ${k === id ? 'data-first aria-current="true"' : ""}>
-        <span class="face ${seen2 ? "" : "unmet"}" style="${likeness(k, climbed(save, k))}"></span><b>${seen2 ? cast[k].name : "\xB7 \xB7 \xB7"}</b><small>${seen2 ? "Lv " + fighter(save, k).level : ""}</small></button>`;
+        <span class="face ${seen2 ? "" : "unmet"}" style="${likeness(k, climbed(save, k))}"></span><b>${seen2 ? cast[k].name : "\xB7 \xB7 \xB7"}</b>      <small>${seen2 ? (save.party.includes(k) ? "In party" : "Bench") + " \xB7 Lv " + fighter(save, k).level : ""}</small></button>`;
       }).join("")}</nav>
+    ${known.includes(id) && met(save).length >= 3 ? `<p class="fine">${save.party.includes(id) ? `<button data-do="bench" data-id="${id}">Bench ${cast[id].name}</button>` : `<button data-do="field" data-id="${id}">Field ${cast[id].name}</button>`}</p>` : ""}
     <figure><img src="${art(id + (up ? "-bright" : "-dark"))}" alt="${p.name}"><figcaption><small>${up ? t.virtue : t.name}</small>${p.name}</figcaption></figure>
     <section><div class="rank"><strong>${p.level}</strong><div><small class="kicker">Level</small>
       <div class="xp"><u style="width:${part2(xp, p.level) * 100}%"></u></div>
@@ -17722,6 +17828,21 @@ main.retro #tip {
       {
         back,
         who: (el) => party2(back, el.dataset.id),
+        field: (el) => {
+          const id2 = el.dataset.id;
+          if (save.party.includes(id2) || !met(save).includes(id2) || met(save).length < 3) return party2(back, id2);
+          const next = [...save.party];
+          next[next.length - 1] = id2;
+          store(setParty(save, next));
+          party2(back, id2);
+        },
+        bench: (el) => {
+          const id2 = el.dataset.id;
+          const spare = met(save).find((who) => !save.party.includes(who));
+          if (!spare || !save.party.includes(id2)) return party2(back, id2);
+          store(setParty(save, save.party.map((who) => who === id2 ? spare : who)));
+          party2(back, spare);
+        },
         spec: (el) => {
           store(spendSpec(save, id, el.dataset.node));
           party2(back, id);
@@ -18074,6 +18195,7 @@ main.retro #tip {
         <b>${cast[g.id].name}<small>${g.fought ? "" : "watched"}</small></b><div class="xp"><u style="--from:${start * 100}%;width:${part2(g.after, g.to) * 100}%"></u></div>
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ""}</div>`;
       }).join("")}
+    ${gains.some((g) => !g.fought) ? `<p class="fine">Bench XP \xB7 ${gains.filter((g) => !g.fought).map((g) => `${cast[g.id].name} +${g.after - g.before}`).join(" \xB7 ")}</p>` : ""}
     ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` \xB7 ${runeName(haul.rune)}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ""}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,

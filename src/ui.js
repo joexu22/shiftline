@@ -1,4 +1,5 @@
 import { party, roles, deck, rules, statuses } from './content.js'
+import { notableLog, pushLog } from './roster.js'
 import {
   createBattle,
   validDeck,
@@ -55,7 +56,7 @@ function badges(el, timers, side) {
     .map(([k, v]) => {
       const { name, tip } = statuses[k]
       const good = side === 'party' || k === 'barrier'
-      return `<span class="${good ? 'positive' : 'negative'}" title="${tip}">${good ? '↑' : '↓'} ${name} ${Math.ceil(v)}s</span>`
+      return `<span class="${good ? 'positive' : 'negative'}" tabindex="0" title="${tip}" aria-label="${name}. ${tip}">${good ? '↑' : '↓'} ${name} ${Math.ceil(v)}s</span>`
     })
     .join('')
 }
@@ -241,6 +242,7 @@ function pop(words) {
 }
 const make = () => (cfg.make ? cfg.make() : createBattle(formations))
 function reset() {
+  combatFeed = []
   $('pop').replaceChildren()
   freeze = banner = 0
   s = make()
@@ -668,17 +670,20 @@ $('help').onclick = () =>
     .map((v) => `<p><b>${v.name}</b> · ${v.tip}</p>`)
     .join('')}`,
   )
-$('log').onclick = () =>
-  openPanel(
-    'Combat log',
-    `<div id="loglist">${
-      s.events
-        .slice()
-        .reverse()
-        .map((e) => timer(e.time) + ' &nbsp; ' + describe(e))
-        .join('<br>') || 'No actions yet.'
-    }</div>`,
-  )
+let combatFeed = []
+function renderLog() {
+  const feed = $('logfeed')
+  if (!feed) return
+  feed.innerHTML = combatFeed.map((line) => `<p>${line}</p>`).join('') || '<p>No notable events yet.</p>'
+}
+function toggleLog() {
+  const panel = $('combatLog')
+  if (!panel) return
+  panel.hidden = !panel.hidden
+  $('log').setAttribute('aria-pressed', String(!panel.hidden))
+  renderLog()
+}
+$('log').onclick = () => toggleLog()
 $('edit').onclick = () => {
   if (cfg.onEdit) return cfg.onEdit()
   const editor = (d) => `<p>Choose one role per fighter. Use the field guide for role details.</p>
@@ -790,6 +795,7 @@ document.addEventListener('keydown', (ev) => {
   else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()))
   else if (ev.code === 'KeyM') $('music').click()
   else if (ev.key === '?') $('help').click()
+  else if (ev.code === 'KeyL') toggleLog()
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'live') play()
@@ -826,9 +832,17 @@ function frame(now) {
     const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen)
     seen = s.serial
     const wind = mode === 'live' && s.foe.move.danger && !s.foe.stagger ? s.foe.index : null
-    if (wind !== null && wind !== warned) sound('danger')
+    if (wind !== null && wind !== warned) {
+      sound('danger')
+      combatFeed = pushLog(combatFeed, timer(s.time) + ' · Danger cast · ' + s.foe.move.name)
+      if (!$('combatLog')?.hidden) renderLog()
+    }
     warned = wind
     for (const e of news) {
+      if (notableLog(e)) {
+        combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + describe(e))
+        if (!$('combatLog')?.hidden) renderLog()
+      }
       hear(e)
       if (e.type === 'stagger') {
         if (!still.matches) freeze = Math.max(freeze, 0.09)

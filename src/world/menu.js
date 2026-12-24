@@ -141,6 +141,7 @@ export function menu(el, ctx) {
         <div class="stat"><b>ATB</b><span class="pips">${'<u></u>'.repeat(p.slots)}</span><span>${p.slots} slots</span></div>
         <p class="jobs">${[p.home, p.second, p.third].map((r) => `${role(r)} ${Math.round((p.fit[r] ?? 0.75) * 100)}%`).join(' &nbsp; ')}</p>
         <p class="fine">${S.openSpecs(save, who)} spec points left.</p>
+        <div class="who">${(save.met ?? save.party).filter((id) => names[id]).map((id) => `<button data-do="roster" data-id="${id}" data-k="roster-${id}">${save.party.includes(id) ? 'Bench' : 'Field'} ${names[id]}</button>`).join('')}</div>
         </section><section><h3>Vows</h3>${vowLevels
           .map((n, i) => {
             const can = p.level >= n
@@ -415,6 +416,22 @@ export function menu(el, ctx) {
       who: (b) => {
         who = b.dataset.id
         slot = null
+      },
+      roster: (b) => {
+        const id = b.dataset.id
+        if (save.party.length < 3) return false
+        if (save.party.includes(id)) {
+          const spare = (save.met ?? []).find((other) => !save.party.includes(other))
+          if (!spare || id === 'ash') return false
+          S.setParty(save, save.party.map((other) => (other === id ? spare : other)))
+          who = spare
+        } else if ((save.met ?? []).includes(id)) {
+          const outgoing = save.party.find((other) => other !== 'ash') ?? save.party[save.party.length - 1]
+          S.setParty(save, save.party.map((other) => (other === outgoing ? id : other)))
+          who = id
+        }
+        ctx.changed()
+        return 'effect'
       },
       vow: (b) => {
         save.vows[who][b.dataset.n] = +b.dataset.pick

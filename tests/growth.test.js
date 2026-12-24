@@ -35,7 +35,7 @@ test('a real climb, earning every level, is won fight by fight and never outgrow
         save = { ...advance(won.save, s, n) }
       } else save = advance(save, s, n)
     }
-  for (const id of order) assert.ok(fighter(save, id).level >= 11 && fighter(save, id).level < CAP)
+  for (const id of order) assert.ok(fighter(save, id).level >= 10 && fighter(save, id).level < CAP)
 })
 test('repeating a fight pays half, and the bench learns less', () => {
   const save = { ...fresh(), at: [4, 0], party: ['ash', 'io', 'cal'] }

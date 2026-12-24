@@ -490,6 +490,7 @@ export function journey(host) {
     sheet.className = 'sheet tally'
     sheet.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
       <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.rune ? ` · ${won.rune}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
+      ${won.gains.some((g) => g.fought === false) ? `<p class="fine">Bench XP · ${won.gains.filter((g) => g.fought === false).map((g) => `${names[g.id]} +${g.after - g.before}`).join(' · ')}</p>` : ''}
       ${lootCardHtml(save, won.loot, S.fighter, (id) => names[id])}
       ${breakdownHtml(save.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}

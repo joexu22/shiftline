@@ -17,6 +17,7 @@ import {
   defaultDeck,
   deckFor,
   keepDeck,
+  setParty,
   setup,
   record,
   fighter,
@@ -804,9 +805,10 @@ function party(back, id = met(save)[0]) {
       .map((k) => {
         const seen = known.includes(k)
         return `<button data-do="who" data-id="${k}" class="${k === id ? 'on' : ''}" ${seen ? '' : 'disabled'} ${k === id ? 'data-first aria-current="true"' : ''}>
-        <span class="face ${seen ? '' : 'unmet'}" style="${likeness(k, climbed(save, k))}"></span><b>${seen ? cast[k].name : '· · ·'}</b><small>${seen ? 'Lv ' + fighter(save, k).level : ''}</small></button>`
+        <span class="face ${seen ? '' : 'unmet'}" style="${likeness(k, climbed(save, k))}"></span><b>${seen ? cast[k].name : '· · ·'}</b>      <small>${seen ? (save.party.includes(k) ? 'In party' : 'Bench') + ' · Lv ' + fighter(save, k).level : ''}</small></button>`
       })
       .join('')}</nav>
+    ${known.includes(id) && met(save).length >= 3 ? `<p class="fine">${save.party.includes(id) ? `<button data-do="bench" data-id="${id}">Bench ${cast[id].name}</button>` : `<button data-do="field" data-id="${id}">Field ${cast[id].name}</button>`}</p>` : ''}
     <figure><img src="${art(id + (up ? '-bright' : '-dark'))}" alt="${p.name}"><figcaption><small>${up ? t.virtue : t.name}</small>${p.name}</figcaption></figure>
     <section><div class="rank"><strong>${p.level}</strong><div><small class="kicker">Level</small>
       <div class="xp"><u style="width:${part(xp, p.level) * 100}%"></u></div>
@@ -822,6 +824,21 @@ function party(back, id = met(save)[0]) {
     {
       back,
       who: (el) => party(back, el.dataset.id),
+      field: (el) => {
+        const id = el.dataset.id
+        if (save.party.includes(id) || !met(save).includes(id) || met(save).length < 3) return party(back, id)
+        const next = [...save.party]
+        next[next.length - 1] = id
+        store(setParty(save, next))
+        party(back, id)
+      },
+      bench: (el) => {
+        const id = el.dataset.id
+        const spare = met(save).find((who) => !save.party.includes(who))
+        if (!spare || !save.party.includes(id)) return party(back, id)
+        store(setParty(save, save.party.map((who) => (who === id ? spare : who))))
+        party(back, spare)
+      },
       spec: (el) => {
         store(spendSpec(save, id, el.dataset.node))
         party(back, id)
@@ -1184,6 +1201,7 @@ function spoils(gains, opened, done, haul = null) {
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ''}</div>`
       })
       .join('')}
+    ${gains.some((g) => !g.fought) ? `<p class="fine">Bench XP · ${gains.filter((g) => !g.fought).map((g) => `${cast[g.id].name} +${g.after - g.before}`).join(' · ')}</p>` : ''}
     ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ''}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,

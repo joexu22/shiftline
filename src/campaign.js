@@ -4,6 +4,7 @@ import { createBattle } from './combat.js'
 import { vows } from './tales.js'
 import { vigor, force, total, levelOf, pace, foeLevel, worth, has, BENCH, CAP } from './growth.js'
 import { applyBuild, buildMods, journeyGearMods } from './build.js'
+import { deckAfterSwap } from './roster.js'
 import {
   BAG,
   DEPTHS,
@@ -929,6 +930,14 @@ export function fits(d, ids) {
 export function deckFor(save, ids) {
   const kept = save.decks[deckKey(ids)]
   return structuredClone(fits(kept, ids) ? kept : defaultDeck(ids))
+}
+export function setParty(save, ids) {
+  const known = met(save)
+  const party = [...new Set(ids)].filter((id) => known.includes(id))
+  if (party.length !== 3) return save
+  const next = { ...save, party }
+  next.decks = { ...(save.decks ?? {}), [party.join('-')]: deckAfterSwap(save, party, (id) => fighter(next, id).level) }
+  return next
 }
 export const keepDeck = (save, ids, d) => ({
   ...save,

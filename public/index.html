@@ -2705,6 +2705,14 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
+.contrib { display: grid; gap: 8px; margin: 8px 0; }
+.contrib-row { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 6px; align-items: center; font-size: 11px; }
+.contrib-row i { display: block; height: 8px; background: #2a2838; }
+.contrib-row u { display: block; height: 100%; }
+.keybar { display: flex; flex-wrap: wrap; gap: 6px; }
+.keybar button { font-size: 11px; padding: 3px 6px; }
+.keybar button.on { outline: 2px solid #ffcf65; }
+.mastery-pill { display: inline-block; margin: 6px 0; }
 .campfire-glow {
   height: 10px;
   margin: 0 0 8px;
@@ -4715,7 +4723,15 @@ main.retro #tip {
 <div id="team"></div>
 </section>
 </div>
-<footer><span><kbd>1–6</kbd> Shift &nbsp; <kbd>Space</kbd> Pause &nbsp; <kbd>Q</kbd> Fire early &nbsp; <kbd>G</kbd> Sentry &nbsp; <kbd>R</kbd> Speed<span id="learned"></span></span><button id="skip" type="button">Skip the lessons</button><span id="tip">Actions fire automatically at full ATB.</span></footer>
+<footer><span id="keybar" class="keybar">
+  <button type="button" data-key="shift"><kbd>1–6</kbd> Shift</button>
+  <button type="button" data-key="pause"><kbd>Space</kbd> Pause</button>
+  <button type="button" data-key="speed"><kbd>R</kbd> Speed</button>
+  <button type="button" data-key="surge"><kbd>G</kbd> Surge</button>
+  <button type="button" data-key="focus"><kbd>F</kbd> Focus</button>
+  <button type="button" data-key="log"><kbd>L</kbd> Log</button>
+  <button type="button" data-key="guide"><kbd>?</kbd> Guide</button>
+</span><span id="learned"></span><button id="skip" type="button">Skip the lessons</button><span id="tip">Actions fire automatically at full ATB.</span></footer>
 </main>
 <dialog><div class="line"><h2 id="title"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
 <script>(() => {
@@ -7452,6 +7468,34 @@ main.retro #tip {
     }
     return fresh3;
   }
+  function masteryProgress(save2, id) {
+    const mastery = validMastery(save2?.mastery);
+    const uniques = new Set((save2?.loot ?? []).map((item) => item.unique).filter(Boolean));
+    if (id === "depth3") return { have: Math.min(3, mastery.depth), need: 3 };
+    if (id === "depth5") return { have: Math.min(5, mastery.depth), need: 5 };
+    if (id === "depth10") return { have: Math.min(10, mastery.depth), need: 10 };
+    if (id === "mythic3") return { have: Math.min(3, uniques.size), need: 3 };
+    if (id === "mythicall") return { have: uniques.size, need: Object.keys(UNIQUES).length };
+    if (id === "gauntlet4") return { have: Math.min(4, save2?.gauntletRecords?.bestWave ?? 0), need: 4 };
+    if (id === "gauntlet8") return { have: Math.min(8, save2?.gauntletRecords?.bestWave ?? 0), need: 8 };
+    if (id === "dummy") return { have: Math.min(400, Math.round(mastery.dummyDps)), need: 400 };
+    return { have: masteryMet(save2 ?? {}, id) ? 1 : 0, need: 1 };
+  }
+  function nextMastery(save2) {
+    const unlocked = new Set(validMastery(save2?.mastery).unlocked);
+    const open3 = MASTERIES.filter((row) => !unlocked.has(row.id));
+    if (!open3.length) return { done: true, unlocked: MASTERIES.length, total: MASTERIES.length };
+    const ranked = open3.map((row) => {
+      const progress = masteryProgress(save2, row.id);
+      return { ...row, ...progress, ratio: progress.need ? progress.have / progress.need : 0 };
+    }).sort((a, b2) => b2.ratio - a.ratio || MASTERIES.findIndex((row) => row.id === a.id) - MASTERIES.findIndex((row) => row.id === b2.id));
+    return { done: false, next: ranked[0], unlocked: unlocked.size, total: MASTERIES.length };
+  }
+  function nextMasteryHtml(save2) {
+    const state = nextMastery(save2);
+    if (state.done) return '<button type="button" class="mastery-pill" data-do="mastery">All Masteries Complete</button>';
+    return `<button type="button" class="mastery-pill" data-do="mastery">Next Mastery \xB7 ${state.next.name} \xB7 ${state.next.have}/${state.next.need}</button>`;
+  }
   function masteryHtml(save2) {
     const mastery = validMastery(save2.mastery);
     const bonus = masteryBonus(save2);
@@ -7745,7 +7789,7 @@ main.retro #tip {
       return { name: paradigmName(roles2), roles: roles2.slice(0, slots2), custom: false };
     });
   }
-  function deckEditorHtml(save2, ids, deck2, { nameOf: nameOf2, levelOf: levelOf2, roleColor }) {
+  function deckEditorHtml(save2, ids, deck2, { nameOf: nameOf2, levelOf: levelOf2, roleColor: roleColor2 }) {
     const start = deckStartOf(save2, ids);
     return `<p class="fine">Up to six paradigms. Keys 1\u20136 shift in a fight. The starting paradigm opens the battle. Names follow the roles unless you type your own.</p>
     <div class="choices">${DECK_TEMPLATES.map(([id, label]) => `<button data-do="decktemplate" data-template="${id}">${label}</button>`).join("")}</div>
@@ -7755,7 +7799,7 @@ main.retro #tip {
         const id = ids[j];
         const open3 = availableRoles(id, levelOf2(id));
         const choices = open3.includes(role3) ? open3 : [...open3, role3];
-        return `<select data-deck-role data-row="${i}" data-col="${j}" aria-label="${formation.name}, ${nameOf2(id)}" style="color:${roleColor(role3)}">${choices.map((key2) => `<option value="${key2}" ${key2 === role3 ? "selected" : ""}>${key2}</option>`).join("")}</select>`;
+        return `<select data-deck-role data-row="${i}" data-col="${j}" aria-label="${formation.name}, ${nameOf2(id)}" style="color:${roleColor2(role3)}">${choices.map((key2) => `<option value="${key2}" ${key2 === role3 ? "selected" : ""}>${key2}</option>`).join("")}</select>`;
       }).join("");
       return `<div class="plan deck-plan"><span><kbd>${i + 1}</kbd></span><input data-deck-name data-row="${i}" maxlength="24" value="${formation.name.replace(/"/g, "")}" aria-label="Paradigm ${i + 1} name">${rolesHtml}<button data-do="autoname" data-row="${i}">Auto</button></div>`;
     }).join("")}
@@ -8165,6 +8209,164 @@ main.retro #tip {
     return `<h3>Party comps</h3><p class="fine">Three named slots save the active roster, specs, worn gear, and paradigm deck. Missing gear and locked climbers are skipped.</p>${rows2}`;
   }
 
+  // src/farm.js
+  var BATTLE_SPEEDS = [0.5, 1, 1.5, 2];
+  var BATTLE_DT_CAP = 0.25;
+  var SALVAGE_FILTERS = ["off", "common", "uncommon", "rare"];
+  var FILTER_RANK = { common: 1, uncommon: 2, rare: 3 };
+  function validSpeed(value) {
+    return BATTLE_SPEEDS.includes(value) ? value : 1;
+  }
+  function nextSpeed(value) {
+    const i = BATTLE_SPEEDS.indexOf(validSpeed(value));
+    return BATTLE_SPEEDS[(i + 1) % BATTLE_SPEEDS.length];
+  }
+  function clampBattleDt(dt) {
+    if (!Number.isFinite(dt) || dt <= 0) return 0;
+    return Math.min(BATTLE_DT_CAP, dt);
+  }
+  function advanceBattleClock(acc2, dt, speed2, step3 = 0.05) {
+    let next = (Number.isFinite(acc2) ? acc2 : 0) + clampBattleDt(dt) * validSpeed(speed2);
+    const cap = Math.ceil(BATTLE_DT_CAP * 2 / step3);
+    let steps = 0;
+    while (next >= step3 && steps < cap) {
+      next -= step3;
+      steps++;
+    }
+    if (steps >= cap) next = 0;
+    return { steps, acc: next };
+  }
+  function assistIndex(state) {
+    const deck2 = state?.deck ?? [];
+    if (!deck2.length) return state?.active ?? 0;
+    const low2 = state.team?.some((p) => !p.hp || p.hp / p.max < 0.42);
+    const danger = state.foe?.move?.danger && !state.foe?.stagger;
+    const want = low2 ? ["MED", "SEN"] : danger ? ["SEN", "MED"] : state.foe?.stagger ? ["COM", "RAV"] : ["COM", "RAV", "SAB"];
+    let best = state.active ?? 0;
+    let score = -1;
+    deck2.forEach((formation, i) => {
+      const n = (formation.roles ?? []).filter((role3) => want.includes(role3)).length;
+      if (n > score) {
+        score = n;
+        best = i;
+      }
+    });
+    return best;
+  }
+  function validSalvageFilter(value) {
+    return SALVAGE_FILTERS.includes(value) ? value : "off";
+  }
+  function hasSGrade(item) {
+    return (item?.affixes ?? []).some((affix) => {
+      const grade = rollGrade(affix, item);
+      return grade.max > grade.min && grade.grade === "S";
+    });
+  }
+  function canAutoSalvage(item, filter) {
+    const mode2 = validSalvageFilter(filter);
+    if (mode2 === "off" || !item) return false;
+    if (item.rarity === "mythic" || item.unique || item.set) return false;
+    if (hasSGrade(item)) return false;
+    const rank = FILTER_RANK[item.rarity] ?? 99;
+    return rank <= FILTER_RANK[mode2];
+  }
+  function salvageSummary(items2) {
+    if (!items2.length) return null;
+    const shards = items2.reduce((n, item) => n + salvageValue(item), 0);
+    const names3 = [...new Set(items2.map((item) => RARITY[item.rarity]?.name ?? item.rarity))];
+    return { count: items2.length, shards, label: names3.join("\u2013"), text: `Auto-salvaged ${items2.length} ${names3.join("\u2013")} \u2192 +${shards} Shards` };
+  }
+  function applyAutoSalvage(save2, item, filter) {
+    if (!canAutoSalvage(item, filter)) return { save: save2, kept: item ?? null, summary: null };
+    const loot = (save2.loot ?? []).filter((piece) => piece.id !== item.id);
+    const next = { ...save2, loot, shards: (save2.shards ?? 0) + salvageValue(item) };
+    return { save: next, kept: null, summary: salvageSummary([item]) };
+  }
+
+  // src/settings.js
+  var key = "shiftline-settings-v1";
+  var settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSurge: 0, autoSalvage: "off", reducedMotion: 0, compactNumbers: 0, confirmSalvage: 0 };
+  try {
+    const kept = JSON.parse(localStorage.getItem(key));
+    for (const k of ["music", "sound", "voice"])
+      if (Number.isFinite(kept?.[k])) settings[k] = Math.max(0, Math.min(100, kept[k]));
+    if (kept?.mute === true || kept?.mute === 1) settings.mute = 1;
+    settings.speed = validSpeed(kept?.speed);
+    settings.autoShift = kept?.autoShift === true || kept?.autoShift === 1 ? 1 : 0;
+    settings.autoSurge = kept?.autoSurge === true || kept?.autoSurge === 1 ? 1 : 0;
+    settings.autoSalvage = validSalvageFilter(kept?.autoSalvage);
+    for (const k of ["reducedMotion", "compactNumbers", "confirmSalvage"])
+      if (kept?.[k] === true || kept?.[k] === 1) settings[k] = 1;
+  } catch {
+  }
+  function keep(k, v) {
+    if (k === "mute" || k === "autoShift" || k === "autoSurge" || k === "reducedMotion" || k === "compactNumbers" || k === "confirmSalvage") settings[k] = v ? 1 : 0;
+    else if (k === "speed") settings.speed = validSpeed(v);
+    else if (k === "autoSalvage") settings.autoSalvage = validSalvageFilter(v);
+    else settings[k] = v;
+    try {
+      localStorage.setItem(key, JSON.stringify(settings));
+    } catch {
+    }
+    syncMotion();
+  }
+  function syncMotion() {
+    try {
+      document.documentElement.classList.toggle("reduce-motion", !!settings.reducedMotion);
+    } catch {
+    }
+  }
+  syncMotion();
+  function toggleMute() {
+    keep("mute", settings.mute ? 0 : 1);
+    return !!settings.mute;
+  }
+  function motionReduced() {
+    if (settings.reducedMotion) return true;
+    try {
+      return matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch {
+      return false;
+    }
+  }
+  function rareSalvage(item) {
+    return item?.rarity === "rare" || item?.rarity === "mythic";
+  }
+  function allowSalvage(item, ask2 = (text) => globalThis.confirm?.(text) ?? true) {
+    if (!settings.confirmSalvage || !rareSalvage(item)) return true;
+    return !!ask2(`Salvage this ${item.rarity} piece?`);
+  }
+  function compactNumber(n) {
+    const value = Math.round(Number(n) || 0);
+    if (!settings.compactNumbers || Math.abs(value) < 1e3) return String(value);
+    const scaled = value / 1e3;
+    const text = Math.abs(scaled) >= 10 ? String(Math.round(scaled)) : scaled.toFixed(1).replace(/\.0$/, "");
+    return text + "k";
+  }
+
+  // src/contrib.js
+  function contributionShares(rows2, key2) {
+    const list = Array.isArray(rows2) ? rows2 : [];
+    const total2 = list.reduce((n, row) => n + Math.max(0, Number(row?.[key2]) || 0), 0);
+    return list.map((row) => {
+      const value = Math.max(0, Number(row?.[key2]) || 0);
+      return { ...row, value, pct: total2 > 0 ? Math.round(value / total2 * 100) : 0 };
+    });
+  }
+  var roleColor = (name) => {
+    const person4 = Object.values(cast).find((row) => row.name === name);
+    return roles[person4?.home]?.color ?? "#c9b48a";
+  };
+  function bars(rows2, key2, label) {
+    return `<div class="contrib-block"><b>${label}</b>${contributionShares(rows2, key2).map(
+      (row) => `<div class="contrib-row"><span>${row.name}</span><i><u style="width:${row.pct}%;background:${roleColor(row.name)}"></u></i><em>${row.pct}% \xB7 ${compactNumber(row.value)}</em></div>`
+    ).join("")}</div>`;
+  }
+  function contributionHtml(rows2) {
+    if (!rows2?.length) return "";
+    return `<div class="contrib">${bars(rows2, "damage", "Damage")}${bars(rows2, "stagger", "Stagger")}${bars(rows2, "heal", "Healing / Shielding")}</div>`;
+  }
+
   // src/analytics.js
   var RUN_CAP = 10;
   function summarizeFight(state, { title: title2 = "Fight", depth = 0, win = false } = {}) {
@@ -8225,7 +8427,7 @@ main.retro #tip {
     const top = Math.max(1, ...summary.rows.map((row) => row.damage));
     return `<div class="breakdown"><h3>Fight breakdown</h3>
     <p>${summary.win ? "Victory" : "Defeat"} \xB7 ${summary.title} \xB7 Depth ${summary.depth} \xB7 ${summary.time}s \xB7 ${summary.dps} DPS \xB7 ${summary.staggers} staggers \xB7 ${summary.shifts} shifts</p>
-    ${summary.rows.map((row) => `<div class="break-row"><b>${row.name}</b><span>${row.damage} dmg</span>${bar(row.damage, top)}<span>${row.heal} heal \xB7 ${row.stagger} stagger</span></div>`).join("")}</div>`;
+    ${summary.rows.map((row) => `<div class="break-row"><b>${row.name}</b><span>${row.damage} dmg</span>${bar(row.damage, top)}<span>${row.heal} heal \xB7 ${row.stagger} stagger</span></div>`).join("")}${contributionHtml(summary.rows)}</div>`;
   }
   function runsHtml(runs2) {
     const list = validRuns(runs2);
@@ -10173,15 +10375,20 @@ main.retro #tip {
       if (e.type === "hit") {
         bag.damage += e.damage ?? 0;
         bag.by[e.source] = (bag.by[e.source] ?? 0) + (e.damage ?? 0);
+        if (e.role === "RAV" || e.role === "SAB") bag.staggerBy[e.source] = (bag.staggerBy[e.source] ?? 0) + (e.damage ?? 0);
       } else if (e.type === "heal") {
         bag.heal += e.heal ?? 0;
+        bag.healBy[e.source] = (bag.healBy[e.source] ?? 0) + (e.heal ?? 0) + (e.overflow ?? 0);
       } else if (e.type === "surge") {
         bag.damage += e.damage ?? 0;
         bag.heal += e.heal ?? 0;
         bag.surges++;
       } else if (e.type === "hurt") {
         bag.taken += e.damage ?? 0;
-        if (e.intercepted) bag.mitigated += e.damage ?? 0;
+        if (e.intercepted) {
+          bag.mitigated += e.damage ?? 0;
+          bag.healBy[e.target] = (bag.healBy[e.target] ?? 0) + (e.damage ?? 0);
+        }
       } else if (e.type === "block") {
         bag.blocks++;
       } else if (e.type === "stagger") {
@@ -10205,7 +10412,7 @@ main.retro #tip {
       power: power2 * depthPower(d),
       start
     });
-    const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, surges: 0, fastest: null, window: 0, by: {} };
+    const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, surges: 0, fastest: null, window: 0, by: {}, healBy: {}, staggerBy: {} };
     const seen2 = { n: 0 };
     while (!s2.result && s2.time < time) {
       if (useSurge && surgeReady(s2)) fireSurge(s2);
@@ -10232,7 +10439,9 @@ main.retro #tip {
       party: roster.map((p, i) => ({
         id: p.id ?? i,
         name: p.name,
-        damage: bag.by[i] ?? 0
+        damage: bag.by[i] ?? 0,
+        heal: bag.healBy[i] ?? 0,
+        stagger: bag.staggerBy[i] ?? 0
       }))
     };
   }
@@ -10405,141 +10614,6 @@ main.retro #tip {
     return `<div class="matrix">${head}${rows2}</div>
     <p class="fine">Role coverage across the deck: ${cover}. Opens on ${matrix.startName}.</p>
     ${matrix.alerts.map((alert) => `<p class="fine alert">${alert}</p>`).join("") || '<p class="fine">No synergy alerts.</p>'}`;
-  }
-
-  // src/farm.js
-  var BATTLE_SPEEDS = [0.5, 1, 1.5, 2];
-  var BATTLE_DT_CAP = 0.25;
-  var SALVAGE_FILTERS = ["off", "common", "uncommon", "rare"];
-  var FILTER_RANK = { common: 1, uncommon: 2, rare: 3 };
-  function validSpeed(value) {
-    return BATTLE_SPEEDS.includes(value) ? value : 1;
-  }
-  function nextSpeed(value) {
-    const i = BATTLE_SPEEDS.indexOf(validSpeed(value));
-    return BATTLE_SPEEDS[(i + 1) % BATTLE_SPEEDS.length];
-  }
-  function clampBattleDt(dt) {
-    if (!Number.isFinite(dt) || dt <= 0) return 0;
-    return Math.min(BATTLE_DT_CAP, dt);
-  }
-  function advanceBattleClock(acc2, dt, speed2, step3 = 0.05) {
-    let next = (Number.isFinite(acc2) ? acc2 : 0) + clampBattleDt(dt) * validSpeed(speed2);
-    const cap = Math.ceil(BATTLE_DT_CAP * 2 / step3);
-    let steps = 0;
-    while (next >= step3 && steps < cap) {
-      next -= step3;
-      steps++;
-    }
-    if (steps >= cap) next = 0;
-    return { steps, acc: next };
-  }
-  function assistIndex(state) {
-    const deck2 = state?.deck ?? [];
-    if (!deck2.length) return state?.active ?? 0;
-    const low2 = state.team?.some((p) => !p.hp || p.hp / p.max < 0.42);
-    const danger = state.foe?.move?.danger && !state.foe?.stagger;
-    const want = low2 ? ["MED", "SEN"] : danger ? ["SEN", "MED"] : state.foe?.stagger ? ["COM", "RAV"] : ["COM", "RAV", "SAB"];
-    let best = state.active ?? 0;
-    let score = -1;
-    deck2.forEach((formation, i) => {
-      const n = (formation.roles ?? []).filter((role3) => want.includes(role3)).length;
-      if (n > score) {
-        score = n;
-        best = i;
-      }
-    });
-    return best;
-  }
-  function validSalvageFilter(value) {
-    return SALVAGE_FILTERS.includes(value) ? value : "off";
-  }
-  function hasSGrade(item) {
-    return (item?.affixes ?? []).some((affix) => {
-      const grade = rollGrade(affix, item);
-      return grade.max > grade.min && grade.grade === "S";
-    });
-  }
-  function canAutoSalvage(item, filter) {
-    const mode2 = validSalvageFilter(filter);
-    if (mode2 === "off" || !item) return false;
-    if (item.rarity === "mythic" || item.unique || item.set) return false;
-    if (hasSGrade(item)) return false;
-    const rank = FILTER_RANK[item.rarity] ?? 99;
-    return rank <= FILTER_RANK[mode2];
-  }
-  function salvageSummary(items2) {
-    if (!items2.length) return null;
-    const shards = items2.reduce((n, item) => n + salvageValue(item), 0);
-    const names3 = [...new Set(items2.map((item) => RARITY[item.rarity]?.name ?? item.rarity))];
-    return { count: items2.length, shards, label: names3.join("\u2013"), text: `Auto-salvaged ${items2.length} ${names3.join("\u2013")} \u2192 +${shards} Shards` };
-  }
-  function applyAutoSalvage(save2, item, filter) {
-    if (!canAutoSalvage(item, filter)) return { save: save2, kept: item ?? null, summary: null };
-    const loot = (save2.loot ?? []).filter((piece) => piece.id !== item.id);
-    const next = { ...save2, loot, shards: (save2.shards ?? 0) + salvageValue(item) };
-    return { save: next, kept: null, summary: salvageSummary([item]) };
-  }
-
-  // src/settings.js
-  var key = "shiftline-settings-v1";
-  var settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSurge: 0, autoSalvage: "off", reducedMotion: 0, compactNumbers: 0, confirmSalvage: 0 };
-  try {
-    const kept = JSON.parse(localStorage.getItem(key));
-    for (const k of ["music", "sound", "voice"])
-      if (Number.isFinite(kept?.[k])) settings[k] = Math.max(0, Math.min(100, kept[k]));
-    if (kept?.mute === true || kept?.mute === 1) settings.mute = 1;
-    settings.speed = validSpeed(kept?.speed);
-    settings.autoShift = kept?.autoShift === true || kept?.autoShift === 1 ? 1 : 0;
-    settings.autoSurge = kept?.autoSurge === true || kept?.autoSurge === 1 ? 1 : 0;
-    settings.autoSalvage = validSalvageFilter(kept?.autoSalvage);
-    for (const k of ["reducedMotion", "compactNumbers", "confirmSalvage"])
-      if (kept?.[k] === true || kept?.[k] === 1) settings[k] = 1;
-  } catch {
-  }
-  function keep(k, v) {
-    if (k === "mute" || k === "autoShift" || k === "autoSurge" || k === "reducedMotion" || k === "compactNumbers" || k === "confirmSalvage") settings[k] = v ? 1 : 0;
-    else if (k === "speed") settings.speed = validSpeed(v);
-    else if (k === "autoSalvage") settings.autoSalvage = validSalvageFilter(v);
-    else settings[k] = v;
-    try {
-      localStorage.setItem(key, JSON.stringify(settings));
-    } catch {
-    }
-    syncMotion();
-  }
-  function syncMotion() {
-    try {
-      document.documentElement.classList.toggle("reduce-motion", !!settings.reducedMotion);
-    } catch {
-    }
-  }
-  syncMotion();
-  function toggleMute() {
-    keep("mute", settings.mute ? 0 : 1);
-    return !!settings.mute;
-  }
-  function motionReduced() {
-    if (settings.reducedMotion) return true;
-    try {
-      return matchMedia("(prefers-reduced-motion: reduce)").matches;
-    } catch {
-      return false;
-    }
-  }
-  function rareSalvage(item) {
-    return item?.rarity === "rare" || item?.rarity === "mythic";
-  }
-  function allowSalvage(item, ask2 = (text) => globalThis.confirm?.(text) ?? true) {
-    if (!settings.confirmSalvage || !rareSalvage(item)) return true;
-    return !!ask2(`Salvage this ${item.rarity} piece?`);
-  }
-  function compactNumber(n) {
-    const value = Math.round(Number(n) || 0);
-    if (!settings.compactNumbers || Math.abs(value) < 1e3) return String(value);
-    const scaled = value / 1e3;
-    const text = Math.abs(scaled) >= 10 ? String(Math.round(scaled)) : scaled.toFixed(1).replace(/\.0$/, "");
-    return text + "k";
   }
 
   // src/sfx.js
@@ -14610,6 +14684,7 @@ main.retro #tip {
     $("pause").disabled = ready2 || end;
     $("pause").textContent = running ? "\u2161" : "\u25B6";
     $("pause").ariaLabel = running ? "Pause" : "Resume";
+    paintKeybar();
     const won = end && s.result === "victory" && !!cfg.onWin;
     $("edit").disabled = chapter !== "fight" || !ready2 && !end || won;
     $("retry").disabled = ready2 || won;
@@ -14833,6 +14908,24 @@ main.retro #tip {
     renderLog();
   }
   $("log").onclick = () => toggleLog();
+  function paintKeybar() {
+    const bar3 = $("keybar");
+    if (!bar3) return;
+    bar3.querySelector('[data-key="pause"]')?.classList.toggle("on", mode === "paused");
+    bar3.querySelector('[data-key="surge"]')?.classList.toggle("on", !!(s && surgeReady(s) && !s.result));
+    bar3.querySelector('[data-key="log"]')?.classList.toggle("on", $("combatLog") && !$("combatLog").hidden);
+  }
+  $("keybar")?.addEventListener("click", (ev) => {
+    const key2 = ev.target.closest("[data-key]")?.dataset.key;
+    if (key2 === "shift") document.querySelector("#decks button, .formation")?.focus();
+    if (key2 === "pause") $("pause").click();
+    if (key2 === "speed") $("speed").click();
+    if (key2 === "surge") $("surge").click();
+    if (key2 === "focus") document.querySelector("#team button, #team .unit")?.click();
+    if (key2 === "log") toggleLog();
+    if (key2 === "guide") $("help").click();
+    paintKeybar();
+  });
   $("edit").onclick = () => {
     if (cfg.onEdit) return cfg.onEdit();
     const editor = (d) => `<p>Choose one role per fighter. Use the field guide for role details.</p>
@@ -17102,6 +17195,7 @@ main.retro #tip {
   var dummyHtml = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p>
+      ${contributionHtml(report.party)}
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(" \xB7 ") || "No enemy affixes"}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
   var dummyBaseline = null;
   var dummyShootout = null;
@@ -19104,6 +19198,7 @@ main.retro #tip {
   var dummyHtml2 = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p>
+      ${contributionHtml(report.party)}
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(" \xB7 ") || "No enemy affixes"}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
   try {
     save = restore(localStorage.getItem(climbSaveKey()));
@@ -19525,6 +19620,7 @@ main.retro #tip {
       <div class="map-tools"><button type="button" data-jump-open>Jump</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
       <div class="map-system"><button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
       </nav></header>
+    ${nextMasteryHtml(save)}
     <div class="choices map-depth"><button data-do="frontier">Next Frontier</button>${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>

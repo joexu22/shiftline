@@ -34,15 +34,20 @@ function harvest(s, seen, bag) {
     if (e.type === 'hit') {
       bag.damage += e.damage ?? 0
       bag.by[e.source] = (bag.by[e.source] ?? 0) + (e.damage ?? 0)
+      if (e.role === 'RAV' || e.role === 'SAB') bag.staggerBy[e.source] = (bag.staggerBy[e.source] ?? 0) + (e.damage ?? 0)
     } else if (e.type === 'heal') {
       bag.heal += e.heal ?? 0
+      bag.healBy[e.source] = (bag.healBy[e.source] ?? 0) + (e.heal ?? 0) + (e.overflow ?? 0)
     } else if (e.type === 'surge') {
       bag.damage += e.damage ?? 0
       bag.heal += e.heal ?? 0
       bag.surges++
     } else if (e.type === 'hurt') {
       bag.taken += e.damage ?? 0
-      if (e.intercepted) bag.mitigated += e.damage ?? 0
+      if (e.intercepted) {
+        bag.mitigated += e.damage ?? 0
+        bag.healBy[e.target] = (bag.healBy[e.target] ?? 0) + (e.damage ?? 0)
+      }
     } else if (e.type === 'block') {
       bag.blocks++
     } else if (e.type === 'stagger') {
@@ -67,7 +72,7 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
     power: power * depthPower(d),
     start,
   })
-  const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, surges: 0, fastest: null, window: 0, by: {} }
+  const bag = { damage: 0, heal: 0, taken: 0, mitigated: 0, blocks: 0, staggers: 0, surges: 0, fastest: null, window: 0, by: {}, healBy: {}, staggerBy: {} }
   const seen = { n: 0 }
   while (!s.result && s.time < time) {
     if (useSurge && surgeReady(s)) fireSurge(s)
@@ -95,6 +100,8 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
       id: p.id ?? i,
       name: p.name,
       damage: bag.by[i] ?? 0,
+      heal: bag.healBy[i] ?? 0,
+      stagger: bag.staggerBy[i] ?? 0,
     })),
   }
 }

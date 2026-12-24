@@ -400,6 +400,7 @@ function render() {
   $('pause').disabled = ready || end
   $('pause').textContent = running ? 'Ⅱ' : '▶'
   $('pause').ariaLabel = running ? 'Pause' : 'Resume'
+  paintKeybar()
   // A win belongs to the climb. Only Continue or leaving may follow it.
   const won = end && s.result === 'victory' && !!cfg.onWin
   $('edit').disabled = chapter !== 'fight' || (!ready && !end) || won
@@ -709,6 +710,24 @@ function toggleLog() {
   renderLog()
 }
 $('log').onclick = () => toggleLog()
+function paintKeybar() {
+  const bar = $('keybar')
+  if (!bar) return
+  bar.querySelector('[data-key="pause"]')?.classList.toggle('on', mode === 'paused')
+  bar.querySelector('[data-key="surge"]')?.classList.toggle('on', !!(s && surgeReady(s) && !s.result))
+  bar.querySelector('[data-key="log"]')?.classList.toggle('on', $('combatLog') && !$('combatLog').hidden)
+}
+$('keybar')?.addEventListener('click', (ev) => {
+  const key = ev.target.closest('[data-key]')?.dataset.key
+  if (key === 'shift') document.querySelector('#decks button, .formation')?.focus()
+  if (key === 'pause') $('pause').click()
+  if (key === 'speed') $('speed').click()
+  if (key === 'surge') $('surge').click()
+  if (key === 'focus') document.querySelector('#team button, #team .unit')?.click()
+  if (key === 'log') toggleLog()
+  if (key === 'guide') $('help').click()
+  paintKeybar()
+})
 $('edit').onclick = () => {
   if (cfg.onEdit) return cfg.onEdit()
   const editor = (d) => `<p>Choose one role per fighter. Use the field guide for role details.</p>

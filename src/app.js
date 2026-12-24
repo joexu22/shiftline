@@ -92,6 +92,8 @@ import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } f
 import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson, parseBuildQuery, buildShareUrl } from './codes.js'
 import { victoryCue } from './sfx.js'
+import { contributionHtml } from './contrib.js'
+import { nextMastery, nextMasteryHtml } from './mastery.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -153,6 +155,7 @@ const dummyHtml = (report) =>
     ? `<div class="dummy-report"><p><b>${report.damage}</b> damage · <b>${report.dps}</b> DPS · ${report.seconds}s · Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? ' · fastest ' + report.fastest.toFixed(2) + 's' : ''} · Heal ${report.heal} · Taken ${report.taken} · Mitigated ${report.mitigated} · Blocks ${report.blocks}</p>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p>
+      ${contributionHtml(report.party)}
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(' · ') || 'No enemy affixes'}</p></div>`
     : '<p class="fine">Run the dummy to score this party’s current build.</p>'
 try {
@@ -594,6 +597,7 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
       <div class="map-tools"><button type="button" data-jump-open>Jump</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
       <div class="map-system"><button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
       </nav></header>
+    ${nextMasteryHtml(save)}
     <div class="choices map-depth"><button data-do="frontier">Next Frontier</button>${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>

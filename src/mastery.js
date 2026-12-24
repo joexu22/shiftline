@@ -114,6 +114,39 @@ export function noteMastery(save, event = {}) {
   return fresh
 }
 
+export function masteryProgress(save, id) {
+  const mastery = validMastery(save?.mastery)
+  const uniques = new Set((save?.loot ?? []).map((item) => item.unique).filter(Boolean))
+  if (id === 'depth3') return { have: Math.min(3, mastery.depth), need: 3 }
+  if (id === 'depth5') return { have: Math.min(5, mastery.depth), need: 5 }
+  if (id === 'depth10') return { have: Math.min(10, mastery.depth), need: 10 }
+  if (id === 'mythic3') return { have: Math.min(3, uniques.size), need: 3 }
+  if (id === 'mythicall') return { have: uniques.size, need: Object.keys(UNIQUES).length }
+  if (id === 'gauntlet4') return { have: Math.min(4, save?.gauntletRecords?.bestWave ?? 0), need: 4 }
+  if (id === 'gauntlet8') return { have: Math.min(8, save?.gauntletRecords?.bestWave ?? 0), need: 8 }
+  if (id === 'dummy') return { have: Math.min(400, Math.round(mastery.dummyDps)), need: 400 }
+  return { have: masteryMet(save ?? {}, id) ? 1 : 0, need: 1 }
+}
+
+export function nextMastery(save) {
+  const unlocked = new Set(validMastery(save?.mastery).unlocked)
+  const open = MASTERIES.filter((row) => !unlocked.has(row.id))
+  if (!open.length) return { done: true, unlocked: MASTERIES.length, total: MASTERIES.length }
+  const ranked = open
+    .map((row) => {
+      const progress = masteryProgress(save, row.id)
+      return { ...row, ...progress, ratio: progress.need ? progress.have / progress.need : 0 }
+    })
+    .sort((a, b) => b.ratio - a.ratio || MASTERIES.findIndex((row) => row.id === a.id) - MASTERIES.findIndex((row) => row.id === b.id))
+  return { done: false, next: ranked[0], unlocked: unlocked.size, total: MASTERIES.length }
+}
+
+export function nextMasteryHtml(save) {
+  const state = nextMastery(save)
+  if (state.done) return '<button type="button" class="mastery-pill" data-do="mastery">All Masteries Complete</button>'
+  return `<button type="button" class="mastery-pill" data-do="mastery">Next Mastery · ${state.next.name} · ${state.next.have}/${state.next.need}</button>`
+}
+
 export function masteryHtml(save) {
   const mastery = validMastery(save.mastery)
   const bonus = masteryBonus(save)

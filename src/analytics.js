@@ -1,4 +1,5 @@
 // Fight summaries from a finished battle. Reads combat state; does not drive it.
+import { contributionHtml } from './contrib.js'
 export const RUN_CAP = 10
 
 export function summarizeFight(state, { title = 'Fight', depth = 0, win = false } = {}) {
@@ -72,7 +73,7 @@ export function breakdownHtml(summary) {
     <p>${summary.win ? 'Victory' : 'Defeat'} · ${summary.title} · Depth ${summary.depth} · ${summary.time}s · ${summary.dps} DPS · ${summary.staggers} staggers · ${summary.shifts} shifts</p>
     ${summary.rows
       .map((row) => `<div class="break-row"><b>${row.name}</b><span>${row.damage} dmg</span>${bar(row.damage, top)}<span>${row.heal} heal · ${row.stagger} stagger</span></div>`)
-      .join('')}</div>`
+      .join('')}${contributionHtml(summary.rows)}</div>`
 }
 
 export function runsHtml(runs) {

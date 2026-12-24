@@ -1196,6 +1196,14 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
+.contrib { display: grid; gap: 8px; margin: 8px 0; }
+.contrib-row { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 6px; align-items: center; font-size: 11px; }
+.contrib-row i { display: block; height: 8px; background: #2a2838; }
+.contrib-row u { display: block; height: 100%; }
+.keybar { display: flex; flex-wrap: wrap; gap: 6px; }
+.keybar button { font-size: 11px; padding: 3px 6px; }
+.keybar button.on { outline: 2px solid #ffcf65; }
+.mastery-pill { display: inline-block; margin: 6px 0; }
 .campfire-glow {
   height: 10px;
   margin: 0 0 8px;

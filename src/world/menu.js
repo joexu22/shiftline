@@ -36,6 +36,7 @@ import { guideHtml } from '../guide.js'
 import { settings, keep, allowSalvage } from '../settings.js'
 import { ascensionForecast, ascensionForecastHtml } from '../forecast.js'
 import { SALVAGE_FILTERS } from '../farm.js'
+import { contributionHtml } from '../contrib.js'
 import { synergyChipsHtml } from '../synergy.js'
 import { allocateSpecs, specPresetHtml } from '../specpreset.js'
 import { loadoutDelta, loadoutDeltaHtml } from '../loadoutdelta.js'
@@ -72,6 +73,7 @@ const dummyHtml = (report) =>
     ? `<div class="dummy-report"><p><b>${report.damage}</b> damage · <b>${report.dps}</b> DPS · ${report.seconds}s · Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? ' · fastest ' + report.fastest.toFixed(2) + 's' : ''} · Heal ${report.heal} · Taken ${report.taken} · Mitigated ${report.mitigated} · Blocks ${report.blocks}</p>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p>
+      ${contributionHtml(report.party)}
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(' · ') || 'No enemy affixes'}</p></div>`
     : '<p class="fine">Run the dummy to score this party’s current build.</p>'
 import { compShootoutHtml, compShootoutRows, deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from '../compare.js'

@@ -460,6 +460,12 @@ function render() {
   $('bossGauge').setAttribute('aria-valuenow', f.hp)
   fill($('trail'), f.hp / e.max)
   fill($('health'), f.hp / e.max)
+  const tick = $('phaseTick')
+  if (tick) {
+    const show = !!s.enemy.phase2
+    tick.hidden = !show
+    tick.classList.toggle('lit', show && (f.phase > 0 || f.hp <= e.max * 0.5))
+  }
   const remaining = f.stagger || f.stability
   const limit = f.stagger ? e.stagger : rules.stabilityCap
   const critical = remaining > 0 && remaining <= 2

@@ -94,6 +94,7 @@ import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, imp
 import { victoryCue } from './sfx.js'
 import { contributionHtml } from './contrib.js'
 import { nextMastery, nextMasteryHtml } from './mastery.js'
+import { gearPowerHtml } from './pwr.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -941,7 +942,7 @@ function relics(back) {
 }
 function rematchRow() {
   if (!lastFight) return ''
-  return `<div class="row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button></div>`
+  return `<div class="row rematch-row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button></div>`
 }
 function defeat(back) {
   show(
@@ -1389,7 +1390,7 @@ function climbBuild(id) {
         ${spare
           .map(
             (x) =>
-              `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.locked ? '★ ' : ''}${x.name}${(() => {
+              `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${gearPowerHtml(save, id, x, fighter)}${x.locked ? '★ ' : ''}${x.name}${(() => {
                 const wearer = order.find((who) => Object.values(save.wornLoot?.[who] ?? {}).includes(x.id))
                 return wearer ? ` · worn by ${cast[wearer].name}` : ''
               })()}${deltaHtml(compareLoot(save, id, slot, x.id, fighter))}</button>`,
@@ -1406,7 +1407,7 @@ function climbBuild(id) {
       const convert = convertCost(item)
       const worn = Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id))
       const convertible = !worn && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item))
-      return `<div class="loot-slot ${itemMarks(item).className}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}
+      return `<div class="loot-slot ${itemMarks(item).className}">${gearPowerHtml(save, id, item, fighter)}${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}
         ${deltaHtml(compareLoot(save, id, item.slot, item.id, fighter))}
         <button data-do="lock" data-item="${item.id}">${item.locked ? 'Unlock' : 'Lock'}</button>
         ${item.affixes.map((_, i) => `<button data-do="lockaffix" data-item="${item.id}" data-affix="${i}">${item.affixLock === i ? 'Unlock affix ' : 'Lock affix '}${i + 1}</button>`).join('')}

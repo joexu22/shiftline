@@ -37,6 +37,7 @@ import { settings, keep, allowSalvage } from '../settings.js'
 import { ascensionForecast, ascensionForecastHtml } from '../forecast.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 import { contributionHtml } from '../contrib.js'
+import { gearPowerHtml } from '../pwr.js'
 import { synergyChipsHtml } from '../synergy.js'
 import { allocateSpecs, specPresetHtml } from '../specpreset.js'
 import { loadoutDelta, loadoutDeltaHtml } from '../loadoutdelta.js'
@@ -207,7 +208,7 @@ export function menu(el, ctx) {
           lootSlot
             ? spare.map((item) => {
                 const wearer = Object.keys(save.wornLoot ?? {}).find((id) => Object.values(save.wornLoot[id] ?? {}).includes(item.id))
-                return `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${lootLine(item)}${wearer ? `<em>Worn by ${names[wearer] ?? cast[wearer]?.name ?? wearer}</em>` : ''}${deltaHtml(compareLoot(save, who, lootSlot, item.id, S.fighter))}</button>`
+                return `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${gearPowerHtml(save, who, item, S.fighter)}${lootLine(item)}${wearer ? `<em>Worn by ${names[wearer] ?? cast[wearer]?.name ?? wearer}</em>` : ''}${deltaHtml(compareLoot(save, who, lootSlot, item.id, S.fighter))}</button>`
               }).join('') +
               (save.wornLoot[who]?.[lootSlot] ? '<button data-do="wearloot" data-k="loot-off" class="row"><b>Take it off</b></button>' : '') +
               (!spare.length ? '<p class="fine">No rolled gear for this slot yet. Win fights, then visit the Forge.</p>' : '')
@@ -269,7 +270,7 @@ export function menu(el, ctx) {
               const convert = convertCost(item)
               const worn = Object.values(save.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id))
               const convertible = !worn && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item))
-              return `<div class="row loot ${item.rarity} ${itemMarks(item).className} ${inspect === item.id ? 'on' : ''}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
+              return `<div class="row loot ${item.rarity} ${itemMarks(item).className} ${inspect === item.id ? 'on' : ''}">${gearPowerHtml(save, who, item, S.fighter)}${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
                 ${deltaHtml(compareLoot(save, who, item.slot, item.id, S.fighter))}
                 <div class="who">
                   <button data-do="inspect" data-item="${item.id}" data-k="inspect-${item.id}">Compare</button>

@@ -37,6 +37,11 @@ export function applyPhase2(enemy, depth = 0, opts = {}) {
   return { ...enemy, moves: { ...moves, ...surge }, phases, phase2: true }
 }
 
+export function phase2TickVisible(enemy, depth = 0, opts = {}) {
+  if (!wantsPhase2(depth, opts)) return false
+  return !!(enemy?.phase2 || applyPhase2(enemy, depth, opts)?.phase2)
+}
+
 export function phase2Tip(enemy, depth = 0, opts = {}) {
   if (!wantsPhase2(depth, opts)) return ''
   const ready = enemy?.phase2 || applyPhase2(enemy, depth, opts)?.phase2

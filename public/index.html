@@ -2705,7 +2705,32 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
-.contrib { display: grid; gap: 8px; margin: 8px 0; }
+.contrib { display: grid; gap: 8px; margin: 8px 0 0; padding-bottom: 6px; }
+#screen .row.rematch-row { margin-top: 0; padding-top: 28px; }
+.pwr-pill { display: inline-block; margin-right: 6px; padding: 1px 5px; font-style: normal; font-size: 11px; border: 1px solid currentColor; }
+.pwr-pill.up { color: #7dcea0; }
+.pwr-pill.down { color: #c47a7a; }
+.pwr-pill.same, .pwr-pill.new { color: #c9b48a; }
+#phaseTick {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  background: #fff8ea;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+#phaseTick span {
+  position: absolute;
+  left: 4px;
+  top: -12px;
+  font-size: 9px;
+  color: #c9b48a;
+}
+#phaseTick.lit span { color: #ffcf65; }
+#bossGauge { position: relative; overflow: visible; }
+#screen.world .pwr-pill { font-size: calc(var(--u) * 5); }
 .contrib-row { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 6px; align-items: center; font-size: 11px; }
 .contrib-row i { display: block; height: 8px; background: #2a2838; }
 .contrib-row u { display: block; height: 100%; }
@@ -2854,7 +2879,8 @@ textarea[data-save-json] {
   color: var(--gold);
 }
 .breakdown {
-  margin: 10px 0;
+  margin: 10px 0 0;
+  padding-bottom: 4px;
 }
 .break-row {
   display: grid;
@@ -4691,7 +4717,7 @@ main.retro #tip {
 <div id="road" hidden><b></b><span></span></div>
 </div>
 <div id="meters">
-<div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b><button id="foeinspect" type="button">Inspect</button></div><div class="affixes" id="foeAffixes"></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i></div></div>
+<div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b><button id="foeinspect" type="button">Inspect</button></div><div class="affixes" id="foeAffixes"></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i><b id="phaseTick" hidden><span>P2</span></b></div></div>
 <div class="conditions" id="ailments"></div>
 <div id="chainBox"><div class="line"><strong id="chainLabel">Chain</strong><small id="stability"></small><b id="chain"></b></div><div class="bar" id="chainMeter"><i id="progress"></i></div>
 <div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div>
@@ -11728,6 +11754,23 @@ main.retro #tip {
     return restore3(text);
   }
 
+  // src/pwr.js
+  function gearPowerDelta(save2, who, item, fighterOf) {
+    if (!item?.slot) return null;
+    const wornId = save2.wornLoot?.[who]?.[item.slot] ?? null;
+    if (wornId === item.id) return null;
+    if (!wornId) return { kind: "new", label: "NEW", delta: null };
+    const delta = compareLoot(save2, who, item.slot, item.id, fighterOf);
+    const pwr = Math.round(delta?.atk ?? 0);
+    if (!pwr) return { kind: "same", label: "=", delta: 0 };
+    return { kind: pwr > 0 ? "up" : "down", label: `${pwr > 0 ? "+" : "\u2212"}${Math.abs(pwr)} PWR`, delta: pwr };
+  }
+  function gearPowerHtml(save2, who, item, fighterOf) {
+    const badge = gearPowerDelta(save2, who, item, fighterOf);
+    if (!badge) return "";
+    return `<i class="pwr-pill ${badge.kind}">${badge.label}</i>`;
+  }
+
   // src/letters.js
   var slug = (s2) => s2.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   var shout = (line) => line.match(/(?:^|[.!?…] )([^.!?…]{1,13}!)/)?.[1] ?? null;
@@ -14716,6 +14759,12 @@ main.retro #tip {
     $("bossGauge").setAttribute("aria-valuenow", f.hp);
     fill2($("trail"), f.hp / e.max);
     fill2($("health"), f.hp / e.max);
+    const tick = $("phaseTick");
+    if (tick) {
+      const show2 = !!s.enemy.phase2;
+      tick.hidden = !show2;
+      tick.classList.toggle("lit", show2 && (f.phase > 0 || f.hp <= e.max * 0.5));
+    }
     const remaining = f.stagger || f.stability;
     const limit = f.stagger ? e.stagger : rules.stabilityCap;
     const critical = remaining > 0 && remaining <= 2;
@@ -17310,7 +17359,7 @@ main.retro #tip {
         <p class="fine">HP ${now.max} \xB7 Power ${Math.round(now.attack * 100)} \xB7 Speed ${Math.round(now.charge * 100)}</p></section>
         <section><h3>${slot ? "In the pack" : "Pick a slot"}</h3>${lootSlot ? stashControls(stashFilter2, stashSort2) : ""}${lootSlot ? spare.map((item) => {
           const wearer = Object.keys(save2.wornLoot ?? {}).find((id) => Object.values(save2.wornLoot[id] ?? {}).includes(item.id));
-          return `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${lootLine(item)}${wearer ? `<em>Worn by ${names3[wearer] ?? cast[wearer]?.name ?? wearer}</em>` : ""}${deltaHtml(compareLoot(save2, who, lootSlot, item.id, fighter2))}</button>`;
+          return `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${gearPowerHtml(save2, who, item, fighter2)}${lootLine(item)}${wearer ? `<em>Worn by ${names3[wearer] ?? cast[wearer]?.name ?? wearer}</em>` : ""}${deltaHtml(compareLoot(save2, who, lootSlot, item.id, fighter2))}</button>`;
         }).join("") + (save2.wornLoot[who]?.[lootSlot] ? '<button data-do="wearloot" data-k="loot-off" class="row"><b>Take it off</b></button>' : "") + (!spare.length ? '<p class="fine">No rolled gear for this slot yet. Win fights, then visit the Forge.</p>' : "") : slot ? can2.map((k) => `<button data-do="wear" data-item="${k}" data-k="wear-${k}" class="row"><b>${gear[k].name}${save2.trunk[k] > 1 ? " \xD7" + save2.trunk[k] : ""}</b><span>${boon(gear[k])}</span>${diff(k)}</button>`).join("") + (worn[slot] && slot !== "hand" ? '<button data-do="wear" data-k="off" class="row"><b>Take it off</b></button>' : "") + (!can2.length ? '<p class="fine">Nothing else that fits here.</p>' : "") : ""}</section></div>`;
       },
       specs() {
@@ -17355,7 +17404,7 @@ main.retro #tip {
           const convert = convertCost(item);
           const worn = Object.values(save2.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id));
           const convertible = !worn && ((save2.setTokens ?? 0) >= 1 || !!spareSetPiece(save2, item));
-          return `<div class="row loot ${item.rarity} ${itemMarks(item).className} ${inspect === item.id ? "on" : ""}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>
+          return `<div class="row loot ${item.rarity} ${itemMarks(item).className} ${inspect === item.id ? "on" : ""}">${gearPowerHtml(save2, who, item, fighter2)}${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>
                 ${deltaHtml(compareLoot(save2, who, item.slot, item.id, fighter2))}
                 <div class="who">
                   <button data-do="inspect" data-item="${item.id}" data-k="inspect-${item.id}">Compare</button>
@@ -19961,7 +20010,7 @@ main.retro #tip {
   }
   function rematchRow() {
     if (!lastFight) return "";
-    return `<div class="row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button></div>`;
+    return `<div class="row rematch-row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button></div>`;
   }
   function defeat(back) {
     show(
@@ -20395,7 +20444,7 @@ main.retro #tip {
       const spare = stashView((save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]), stashFilter, stashSort);
       return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? "\u2605 " : "") + item.name + " \xB7 " + RARITY[item.rarity].name : "Nothing"}
         ${spare.map(
-        (x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.locked ? "\u2605 " : ""}${x.name}${(() => {
+        (x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${gearPowerHtml(save, id, x, fighter)}${x.locked ? "\u2605 " : ""}${x.name}${(() => {
           const wearer = order.find((who) => Object.values(save.wornLoot?.[who] ?? {}).includes(x.id));
           return wearer ? ` \xB7 worn by ${cast[wearer].name}` : "";
         })()}${deltaHtml(compareLoot(save, id, slot, x.id, fighter))}</button>`
@@ -20409,7 +20458,7 @@ main.retro #tip {
       const convert = convertCost(item);
       const worn2 = Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id));
       const convertible = !worn2 && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item));
-      return `<div class="loot-slot ${itemMarks(item).className}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}
+      return `<div class="loot-slot ${itemMarks(item).className}">${gearPowerHtml(save, id, item, fighter)}${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}
         ${deltaHtml(compareLoot(save, id, item.slot, item.id, fighter))}
         <button data-do="lock" data-item="${item.id}">${item.locked ? "Unlock" : "Lock"}</button>
         ${item.affixes.map((_, i) => `<button data-do="lockaffix" data-item="${item.id}" data-affix="${i}">${item.affixLock === i ? "Unlock affix " : "Lock affix "}${i + 1}</button>`).join("")}

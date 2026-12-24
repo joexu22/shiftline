@@ -1196,7 +1196,32 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
-.contrib { display: grid; gap: 8px; margin: 8px 0; }
+.contrib { display: grid; gap: 8px; margin: 8px 0 0; padding-bottom: 6px; }
+#screen .row.rematch-row { margin-top: 0; padding-top: 28px; }
+.pwr-pill { display: inline-block; margin-right: 6px; padding: 1px 5px; font-style: normal; font-size: 11px; border: 1px solid currentColor; }
+.pwr-pill.up { color: #7dcea0; }
+.pwr-pill.down { color: #c47a7a; }
+.pwr-pill.same, .pwr-pill.new { color: #c9b48a; }
+#phaseTick {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  background: #fff8ea;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+#phaseTick span {
+  position: absolute;
+  left: 4px;
+  top: -12px;
+  font-size: 9px;
+  color: #c9b48a;
+}
+#phaseTick.lit span { color: #ffcf65; }
+#bossGauge { position: relative; overflow: visible; }
+#screen.world .pwr-pill { font-size: calc(var(--u) * 5); }
 .contrib-row { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 6px; align-items: center; font-size: 11px; }
 .contrib-row i { display: block; height: 8px; background: #2a2838; }
 .contrib-row u { display: block; height: 100%; }
@@ -1345,7 +1370,8 @@ textarea[data-save-json] {
   color: var(--gold);
 }
 .breakdown {
-  margin: 10px 0;
+  margin: 10px 0 0;
+  padding-bottom: 4px;
 }
 .break-row {
   display: grid;

@@ -28,7 +28,7 @@ const between = (rand, a, b) => a + Math.floor(rand() * (b - a + 1))
 
 export const AFFIXES = {
   hp: { name: 'Stout', tip: (v) => `+${v} HP`, roll: (rand, ilvl, rare) => 18 + ilvl * 6 + between(rand, 0, 8 + rare * 6) },
-  atk: { name: 'Keen', tip: (v) => `+${v}% power`, roll: (rand, ilvl, rare) => 3 + Math.floor(ilvl / 2) + between(rand, 0, 2 + rare) },
+  atk: { name: 'Keen', tip: (v) => `+${v}% power`, roll: (rand, ilvl, rare) => 6 + ilvl + between(rand, 0, 3 + rare) },
   chg: { name: 'Quick', tip: (v) => `+${v}% speed`, roll: (rand, ilvl, rare) => 2 + Math.floor(ilvl / 3) + between(rand, 0, 2 + rare) },
   fit: {
     name: 'Practiced',
@@ -164,7 +164,7 @@ const AFFIX_LABEL = { hp: 'HP', atk: 'ATK', chg: 'SPD', fit: 'FIT', chain: 'CHAI
 export function affixBounds(key, ilvl, rarity) {
   const rare = RARE_N[rarity] ?? 0
   if (key === 'hp') return [18 + ilvl * 6, 18 + ilvl * 6 + 8 + rare * 6]
-  if (key === 'atk') return [3 + Math.floor(ilvl / 2), 3 + Math.floor(ilvl / 2) + 2 + rare]
+  if (key === 'atk') return [6 + ilvl, 6 + ilvl + 3 + rare]
   if (key === 'chg') return [2 + Math.floor(ilvl / 3), 2 + Math.floor(ilvl / 3) + 2 + rare]
   if (key === 'fit') return [Math.round((0.06 + ilvl * 0.004 + rare * 0.02) * 100) / 100, Math.round((0.06 + ilvl * 0.004 + rare * 0.02 + 0.04) * 100) / 100]
   if (key === 'chain') return [Math.round((0.04 + ilvl * 0.003 + rare * 0.02) * 100) / 100, Math.round((0.04 + ilvl * 0.003 + rare * 0.02 + 0.03) * 100) / 100]
@@ -182,7 +182,25 @@ export function rollGrade(affix, item) {
   return { min, max, pct, grade }
 }
 export function temperScale(item) {
-  return 1 + 0.06 * Math.max(0, Math.min(5, item?.temper | 0))
+  return 1 + 0.1 * Math.max(0, Math.min(5, item?.temper | 0))
+}
+const RARE_POWER = { common: 0, uncommon: 1, rare: 2, mythic: 3 }
+export function slotBase(item) {
+  if (!item || !Object.hasOwn(SLOTS, item.slot)) return {}
+  const rare = RARE_POWER[item.rarity] ?? 0
+  const ilvl = Math.max(1, item.ilvl | 0)
+  if (item.slot === 'weapon') return { atk: 10 + rare * 8 + ilvl * 2 }
+  if (item.slot === 'armor') return { hp: 30 + rare * 18 + ilvl * 8, atk: 2 + rare * 2 + Math.floor(ilvl / 3) }
+  return { chg: 4 + rare * 2 + Math.floor(ilvl / 2), atk: 4 + rare * 3 + ilvl }
+}
+export function slotBaseTip(item) {
+  const base = slotBase(item)
+  const scale = temperScale(item)
+  const bits = []
+  if (base.atk) bits.push(`+${Math.round(base.atk * scale)}% power`)
+  if (base.hp) bits.push(`+${Math.round(base.hp * scale)} HP`)
+  if (base.chg) bits.push(`+${Math.round(base.chg * scale)}% speed`)
+  return bits.join(', ')
 }
 export function temperedValue(affix, item) {
   if (affix.key === 'calm') return affix.value
@@ -209,6 +227,13 @@ export const MYTHIC_TEMPER = { tip: 'Mythic Tempered: +8% power and chain +6%.',
 export function itemMods(item) {
   const mods = emptyMods()
   if (!item) return mods
+  const base = slotBase(item)
+  const scale = temperScale(item)
+  addMods(mods, {
+    atk: Math.round((base.atk ?? 0) * scale),
+    hp: Math.round((base.hp ?? 0) * scale),
+    chg: Math.round((base.chg ?? 0) * scale),
+  })
   for (const affix of item.affixes ?? []) addMods(mods, affixMods({ ...affix, value: temperedValue(affix, item) }))
   if (item.unique && UNIQUES[item.unique]) addMods(mods, { ...UNIQUES[item.unique], unique: true })
   if (item.rarity === 'mythic' && (item.temper | 0) >= 5) addMods(mods, MYTHIC_TEMPER)
@@ -394,7 +419,7 @@ export function scaleEnemy(enemy, depth = 0) {
   })
   const scaled = {
     ...enemy,
-    max: Math.round(enemy.max * (1 + 0.16 * d)),
+    max: Math.round(enemy.max * (1 + 0.28 * d)),
     threshold: Math.round((enemy.threshold ?? 200) + d * 6),
     stagger: Math.max(5, Math.round(((enemy.stagger ?? 9) - d * 0.35) * 10) / 10),
     chainResistance: Math.min(0.5, (enemy.chainResistance ?? 0) + d * 0.05),
@@ -406,7 +431,7 @@ export function scaleEnemy(enemy, depth = 0) {
   }
   return d >= 2 ? applyFoeAffixes(scaled, d) : scaled
 }
-export const depthPower = (depth = 0) => 1 + 0.11 * Math.max(0, Math.min(10, depth | 0))
+export const depthPower = (depth = 0) => 1 + 0.18 * Math.max(0, Math.min(10, depth | 0))
 export const depthCoins = (coins, depth = 0) => Math.round(coins * (1 + 0.18 * Math.max(0, Math.min(10, depth | 0))))
 export const depthXp = (xp, depth = 0) => Math.round(xp * (1 + 0.12 * Math.max(0, Math.min(10, depth | 0))))
 export const depthShards = (depth = 0) => {
@@ -422,7 +447,7 @@ export function depthRewardTip(depth = 0) {
 
 export function describeItem(item) {
   if (!validItem(item)) return ''
-  const bits = item.affixes.map((affix, i) => (item.affixLock === i ? 'Locked ' : '') + describeAffix(affix, item))
+  const bits = [slotBaseTip(item), ...item.affixes.map((affix, i) => (item.affixLock === i ? 'Locked ' : '') + describeAffix(affix, item))].filter(Boolean)
   if (item.temper) bits.push('Temper +' + item.temper)
   if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip)
   if (item.rarity === 'mythic' && (item.temper | 0) >= 5) bits.push(MYTHIC_TEMPER.tip)

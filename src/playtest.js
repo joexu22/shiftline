@@ -18,7 +18,7 @@ export const REAL_DECK_KEY = 'shiftline-deck-v1'
 export const PRESETS = {
   baseline: { name: 'Baseline', tip: 'Level-matched, starter kit, no specs spent.' },
   matched: { name: 'Level-Matched', tip: 'Sensible specs, rolled gear, embers, coins and shards.' },
-  mythic: { name: 'Decked Out', tip: 'Mythic affixes, extra purse, every spec point left free.' },
+  mythic: { name: 'Decked Out', tip: 'Mythic sets, Radiant Runes, specs, and an extra purse.' },
   virtue: { name: 'Virtue Bastion', tip: 'Ash, Io, Nia. Last Watch and Second Room, Horn and Dew, overheal chain.', party: ['ash', 'io', 'nia'], showcase: true },
   sin: { name: 'Sin Crit-Burst', tip: 'Cal, Vex, Len. Clean Order and Ember Court, Cinder resonance, full-spend burst.', party: ['cal', 'vex', 'len'], showcase: true },
   debuff: { name: 'Debuff-Stagger Engine', tip: 'Rue, Vex, Io. Salt Bell, Rime and Toll, debuffs stretch stagger.', party: ['rue', 'vex', 'io'], showcase: true },
@@ -257,11 +257,18 @@ function applyPreset(save, ids, preset, level, seed0) {
     save.shards = 4 + level
     return save
   }
-  save.specs = emptySpecs(ids)
+  save.specs = Object.fromEntries(ids.map((id) => [id, sensibleSpecs(id, level)]))
   Object.assign(save, kit(ids, Math.min(CAP, level + 2), 'mythic', seed0 + 90))
-  save.runes = { 'ashfire:minor': 2, 'aegis:minor': 1 }
+  const sets = ['embercourt', 'market', 'watch', 'cistern', 'infirmary']
+  for (const [i, id] of ids.entries()) {
+    for (const slot of ['weapon', 'armor', 'relic']) {
+      const item = save.loot.find((piece) => piece.id === save.wornLoot[id][slot])
+      if (item) item.set = sets[i % sets.length]
+    }
+  }
+  save.runes = { 'ashfire:radiant': 1, 'fracture:radiant': 1 }
   for (const item of save.loot ?? []) {
-    if (item.rarity === 'mythic' && item.slot === 'weapon') item.runes = ['ashfire:minor', null]
+    if (item.rarity === 'mythic' && item.slot === 'weapon') item.runes = ['ashfire:radiant', 'fracture:radiant']
   }
   save.coins = Math.max(save.coins ?? 0, 400 + level * 30)
   save.shards = 20 + level * 2

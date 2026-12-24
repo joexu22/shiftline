@@ -4,7 +4,7 @@ export const RUNES = {
   ashfire: { name: 'Ashfire', tip: 'Power' },
   quicksilver: { name: 'Quicksilver', tip: 'Speed and ATB' },
   aegis: { name: 'Aegis', tip: 'Max HP' },
-  fracture: { name: 'Fracture', tip: 'Stagger' },
+  fracture: { name: 'Fracture', tip: 'Stagger and chain' },
   leech: { name: 'Leech', tip: 'Sustain' },
   resonance: { name: 'Resonance', tip: 'Ember synergy' },
   gilded: { name: 'Gilded', tip: 'Coins and shards' },
@@ -44,10 +44,10 @@ export function runeMods(id) {
   const rune = parseRune(id)
   if (!rune) return null
   const n = TIER_SCALE[rune.tier]
-  if (rune.key === 'ashfire') return { atk: 3 * n, name: runeName(id) }
-  if (rune.key === 'quicksilver') return { chg: 2 * n, name: runeName(id) }
-  if (rune.key === 'aegis') return { hp: 18 * n, name: runeName(id) }
-  if (rune.key === 'fracture') return { stagger: 0.3 * n, name: runeName(id) }
+  if (rune.key === 'ashfire') return { atk: 8 * n, name: runeName(id) }
+  if (rune.key === 'quicksilver') return { chg: 4 * n, name: runeName(id) }
+  if (rune.key === 'aegis') return { hp: 36 * n, name: runeName(id) }
+  if (rune.key === 'fracture') return { stagger: 0.8 * n, chain: 0.18 * n, name: runeName(id) }
   if (rune.key === 'leech') return { mend: 2 * n, name: runeName(id) }
   if (rune.key === 'resonance') return { chain: 0.03 * n, name: runeName(id) }
   if (rune.key === 'gilded') return { purse: 0.02 * n, name: runeName(id) }

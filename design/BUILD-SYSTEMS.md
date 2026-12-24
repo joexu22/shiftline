@@ -79,6 +79,10 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - The Target Dummy can pin a baseline and show an A vs B delta for DPS, damage, staggers, time-to-stagger, healing, and mitigation. Compare Saved Loadouts runs each filled loadout slot on the same dummy and ranks them.
 - The Runs view keeps a session ledger of fights, coins, shards, runes, mythics, best DPS, bounties, and masteries, with a reset.
 - Victory shows a loot card with rarity, grade, sockets, Lock, and Salvage. Locked or worn pieces cannot be salvaged. Combat cards use role-color borders, and gauge motion respects reduced motion.
+- Gear now carries slot power, not only affixes. A weapon, armor, or relic adds power, HP, or speed from its slot, rarity, and item level, and Tempering scales that base. Keen rolls, Ember Court and the other sets, and Ashfire and Fracture Runes are stronger. Depth 0 with empty gear, empty specs, and no Ascension still matches the original fight: a fresh party dummy stays at 741.3 DPS, and Crows on the hall stays at 28750 HP with Ash at 1.012 attack.
+- Verified Target Dummy, Depth 0, 15s, Crows on the hall party: bare 599.9 DPS, Level-Matched 869.3, Decked Out Mythic with sets, Radiant Runes, and specs 3419. A Rare ilvl 8 weapon on Cal moves 599.9 to 765.3. A Mythic ilvl 12 weapon moves it to 917.5. Finishing Ember Court on Cal moves 907.4 to 1174.1. On a 30s dummy, Radiant Ashfire moves 981 to 1087.2, and Radiant Fracture moves 1087.2 to 1234.4 and pulls first stagger from 11.35s to 11.00s.
+- Depth HP rises by 28% per tier and enemy power by 18%. Bare parties still clear early Depth and stall by Depth 5. Level-Matched clears Depth 5. Decked Out clears Depth 10.
+- The Victory loot card compares the drop with the party member who gains the most and can Equip it in one click.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

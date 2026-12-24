@@ -58,7 +58,8 @@ test('every climb checkpoint makes a restorable save whose fight can be set up',
       }
       if (preset === 'mythic') {
         assert.ok(save.loot.every((item) => item.rarity === 'mythic'))
-        assert.ok(Object.values(save.specs).every((taken) => taken.length === 0))
+        if ((save.xp.ash ?? 0) > 0) assert.ok(Object.values(save.specs).some((taken) => taken.length > 0))
+        assert.ok(save.loot.some((item) => (item.runes ?? []).includes('ashfire:radiant')))
         assert.ok(save.coins > 400 && save.shards > 20)
       }
     }

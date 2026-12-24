@@ -490,7 +490,7 @@ export function journey(host) {
     sheet.className = 'sheet tally'
     sheet.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
       <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.rune ? ` · ${won.rune}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
-      ${lootCardHtml(save, won.loot)}
+      ${lootCardHtml(save, won.loot, S.fighter, (id) => names[id])}
       ${breakdownHtml(save.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}
       <button class="done">Continue</button></div>`
@@ -499,9 +499,14 @@ export function journey(host) {
     const b = sheet.querySelector('.done')
     b.focus({ preventScroll: true })
     sheet.onclick = (ev) => {
+      const equip = ev.target.closest('[data-do="victoryequip"]')
       const lock = ev.target.closest('[data-do="victorylock"]')
       const salvage = ev.target.closest('[data-do="victorysalvage"]')
-      if (lock) {
+      if (equip) {
+        const item = save.loot.find((piece) => piece.id === equip.dataset.item)
+        if (item && equip.dataset.who) S.wearLoot(save, equip.dataset.who, item.slot, item.id)
+        won.loot = save.loot.find((piece) => piece.id === equip.dataset.item) ?? won.loot
+      } else if (lock) {
         S.lockLoot(save, lock.dataset.item)
         won.loot = save.loot.find((item) => item.id === lock.dataset.item) ?? won.loot
       } else if (salvage && S.salvageLoot(save, salvage.dataset.item)) {
@@ -511,8 +516,8 @@ export function journey(host) {
         if (coins && !coins.textContent.includes('Salvaged')) coins.textContent += ' · Salvaged'
       } else return
       const card = sheet.querySelector('.loot-card')
-      if (card) card.outerHTML = lootCardHtml(save, won.loot)
-      else if (won.loot) sheet.querySelector('.coins')?.insertAdjacentHTML('afterend', lootCardHtml(save, won.loot))
+      if (card) card.outerHTML = lootCardHtml(save, won.loot, S.fighter, (id) => names[id])
+      else if (won.loot) sheet.querySelector('.coins')?.insertAdjacentHTML('afterend', lootCardHtml(save, won.loot, S.fighter, (id) => names[id]))
     }
     await new Promise((done) => (b.onclick = done))
     play('ui')

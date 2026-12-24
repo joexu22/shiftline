@@ -344,6 +344,7 @@
   align-items: center;
 }
 .loot-card, .shootout { margin: 8px 0; }
+.loot-compare { display: block; margin: 4px 0; }
 .shootout { width: 100%; border-collapse: collapse; }
 .shootout th, .shootout td { text-align: left; padding: 4px 6px; }
 .dummy-delta em.up { color: #1d7a45; }

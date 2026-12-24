@@ -3,32 +3,32 @@ export const SETS = {
   watch: {
     name: 'Last Watch',
     slots: { hand: ['worn', 'door', 'bronze'], coat: ['mail'], charm: ['rambell', 'glass'] },
-    two: { tip: '2pc: Shifting grants Protect for 6s.', shiftBonus: { protect: 6 } },
-    three: { tip: '3pc: Sentinel counters add 8 chain.', counterChain: 8 },
+    two: { tip: '2pc: +10% power. Shifting grants Protect for 6s.', atk: 10, shiftBonus: { protect: 6 } },
+    three: { tip: '3pc: +12% power. Sentinel counters add 8 chain.', atk: 12, counterChain: 8 },
   },
   infirmary: {
     name: 'Second Room',
     slots: { hand: ['wardbook', 'blank', 'hymnal'], coat: ['quilt'], charm: ['thread'] },
-    two: { tip: '2pc: Overhealing builds chain.', overheal: true },
-    three: { tip: '3pc: Medic is 15% stronger.', fit: ['MED', 0.15] },
+    two: { tip: '2pc: +8% power. Overhealing builds chain.', atk: 8, overheal: true },
+    three: { tip: '3pc: +10% power. Medic is 15% stronger.', atk: 10, fit: ['MED', 0.15] },
   },
   market: {
     name: 'Clean Order',
     slots: { hand: ['watch', 'falchion', 'order'], coat: ['sail'], charm: ['clock'] },
-    two: { tip: '2pc: Chain gain +10%.', chain: 0.1 },
-    three: { tip: '3pc: Full ATB spends strike again.', fullSpend: 30 },
+    two: { tip: '2pc: +10% power. Chain gain +10%.', atk: 10, chain: 0.1 },
+    three: { tip: '3pc: +14% power. Full ATB spends strike again.', atk: 14, fullSpend: 30 },
   },
   cistern: {
     name: 'Salt Bell',
     slots: { hand: ['bronze', 'hymnal', 'order'], coat: ['mail'], charm: ['clock', 'glass'] },
-    two: { tip: '2pc: Stagger lasts 1s longer.', stagger: 1 },
-    three: { tip: '3pc: Saboteur debuffs extend stagger.', debuffStagger: 1 },
+    two: { tip: '2pc: +8% power. Stagger lasts 1s longer.', atk: 8, stagger: 1 },
+    three: { tip: '3pc: +12% power. Saboteur debuffs extend stagger.', atk: 12, debuffStagger: 1 },
   },
   embercourt: {
     name: 'Ember Court',
     slots: { hand: ['door', 'blank', 'falchion'], coat: ['quilt', 'sail'], charm: ['penny', 'thread'] },
-    two: { tip: '2pc: +8% power.', atk: 8 },
-    three: { tip: '3pc: Shifting strikes once for free.', shiftStrike: 64 },
+    two: { tip: '2pc: +14% power.', atk: 14 },
+    three: { tip: '3pc: +16% power. Shifting strikes once for free.', atk: 16, shiftStrike: 64 },
   },
 }
 

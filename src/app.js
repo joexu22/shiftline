@@ -115,6 +115,7 @@ let rpg = null
 let unified = false
 let dummySec = 15
 let dummyDepth = 0
+let dummyDepthPicked = false
 let dummyReport = null
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 let dummyBaseline = null
@@ -772,7 +773,7 @@ function bounties(back) {
 }
 // Everyone met so far, one page each.
 function party(back, id = met(save)[0]) {
-  if (!dummyReport) dummyDepth = save.depth ?? dummyDepth
+  if (!dummyReport && !dummyDepthPicked) dummyDepth = save.depth ?? dummyDepth
   const keep = screen.querySelector('.pages section')?.scrollTop ?? 0
   const known = met(save),
     p = fighter(save, id),
@@ -946,6 +947,7 @@ function party(back, id = met(save)[0]) {
       },
       dummydepth: (el) => {
         dummyDepth = +el.dataset.depth
+        dummyDepthPicked = true
         party(back, id)
       },
       pinbaseline: () => {
@@ -1167,10 +1169,16 @@ function spoils(gains, opened, done, haul = null) {
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ''}</div>`
       })
       .join('')}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>${lootCardHtml(save, haul.loot)}` : ''}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ''}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
     { next: done, party: () => party(() => spoils(gains, opened, done, haul)),
+      victoryequip: (el) => {
+        const item = save.loot.find((piece) => piece.id === el.dataset.item)
+        if (item && el.dataset.who) store(wearLoot(save, el.dataset.who, item.slot, item.id))
+        if (haul?.loot?.id === el.dataset.item) haul.loot = save.loot.find((piece) => piece.id === el.dataset.item) ?? haul.loot
+        spoils(gains, opened, done, haul)
+      },
       victorylock: (el) => {
         store(lockLoot(save, el.dataset.item))
         if (haul?.loot?.id === el.dataset.item) haul.loot = save.loot.find((item) => item.id === el.dataset.item) ?? haul.loot

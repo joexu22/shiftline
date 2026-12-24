@@ -45,6 +45,7 @@ import {
   lockAffix,
   temperLoot,
   temperLootMax,
+  imprintLoot,
   convertLoot,
   claimContract,
 } from './campaign.js'
@@ -67,6 +68,8 @@ import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.
 import { templateDeck } from './paradigm.js'
 import { addRune, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from './forge.js'
+import { applyTrialMod, cleanSeed, noteTrial, rollTrial, trialScore } from './trial.js'
+import { IMPRINTS, imprintCost } from './loot.js'
 import { guideHtml } from './guide.js'
 import { deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
 import { noteSession, resetSession, sessionHtml } from './session.js'
@@ -556,19 +559,48 @@ const part = (xp, level) =>
 let buildDraft = ''
 let buildNote = ''
 let gauntletRun = null
+let trialRun = null
+let trialSeed = 'EMBER-42'
+let gauntletTab = 'gauntlet'
 function gauntletLobby(back) {
   const records = save.gauntletRecords ?? { bestWave: 0, highestDepth: -1, fastestClear: null }
   const depth = save.depth ?? 0
+  const trial = rollTrial(trialSeed)
   show(
     'party',
     `<header><h2></h2><button data-do="back">Back</button></header>
-    <div class="sheet bounty-sheet"><h2>Gauntlet</h2>
+    <div class="sheet bounty-sheet"><div class="choices"><button data-do="gauntlettab" data-tab="gauntlet" aria-pressed="${gauntletTab === 'gauntlet'}">Gauntlet</button><button data-do="gauntlettab" data-tab="trial" aria-pressed="${gauntletTab === 'trial'}">Seeded Trial</button></div>
+    ${
+      gauntletTab === 'trial'
+        ? `<h2>Seeded Trial</h2>
+    <p>Three bosses from seed <b>${trial.seed}</b>. ${trial.name}: ${trial.tip}</p>
+    <p class="fine">${trial.bosses.map((boss) => boss.title).join(' · ')}</p>
+    <p class="fine">Best trial score ${save.trialBest ?? 0}</p>
+    <p><input data-trial-seed value="${trial.seed}" maxlength="16" aria-label="Trial seed"> <button data-do="rolltrial">Roll seed</button></p>
+    <button class="main" data-do="starttrial">Start trial</button>`
+        : `<h2>Gauntlet</h2>
     <p>Eight bosses, back to back, at Depth ${depth}. Rewards rise each wave.</p>
     <p class="fine">Best wave ${records.bestWave} · Highest depth ${records.highestDepth < 0 ? 'none' : records.highestDepth} · Fastest clear ${records.fastestClear == null ? 'none' : records.fastestClear + 's'}</p>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${depth === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
-    <button class="main" data-do="startgauntlet">Start gauntlet</button></div>`,
+    <button class="main" data-do="startgauntlet">Start gauntlet</button>`
+    }</div>`,
     {
       back,
+      gauntlettab: (el) => {
+        gauntletTab = el.dataset.tab
+        gauntletLobby(back)
+      },
+      rolltrial: () => {
+        trialSeed = 'EMBER-' + ((Date.now() % 90) + 10)
+        gauntletLobby(back)
+      },
+      starttrial: () => {
+        const input = screen.querySelector('[data-trial-seed]')
+        trialSeed = cleanSeed(input?.value ?? trialSeed)
+        const rolled = rollTrial(trialSeed)
+        trialRun = { wave: 0, seed: rolled.seed, mod: rolled.mod, bosses: rolled.bosses, time: 0, staggers: 0, back }
+        trialFight()
+      },
       depth: (el) => {
         store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
         gauntletLobby(back)
@@ -580,6 +612,46 @@ function gauntletLobby(back) {
     },
     back,
   )
+}
+function trialFight() {
+  const wave = trialRun.bosses[trialRun.wave]
+  const ids = gauntletIds()
+  fightOn({
+    kind: 'climb',
+    title: `Trial ${trialRun.wave + 1} · ${wave.title}`,
+    brief: rollTrial(trialRun.seed).tip,
+    scene: stops[wave.s].scene,
+    back: 'Leave trial',
+    fixedDeck: false,
+    make: () => applyTrialMod(setup(save, wave.s, wave.n, ids), trialRun.mod),
+    onEdit: () => party(() => trialFight(), ids[0]),
+    onLeave: () => {
+      trialRun = null
+      map(0)
+    },
+    onWin: (state) => {
+      trialRun.time += state.time
+      trialRun.staggers += state.stats?.staggers ?? 0
+      const last = trialRun.wave + 1 >= trialRun.bosses.length
+      if (!last) {
+        trialRun.wave++
+        return trialFight()
+      }
+      const score = trialScore({ seconds: trialRun.time, staggers: trialRun.staggers, waves: trialRun.bosses.length })
+      const next = structuredClone(save)
+      noteTrial(next, score)
+      store(next)
+      const back = trialRun.back
+      trialRun = null
+      show(
+        'party',
+        `<header><h2></h2><button data-do="back">Back</button></header>
+        <div class="sheet bounty-sheet"><h2>Trial clear</h2><p>Score ${score}. Best ${save.trialBest ?? 0}.</p><button class="main" data-do="back">Back</button></div>`,
+        { back: () => gauntletLobby(back) },
+        () => gauntletLobby(back),
+      )
+    },
+  })
 }
 function gauntletIds() {
   return save.party?.length === 3 ? save.party : field(save, gauntletWaves()[0].s, gauntletWaves()[0].n).ids
@@ -907,6 +979,10 @@ function party(back, id = met(save)[0]) {
         if (fuseAllReady(next)) store(next)
         party(back, id)
       },
+      imprint: (el) => {
+        store(imprintLoot(save, el.dataset.item, el.dataset.imprint))
+        party(back, id)
+      },
       tempermax: (el) => {
         store(temperLootMax(save, el.dataset.item))
         play('clink')
@@ -1121,6 +1197,7 @@ function climbBuild(id) {
         <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
         <button data-do="temper" data-item="${item.id}" ${(item.temper | 0) >= 5 ? 'disabled' : ''}>Temper +${(item.temper | 0) + 1} · ${temper.shards}s</button>
         ${(() => { const plan = temperPlan(item, save.shards ?? 0); return plan.steps ? `<button data-do="tempermax" data-item="${item.id}">Temper Max · +${plan.to} · ${plan.cost}s</button>` : '' })()}
+        ${(item.temper | 0) >= 5 ? Object.entries(IMPRINTS).map(([key, imprint]) => `<button data-do="imprint" data-item="${item.id}" data-imprint="${key}">${item.imprint === key ? 'Imprinted ' : 'Imprint '}${imprint.name} · ${imprintCost().coins}c + ${imprintCost().shards}s</button>`).join('') : ''}
         ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
         <button data-do="salvage" data-item="${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button>
         ${runeForgeHtml(save, item)}</div>`

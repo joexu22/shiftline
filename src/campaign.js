@@ -17,6 +17,8 @@ import {
   rerollItem,
   temperCost,
   temperItem,
+  IMPRINTS,
+  imprintCost,
   convertCost,
   convertSetItem,
   spareSetPiece,
@@ -743,6 +745,7 @@ export const fresh = () => ({
   deckStart: {},
   runs: [],
   gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
+  trialBest: 0,
   mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
   best: {},
   level: 'standard',
@@ -1029,6 +1032,7 @@ export function restore(text) {
   save.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)
+  save.trialBest = Number.isFinite(raw.trialBest) ? Math.max(0, Math.round(raw.trialBest)) : 0
   save.mastery = validMastery(raw.mastery)
   save.runes = validRuneBag(raw.runes)
   for (const item of save.loot) normalizeRunes(item)
@@ -1155,6 +1159,15 @@ export function temperLoot(save, itemId) {
   const paid = payClimb(save, temperCost(loot[i]))
   if (!paid) return save
   loot[i] = nextItem
+  return { ...paid, loot }
+}
+export function imprintLoot(save, itemId, imprint) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0 || (loot[i].temper | 0) < 5 || !Object.hasOwn(IMPRINTS, imprint)) return save
+  const paid = payClimb(save, imprintCost())
+  if (!paid) return save
+  loot[i] = { ...loot[i], imprint }
   return { ...paid, loot }
 }
 export function temperLootMax(save, itemId) {

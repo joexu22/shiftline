@@ -8,9 +8,10 @@ import { defaultDeck } from '../src/campaign.js'
 
 test('battle speed persists and a long frame cannot spiral ticks', () => {
   assert.equal(validSpeed(3), 1)
+  assert.equal(nextSpeed(0.5), 1)
   assert.equal(nextSpeed(1), 1.5)
   assert.equal(nextSpeed(1.5), 2)
-  assert.equal(nextSpeed(2), 1)
+  assert.equal(nextSpeed(2), 0.5)
   keep('speed', 1.5)
   assert.equal(settings.speed, 1.5)
   if (typeof localStorage !== 'undefined') assert.equal(JSON.parse(localStorage.getItem('shiftline-settings-v1')).speed, 1.5)

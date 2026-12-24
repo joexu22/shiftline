@@ -6050,6 +6050,13 @@ main.retro #tip {
     return (save2.loot ?? []).find((other) => other.id !== item.id && other.set && other.set === item.set && !other.locked && !worn.has(other.id)) ?? null;
   }
   var MYTHIC_TEMPER = { tip: "Mythic Tempered: +8% power and chain +6%.", atk: 8, chain: 0.06 };
+  var IMPRINTS = {
+    staggering: { name: "Staggering", tip: "Stagger lasts 1.2s longer and chain gain +8%.", stagger: 1.2, chain: 0.08 },
+    vampiric: { name: "Vampiric", tip: "+4 HP a second and +4% power.", mend: 4, atk: 4 },
+    relentless: { name: "Relentless", tip: "+8% speed and +6% power.", chg: 8, atk: 6 },
+    warded: { name: "Warded", tip: "+80 HP and +6% max HP.", hp: 80, hpPct: 6 }
+  };
+  var imprintCost = () => ({ coins: 80, shards: 8 });
   function itemMods(item) {
     const mods = emptyMods();
     if (!item) return mods;
@@ -6063,6 +6070,7 @@ main.retro #tip {
     for (const affix of item.affixes ?? []) addMods(mods, affixMods({ ...affix, value: temperedValue(affix, item) }));
     if (item.unique && UNIQUES[item.unique]) addMods(mods, { ...UNIQUES[item.unique], unique: true });
     if (item.rarity === "mythic" && (item.temper | 0) >= 5) addMods(mods, MYTHIC_TEMPER);
+    if ((item.temper | 0) >= 5 && IMPRINTS[item.imprint]) addMods(mods, { ...IMPRINTS[item.imprint] });
     if (item.set) mods.traits.push(item.set);
     if (item.temper) mods.traits.push("Tempered +" + item.temper);
     for (const id of item.runes ?? []) addMods(mods, runeMods(id));
@@ -6071,7 +6079,7 @@ main.retro #tip {
   function validItem(item) {
     return item && typeof item === "object" && typeof item.id === "string" && item.id.length > 0 && item.id.length < 40 && Object.hasOwn(SLOTS, item.slot) && Object.hasOwn(RARITY, item.rarity) && Number.isInteger(item.ilvl) && item.ilvl >= 1 && item.ilvl <= MAX_ILVL && typeof item.name === "string" && Array.isArray(item.affixes) && item.affixes.length <= 4 && item.affixes.every(
       (a) => a && Object.hasOwn(AFFIXES, a.key) && Number.isFinite(a.value) && (a.key !== "fit" || ROLES.includes(a.role)) && (a.key !== "begin" || BUFFS.includes(a.buff))
-    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string") && (item.locked == null || item.locked === true || item.locked === false) && (item.temper == null || Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5) && (item.affixLock == null || Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4) && validRunes(item);
+    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string") && (item.locked == null || item.locked === true || item.locked === false) && (item.temper == null || Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5) && (item.imprint == null || Object.hasOwn(IMPRINTS, item.imprint)) && (item.affixLock == null || Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4) && validRunes(item);
   }
   function rarityWeights(depth = 0, boss2 = false, mythicBonus = 0) {
     const d = Math.max(0, Math.min(10, depth | 0));
@@ -6153,6 +6161,7 @@ main.retro #tip {
     next.ilvl = item.ilvl;
     if (item.locked) next.locked = true;
     if (item.temper) next.temper = item.temper;
+    if (item.imprint) next.imprint = item.imprint;
     if (item.runes) next.runes = [...item.runes];
     if (Number.isInteger(item.affixLock) && item.affixes[item.affixLock]) {
       const kept = structuredClone(item.affixes[item.affixLock]);
@@ -6238,6 +6247,7 @@ main.retro #tip {
     if (!validItem(item)) return "";
     const bits = [slotBaseTip(item), ...item.affixes.map((affix, i) => (item.affixLock === i ? "Locked " : "") + describeAffix(affix, item))].filter(Boolean);
     if (item.temper) bits.push("Temper +" + item.temper);
+    if (item.imprint && IMPRINTS[item.imprint]) bits.push("Imprint: " + IMPRINTS[item.imprint].name);
     if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip);
     if (item.rarity === "mythic" && (item.temper | 0) >= 5) bits.push(MYTHIC_TEMPER.tip);
     if (item.set) bits.push("Set: " + item.set);
@@ -8173,6 +8183,7 @@ main.retro #tip {
     deckStart: {},
     runs: [],
     gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
+    trialBest: 0,
     mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
     best: {},
     level: "standard",
@@ -8437,6 +8448,7 @@ main.retro #tip {
     save2.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0;
     save2.runs = validRuns(raw.runs);
     save2.gauntletRecords = validRecords(raw.gauntletRecords);
+    save2.trialBest = Number.isFinite(raw.trialBest) ? Math.max(0, Math.round(raw.trialBest)) : 0;
     save2.mastery = validMastery(raw.mastery);
     save2.runes = validRuneBag(raw.runes);
     for (const item of save2.loot) normalizeRunes(item);
@@ -8562,6 +8574,15 @@ main.retro #tip {
     const paid = payClimb(save2, temperCost(loot[i]));
     if (!paid) return save2;
     loot[i] = nextItem;
+    return { ...paid, loot };
+  }
+  function imprintLoot(save2, itemId, imprint) {
+    const loot = [...save2.loot ?? []];
+    const i = loot.findIndex((x) => x.id === itemId);
+    if (i < 0 || (loot[i].temper | 0) < 5 || !Object.hasOwn(IMPRINTS, imprint)) return save2;
+    const paid = payClimb(save2, imprintCost());
+    if (!paid) return save2;
+    loot[i] = { ...loot[i], imprint };
     return { ...paid, loot };
   }
   function temperLootMax(save2, itemId) {
@@ -8711,6 +8732,7 @@ main.retro #tip {
     setTokens: 0,
     runs: [],
     gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
+    trialBest: 0,
     mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
     runes: {},
     grace: 12,
@@ -9010,6 +9032,13 @@ main.retro #tip {
     save2.loot[i] = next;
     return true;
   }
+  function imprintLoot2(save2, itemId, imprint) {
+    const item = save2.loot.find((piece) => piece.id === itemId);
+    if (!item || (item.temper | 0) < 5 || !Object.hasOwn(IMPRINTS, imprint)) return false;
+    if (!pay(save2, imprintCost())) return false;
+    item.imprint = imprint;
+    return true;
+  }
   function temperLootMax2(save2, itemId) {
     let stepped = 0;
     while (temperLoot2(save2, itemId)) stepped++;
@@ -9151,6 +9180,7 @@ main.retro #tip {
     save2.setTokens = Math.round(num2(raw.setTokens, 0, 999) ?? 0);
     save2.runs = validRuns(raw.runs);
     save2.gauntletRecords = validRecords(raw.gauntletRecords);
+    save2.trialBest = Number.isFinite(raw.trialBest) ? Math.max(0, Math.round(raw.trialBest)) : 0;
     save2.mastery = validMastery(raw.mastery);
     save2.runes = validRuneBag(raw.runes);
     for (const item of save2.loot) normalizeRunes(item);
@@ -9367,7 +9397,7 @@ main.retro #tip {
   }
 
   // src/farm.js
-  var BATTLE_SPEEDS = [1, 1.5, 2];
+  var BATTLE_SPEEDS = [0.5, 1, 1.5, 2];
   var BATTLE_DT_CAP = 0.25;
   var SALVAGE_FILTERS = ["off", "common", "uncommon", "rare"];
   var FILTER_RANK = { common: 1, uncommon: 2, rare: 3 };
@@ -9597,7 +9627,8 @@ main.retro #tip {
     ["depth", "Depth & Affixes"],
     ["capstones", "Spec Capstones"],
     ["bestiary", "Bestiary"],
-    ["runes", "Runes"]
+    ["runes", "Runes"],
+    ["imprints", "Imprints"]
   ];
   function ownedUniques(save2) {
     return new Set((save2?.loot ?? []).map((item) => item.unique).filter(Boolean));
@@ -9674,6 +9705,9 @@ main.retro #tip {
       return rows2 + affixes;
     }
     if (tab === "runes") return runeCodexHtml();
+    if (tab === "imprints") {
+      return Object.values(IMPRINTS).map((imprint) => `<div class="codex-row"><b>${imprint.name}</b><span>${imprint.tip} Available once a piece is tempered to +5.</span></div>`).join("");
+    }
     if (tab === "bestiary") return bestiaryHtml(depth);
     if (tab === "capstones") {
       return order.map((id) => {
@@ -9848,10 +9882,65 @@ main.retro #tip {
     return count2 > 0 ? `<i class="hud-badge">${count2}</i>` : "";
   }
 
+  // src/trial.js
+  var TRIAL_MODS = {
+    overclocked: { name: "Overclocked", tip: "Both sides charge faster." },
+    glass: { name: "Glass Crucible", tip: "Damage dealt and taken rises by 35%." },
+    ironclad: { name: "Ironclad", tip: "Enemies are armored, and stagger pays more." }
+  };
+  var MOD_KEYS = Object.keys(TRIAL_MODS);
+  function cleanSeed(seed) {
+    const text = String(seed ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 16);
+    return text || "EMBER-1";
+  }
+  function seedNumber(seed) {
+    const text = cleanSeed(seed);
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return h >>> 0;
+  }
+  function rollTrial(seed) {
+    const key2 = cleanSeed(seed);
+    const n = seedNumber(key2);
+    const waves = gauntletWaves();
+    const bosses = [];
+    let cursor = n;
+    while (bosses.length < 3 && waves.length) {
+      cursor = Math.imul(cursor ^ cursor >>> 13, 1274126177) >>> 0;
+      const pick2 = waves[cursor % waves.length];
+      if (!bosses.some((boss2) => boss2.title === pick2.title)) bosses.push(pick2);
+    }
+    const mod = MOD_KEYS[n % MOD_KEYS.length];
+    return { seed: key2, bosses, mod, name: TRIAL_MODS[mod].name, tip: TRIAL_MODS[mod].tip };
+  }
+  function applyTrialMod(state, mod) {
+    if (!state || !TRIAL_MODS[mod]) return state;
+    if (mod === "overclocked") {
+      for (const fighter3 of state.team) fighter3.charge *= 1.25;
+      for (const move3 of Object.values(state.enemy?.moves ?? {})) move3.time = Math.max(1.2, (move3.time ?? 4) * 0.8);
+    } else if (mod === "glass") {
+      for (const fighter3 of state.team) fighter3.attack *= 1.35;
+      state.power = (state.power ?? 1) * 1.35;
+    } else if (mod === "ironclad") {
+      state.enemy.armor = (state.enemy.armor ?? 1) * 0.75;
+      for (const fighter3 of state.team) fighter3.chain = (fighter3.chain ?? 1) + 0.2;
+    }
+    return state;
+  }
+  function trialScore({ seconds = 0, staggers = 0, waves = 0 } = {}) {
+    return Math.max(0, Math.round(waves * 1e3 + staggers * 80 - seconds * 4));
+  }
+  function noteTrial(save2, score) {
+    const best = Math.max(save2.trialBest ?? 0, score | 0);
+    save2.trialBest = best;
+    return best;
+  }
+
   // src/guide.js
   function guideHtml() {
     return `<h2>Guide</h2>
-    <p><b>1\u20136</b> Paradigm shift \xB7 <b>R</b> Battle speed \xB7 <b>F</b> Focus \xB7 <b>Q</b> Fire early \xB7 <b>G</b> Sentry \xB7 <b>E</b> Break \xB7 <b>Esc</b> Close \xB7 <b>?</b> This guide</p>
+    <p><b>1\u20136</b> Paradigm shift \xB7 <b>Space</b> Pause \xB7 <b>R</b> Battle speed 0.5\xD7\u20132\xD7 \xB7 <b>L</b> Combat log \xB7 <b>F</b> Focus \xB7 <b>Q</b> Fire early \xB7 <b>G</b> Sentry \xB7 <b>E</b> Break \xB7 <b>Esc</b> Close \xB7 <b>?</b> This guide</p>
+    <p>Pause to read a danger cast, inspect, or queue a shift. The Forge can imprint a piece once it is tempered to +5. Seeded Trials roll three bosses and one modifier from a short seed.</p>
     <p>Specs spend points on Virtue, Sin, and feats. The Forge rerolls, tempers, and sockets Ember Runes. Rare gear has 1 socket, Mythic gear has 2. Three identical Runes fuse upward.</p>
     <p>Depth 0 is the fight as written. Depth 2\u201310 adds enemy affixes and better rewards. Ascension at level 20 keeps a permanent stack. The Gauntlet is eight bosses in a row. Bounties pay for wins, staggers, and dummy runs. The Target Dummy scores the current build.</p>`;
   }
@@ -12868,7 +12957,7 @@ main.retro #tip {
     render();
   }
   function choose2(i) {
-    if (mode === "paused" || mode === "end" || mode === "lesson") return;
+    if (mode === "end" || mode === "lesson") return;
     if (chapter === "gate" && mode !== "live") return;
     if (shift(s, i)) {
       assistHold = (s.time ?? 0) + 2;
@@ -13050,7 +13139,7 @@ main.retro #tip {
     $("refresh").title = "The next shift refills all gauges when ready.";
     [...$("deck").children].forEach((el, i) => {
       el.setAttribute("aria-pressed", s.active === i);
-      el.disabled = mode === "paused" || mode === "lesson" || end || s.lock > 0;
+      el.disabled = mode === "lesson" || end || s.lock > 0;
       const gauge = el.querySelector(".gauge");
       if (gauge && s.schemaGauges) {
         const role3 = s.deck[i].roles[0];
@@ -13267,7 +13356,7 @@ main.retro #tip {
   document.addEventListener("keydown", (ev) => {
     if (mode === "idle" || !cfg || dialog.open || ev.repeat || ev.metaKey || ev.altKey || ev.ctrlKey) return;
     if (ev.code === "Space") {
-      if (ev.target.closest?.("button") && !ev.target.closest("#start, #pause, .formation")) return;
+      if (ev.target.closest?.("input, textarea, select, button")) return;
       ev.preventDefault();
       play2();
     } else if (/^[1-6]$/.test(ev.key)) choose2(+ev.key - 1);
@@ -13824,6 +13913,10 @@ main.retro #tip {
     ash: "Ash",
     io: "Io",
     cal: "Cal",
+    vex: "Vex",
+    nia: "Nia",
+    rue: "Rue",
+    len: "Len",
     dov: "Dov",
     odile: "Odile",
     wenna: "Wenna",
@@ -14296,6 +14389,10 @@ main.retro #tip {
     ash: hero2("ash", { tool: "shield" }),
     io: hero2("io", { style: "bun", robe: true }),
     cal: hero2("cal", { tool: "sword" }),
+    vex: hero2("vex", { tool: "letter" }),
+    nia: hero2("nia", { style: "long", robe: true }),
+    rue: hero2("rue", { style: "bun", robe: true }),
+    len: hero2("len", { tool: "rapier" }),
     dov: person3("#e8e4da", "#a9a396", "#3f6f86", "#2c5064", "#e0c890", { style: "beard" }),
     odile: person3("#b9b4c6", "#7d7690", "#4a3f74", "#342c56", "#ffcf65", { style: "bun", robe: true }),
     wenna: person3("#d9d3cc", "#9a928c", "#6b8f7a", "#4c6a59", "#f4ecd6", { style: "long", robe: true }),
@@ -14333,7 +14430,7 @@ main.retro #tip {
   function figure(id, face, frame2 = 0) {
     const name = id + face + frame2;
     if (sheet.has(name)) return sheet.get(name);
-    const p = looks3[id];
+    const p = looks3[id] ?? looks3.ash;
     const side = face === "left" ? "right" : face, flip = face === "left";
     const ink3 = "#1a132e";
     const colors = {
@@ -15236,6 +15333,7 @@ main.retro #tip {
       setTokens: climb.setTokens ?? rpg2.setTokens,
       runs: climb.runs ?? rpg2.runs,
       gauntletRecords: climb.gauntletRecords ?? rpg2.gauntletRecords,
+      trialBest: climb.trialBest ?? rpg2.trialBest ?? 0,
       mastery: climb.mastery ?? rpg2.mastery,
       runes: climb.runes ?? rpg2.runes,
       level: climb.level ?? rpg2.level,
@@ -15518,6 +15616,7 @@ main.retro #tip {
             const plan = temperPlan(item, save2.shards ?? 0);
             return plan.steps ? `<button data-do="tempermax" data-item="${item.id}" data-k="tempermax-${item.id}">Temper Max \xB7 +${plan.to} \xB7 ${plan.cost}s</button>` : "";
           })()}
+                  ${(item.temper | 0) >= 5 ? Object.entries(IMPRINTS).map(([key2, imprint]) => `<button data-do="imprint" data-item="${item.id}" data-imprint="${key2}" data-k="imprint-${item.id}-${key2}">${item.imprint === key2 ? "Imprinted " : "Imprint "}${imprint.name} \xB7 ${imprintCost().coins}c + ${imprintCost().shards}s</button>`).join("") : ""}
                   ${item.set ? Object.keys(SLOTS).filter((slot2) => slot2 !== item.slot).map((slot2) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot2}" data-k="convert-${item.id}-${slot2}" ${convertible ? "" : "disabled"}>To ${SLOTS[slot2]} \xB7 ${(save2.setTokens ?? 0) >= 1 ? "1 token" : convert.coins + "c +" + convert.shards + "s"}${convertible ? "" : " \xB7 needs spare or token"}</button>`).join("") : ""}
                   <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? "disabled" : ""}>Salvage</button>
                   ${socketCount(item) ? (item.runes ?? []).map((rune, slot2) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot2}" data-k="pull-${item.id}-${slot2}">Unsocket ${runeName(rune)}</button>` : Object.keys(save2.runes ?? {}).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot2}" data-rune="${id}" data-k="set-${item.id}-${slot2}-${id}">Socket ${runeName(id)}</button>`).join("")).join("") : ""}
@@ -15852,6 +15951,12 @@ main.retro #tip {
           const n = fuseAllReady(save2);
           ctx2.changed();
           return n ? "effect" : false;
+        },
+        imprint: (b2) => {
+          const ok = imprintLoot2(save2, b2.dataset.item, b2.dataset.imprint);
+          note = ok ? "" : "Temper this piece to +5, and keep enough coins and shards.";
+          ctx2.changed();
+          return ok ? "coin" : false;
         },
         tempermax: (b2) => {
           const n = temperLootMax2(save2, b2.dataset.item);
@@ -17567,19 +17672,44 @@ main.retro #tip {
   var buildDraft2 = "";
   var buildNote2 = "";
   var gauntletRun = null;
+  var trialRun = null;
+  var trialSeed = "EMBER-42";
+  var gauntletTab = "gauntlet";
   function gauntletLobby(back) {
     const records = save.gauntletRecords ?? { bestWave: 0, highestDepth: -1, fastestClear: null };
     const depth = save.depth ?? 0;
+    const trial3 = rollTrial(trialSeed);
     show(
       "party",
       `<header><h2></h2><button data-do="back">Back</button></header>
-    <div class="sheet bounty-sheet"><h2>Gauntlet</h2>
+    <div class="sheet bounty-sheet"><div class="choices"><button data-do="gauntlettab" data-tab="gauntlet" aria-pressed="${gauntletTab === "gauntlet"}">Gauntlet</button><button data-do="gauntlettab" data-tab="trial" aria-pressed="${gauntletTab === "trial"}">Seeded Trial</button></div>
+    ${gauntletTab === "trial" ? `<h2>Seeded Trial</h2>
+    <p>Three bosses from seed <b>${trial3.seed}</b>. ${trial3.name}: ${trial3.tip}</p>
+    <p class="fine">${trial3.bosses.map((boss2) => boss2.title).join(" \xB7 ")}</p>
+    <p class="fine">Best trial score ${save.trialBest ?? 0}</p>
+    <p><input data-trial-seed value="${trial3.seed}" maxlength="16" aria-label="Trial seed"> <button data-do="rolltrial">Roll seed</button></p>
+    <button class="main" data-do="starttrial">Start trial</button>` : `<h2>Gauntlet</h2>
     <p>Eight bosses, back to back, at Depth ${depth}. Rewards rise each wave.</p>
     <p class="fine">Best wave ${records.bestWave} \xB7 Highest depth ${records.highestDepth < 0 ? "none" : records.highestDepth} \xB7 Fastest clear ${records.fastestClear == null ? "none" : records.fastestClear + "s"}</p>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${depth === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
-    <button class="main" data-do="startgauntlet">Start gauntlet</button></div>`,
+    <button class="main" data-do="startgauntlet">Start gauntlet</button>`}</div>`,
       {
         back,
+        gauntlettab: (el) => {
+          gauntletTab = el.dataset.tab;
+          gauntletLobby(back);
+        },
+        rolltrial: () => {
+          trialSeed = "EMBER-" + (Date.now() % 90 + 10);
+          gauntletLobby(back);
+        },
+        starttrial: () => {
+          const input = screen.querySelector("[data-trial-seed]");
+          trialSeed = cleanSeed(input?.value ?? trialSeed);
+          const rolled = rollTrial(trialSeed);
+          trialRun = { wave: 0, seed: rolled.seed, mod: rolled.mod, bosses: rolled.bosses, time: 0, staggers: 0, back };
+          trialFight();
+        },
         depth: (el) => {
           store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
           gauntletLobby(back);
@@ -17591,6 +17721,46 @@ main.retro #tip {
       },
       back
     );
+  }
+  function trialFight() {
+    const wave = trialRun.bosses[trialRun.wave];
+    const ids = gauntletIds();
+    fightOn({
+      kind: "climb",
+      title: `Trial ${trialRun.wave + 1} \xB7 ${wave.title}`,
+      brief: rollTrial(trialRun.seed).tip,
+      scene: stops[wave.s].scene,
+      back: "Leave trial",
+      fixedDeck: false,
+      make: () => applyTrialMod(setup(save, wave.s, wave.n, ids), trialRun.mod),
+      onEdit: () => party2(() => trialFight(), ids[0]),
+      onLeave: () => {
+        trialRun = null;
+        map(0);
+      },
+      onWin: (state) => {
+        trialRun.time += state.time;
+        trialRun.staggers += state.stats?.staggers ?? 0;
+        const last3 = trialRun.wave + 1 >= trialRun.bosses.length;
+        if (!last3) {
+          trialRun.wave++;
+          return trialFight();
+        }
+        const score = trialScore({ seconds: trialRun.time, staggers: trialRun.staggers, waves: trialRun.bosses.length });
+        const next = structuredClone(save);
+        noteTrial(next, score);
+        store(next);
+        const back = trialRun.back;
+        trialRun = null;
+        show(
+          "party",
+          `<header><h2></h2><button data-do="back">Back</button></header>
+        <div class="sheet bounty-sheet"><h2>Trial clear</h2><p>Score ${score}. Best ${save.trialBest ?? 0}.</p><button class="main" data-do="back">Back</button></div>`,
+          { back: () => gauntletLobby(back) },
+          () => gauntletLobby(back)
+        );
+      }
+    });
   }
   function gauntletIds() {
     return save.party?.length === 3 ? save.party : field(save, gauntletWaves()[0].s, gauntletWaves()[0].n).ids;
@@ -17911,6 +18081,10 @@ main.retro #tip {
           if (fuseAllReady(next)) store(next);
           party2(back, id);
         },
+        imprint: (el) => {
+          store(imprintLoot(save, el.dataset.item, el.dataset.imprint));
+          party2(back, id);
+        },
         tempermax: (el) => {
           store(temperLootMax(save, el.dataset.item));
           play("clink");
@@ -18120,6 +18294,7 @@ main.retro #tip {
         const plan = temperPlan(item, save.shards ?? 0);
         return plan.steps ? `<button data-do="tempermax" data-item="${item.id}">Temper Max \xB7 +${plan.to} \xB7 ${plan.cost}s</button>` : "";
       })()}
+        ${(item.temper | 0) >= 5 ? Object.entries(IMPRINTS).map(([key2, imprint]) => `<button data-do="imprint" data-item="${item.id}" data-imprint="${key2}">${item.imprint === key2 ? "Imprinted " : "Imprint "}${imprint.name} \xB7 ${imprintCost().coins}c + ${imprintCost().shards}s</button>`).join("") : ""}
         ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" ${convertible ? "" : "disabled"}>To ${SLOTS[slot]} \xB7 ${(save.setTokens ?? 0) >= 1 ? "1 token" : convert.coins + "c +" + convert.shards + "s"}${convertible ? "" : " \xB7 needs spare or token"}</button>`).join("") : ""}
         <button data-do="salvage" data-item="${item.id}" ${item.locked || worn2 ? "disabled" : ""}>Salvage</button>
         ${runeForgeHtml(save, item)}</div>`;

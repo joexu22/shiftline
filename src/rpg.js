@@ -94,6 +94,7 @@ export function fromClimb(rpg, climb) {
     setTokens: climb.setTokens ?? rpg.setTokens,
     runs: climb.runs ?? rpg.runs,
     gauntletRecords: climb.gauntletRecords ?? rpg.gauntletRecords,
+    trialBest: climb.trialBest ?? rpg.trialBest ?? 0,
     mastery: climb.mastery ?? rpg.mastery,
     runes: climb.runes ?? rpg.runes,
     level: climb.level ?? rpg.level,

@@ -4,7 +4,7 @@ import { createBattle } from '../combat.js'
 import { vigor, force, total, levelOf, need, has, BENCH, CAP } from '../growth.js'
 import { items, gear, embers, vows, vowLevels, foes } from './data.js'
 import { applyBuild, buildMods } from '../build.js'
-import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollPrice, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds, temperCost, temperItem, convertCost, convertSetItem, spareSetPiece } from '../loot.js'
+import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollPrice, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds, temperCost, temperItem, IMPRINTS, imprintCost, convertCost, convertSetItem, spareSetPiece } from '../loot.js'
 import { claimBounty, emptyBounties, validBounties } from '../bounties.js'
 import { validRuns } from '../analytics.js'
 import { validRecords } from '../gauntlet.js'
@@ -59,6 +59,7 @@ export const fresh = () => ({
   setTokens: 0,
   runs: [],
   gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
+  trialBest: 0,
   mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false },
   runes: {},
   grace: 12,
@@ -367,6 +368,13 @@ export function temperLoot(save, itemId) {
   save.loot[i] = next
   return true
 }
+export function imprintLoot(save, itemId, imprint) {
+  const item = save.loot.find((piece) => piece.id === itemId)
+  if (!item || (item.temper | 0) < 5 || !Object.hasOwn(IMPRINTS, imprint)) return false
+  if (!pay(save, imprintCost())) return false
+  item.imprint = imprint
+  return true
+}
 export function temperLootMax(save, itemId) {
   let stepped = 0
   while (temperLoot(save, itemId)) stepped++
@@ -510,6 +518,7 @@ export function restore(text, maps = null) {
   save.setTokens = Math.round(num(raw.setTokens, 0, 999) ?? 0)
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)
+  save.trialBest = Number.isFinite(raw.trialBest) ? Math.max(0, Math.round(raw.trialBest)) : 0
   save.mastery = validMastery(raw.mastery)
   save.runes = validRuneBag(raw.runes)
   for (const item of save.loot) normalizeRunes(item)

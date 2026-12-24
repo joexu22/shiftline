@@ -271,7 +271,7 @@ function hold(card) {
   render()
 }
 function choose(i) {
-  if (mode === 'paused' || mode === 'end' || mode === 'lesson') return
+  if (mode === 'end' || mode === 'lesson') return
   if (chapter === 'gate' && mode !== 'live') return
   if (shift(s, i)) {
     assistHold = (s.time ?? 0) + 2
@@ -524,7 +524,7 @@ function render() {
   $('refresh').title = 'The next shift refills all gauges when ready.'
   ;[...$('deck').children].forEach((el, i) => {
     el.setAttribute('aria-pressed', s.active === i)
-    el.disabled = mode === 'paused' || mode === 'lesson' || end || s.lock > 0
+    el.disabled = mode === 'lesson' || end || s.lock > 0
     const gauge = el.querySelector('.gauge')
     if (gauge && s.schemaGauges) {
       const role = s.deck[i].roles[0]
@@ -781,8 +781,7 @@ $('retry').onclick = () => {
 document.addEventListener('keydown', (ev) => {
   if (mode === 'idle' || !cfg || dialog.open || ev.repeat || ev.metaKey || ev.altKey || ev.ctrlKey) return
   if (ev.code === 'Space') {
-    // Space on another focused button should press that button.
-    if (ev.target.closest?.('button') && !ev.target.closest('#start, #pause, .formation')) return
+    if (ev.target.closest?.('input, textarea, select, button')) return
     ev.preventDefault()
     play()
   } else if (/^[1-6]$/.test(ev.key)) choose(+ev.key - 1)

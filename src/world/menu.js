@@ -27,6 +27,7 @@ import { campHtml } from '../camp.js'
 import { templateDeck } from '../paradigm.js'
 import { fuseRunes, runeName, socketCount, socketRune, unsocketRune } from '../runes.js'
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from '../forge.js'
+import { IMPRINTS, imprintCost } from '../loot.js'
 import { guideHtml } from '../guide.js'
 import { settings, keep } from '../settings.js'
 import { SALVAGE_FILTERS } from '../farm.js'
@@ -243,6 +244,7 @@ export function menu(el, ctx) {
                   <button data-do="upgrade" data-item="${item.id}" data-k="upgrade-${item.id}">Upgrade ${up.coins}c +${up.shards}s</button>
                   <button data-do="temper" data-item="${item.id}" data-k="temper-${item.id}" ${(item.temper | 0) >= 5 ? 'disabled' : ''}>Temper +${(item.temper | 0) + 1} · ${temper.shards}s</button>
                   ${(() => { const plan = temperPlan(item, save.shards ?? 0); return plan.steps ? `<button data-do="tempermax" data-item="${item.id}" data-k="tempermax-${item.id}">Temper Max · +${plan.to} · ${plan.cost}s</button>` : '' })()}
+                  ${(item.temper | 0) >= 5 ? Object.entries(IMPRINTS).map(([key, imprint]) => `<button data-do="imprint" data-item="${item.id}" data-imprint="${key}" data-k="imprint-${item.id}-${key}">${item.imprint === key ? 'Imprinted ' : 'Imprint '}${imprint.name} · ${imprintCost().coins}c + ${imprintCost().shards}s</button>`).join('') : ''}
                   ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" data-k="convert-${item.id}-${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
                   <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button>
                   ${socketCount(item) ? (item.runes ?? []).map((rune, slot) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot}" data-k="pull-${item.id}-${slot}">Unsocket ${runeName(rune)}</button>` : Object.keys(save.runes ?? {}).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot}" data-rune="${id}" data-k="set-${item.id}-${slot}-${id}">Socket ${runeName(id)}</button>`).join('')).join('') : ''}
@@ -594,6 +596,12 @@ export function menu(el, ctx) {
         const n = fuseAllReady(save)
         ctx.changed()
         return n ? 'effect' : false
+      },
+      imprint: (b) => {
+        const ok = S.imprintLoot(save, b.dataset.item, b.dataset.imprint)
+        note = ok ? '' : 'Temper this piece to +5, and keep enough coins and shards.'
+        ctx.changed()
+        return ok ? 'coin' : false
       },
       tempermax: (b) => {
         const n = S.temperLootMax(save, b.dataset.item)

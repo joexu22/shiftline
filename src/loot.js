@@ -224,6 +224,14 @@ export function spareSetPiece(save, item) {
 }
 export const MYTHIC_TEMPER = { tip: 'Mythic Tempered: +8% power and chain +6%.', atk: 8, chain: 0.06 }
 
+export const IMPRINTS = {
+  staggering: { name: 'Staggering', tip: 'Stagger lasts 1.2s longer and chain gain +8%.', stagger: 1.2, chain: 0.08 },
+  vampiric: { name: 'Vampiric', tip: '+4 HP a second and +4% power.', mend: 4, atk: 4 },
+  relentless: { name: 'Relentless', tip: '+8% speed and +6% power.', chg: 8, atk: 6 },
+  warded: { name: 'Warded', tip: '+80 HP and +6% max HP.', hp: 80, hpPct: 6 },
+}
+export const imprintCost = () => ({ coins: 80, shards: 8 })
+
 export function itemMods(item) {
   const mods = emptyMods()
   if (!item) return mods
@@ -237,6 +245,7 @@ export function itemMods(item) {
   for (const affix of item.affixes ?? []) addMods(mods, affixMods({ ...affix, value: temperedValue(affix, item) }))
   if (item.unique && UNIQUES[item.unique]) addMods(mods, { ...UNIQUES[item.unique], unique: true })
   if (item.rarity === 'mythic' && (item.temper | 0) >= 5) addMods(mods, MYTHIC_TEMPER)
+  if ((item.temper | 0) >= 5 && IMPRINTS[item.imprint]) addMods(mods, { ...IMPRINTS[item.imprint] })
   if (item.set) mods.traits.push(item.set)
   if (item.temper) mods.traits.push('Tempered +' + item.temper)
   for (const id of item.runes ?? []) addMods(mods, runeMods(id))
@@ -270,6 +279,7 @@ export function validItem(item) {
     (item.set == null || typeof item.set === 'string') &&
     (item.locked == null || item.locked === true || item.locked === false) &&
     (item.temper == null || (Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5)) &&
+    (item.imprint == null || Object.hasOwn(IMPRINTS, item.imprint)) &&
     (item.affixLock == null || (Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4)) &&
     validRunes(item)
   )
@@ -360,6 +370,7 @@ export function rerollItem(item, seed = 1) {
   next.ilvl = item.ilvl
   if (item.locked) next.locked = true
   if (item.temper) next.temper = item.temper
+  if (item.imprint) next.imprint = item.imprint
   if (item.runes) next.runes = [...item.runes]
   if (Number.isInteger(item.affixLock) && item.affixes[item.affixLock]) {
     const kept = structuredClone(item.affixes[item.affixLock])
@@ -449,6 +460,7 @@ export function describeItem(item) {
   if (!validItem(item)) return ''
   const bits = [slotBaseTip(item), ...item.affixes.map((affix, i) => (item.affixLock === i ? 'Locked ' : '') + describeAffix(affix, item))].filter(Boolean)
   if (item.temper) bits.push('Temper +' + item.temper)
+  if (item.imprint && IMPRINTS[item.imprint]) bits.push('Imprint: ' + IMPRINTS[item.imprint].name)
   if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip)
   if (item.rarity === 'mythic' && (item.temper | 0) >= 5) bits.push(MYTHIC_TEMPER.tip)
   if (item.set) bits.push('Set: ' + item.set)

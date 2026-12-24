@@ -1,5 +1,5 @@
 // Codex pages built from the live data tables.
-import { UNIQUES, MYTHIC_TEMPER, DEPTHS, depthPower, depthRewardTip, scaleEnemy, dropChance, rarityOdds, depthCoins, depthXp } from './loot.js'
+import { UNIQUES, MYTHIC_TEMPER, DEPTHS, depthPower, depthRewardTip, scaleEnemy, dropChance, rarityOdds, depthCoins, depthXp, IMPRINTS } from './loot.js'
 import { stops, levelAt } from './campaign.js'
 import { foes } from './world/data.js'
 import { force } from './growth.js'
@@ -17,6 +17,7 @@ export const CODEX_TABS = [
   ['capstones', 'Spec Capstones'],
   ['bestiary', 'Bestiary'],
   ['runes', 'Runes'],
+  ['imprints', 'Imprints'],
 ]
 
 export function ownedUniques(save) {
@@ -106,6 +107,11 @@ export function codexHtml(save, tab = 'uniques', depth = 0) {
     return rows + affixes
   }
   if (tab === 'runes') return runeCodexHtml()
+  if (tab === 'imprints') {
+    return Object.values(IMPRINTS)
+      .map((imprint) => `<div class="codex-row"><b>${imprint.name}</b><span>${imprint.tip} Available once a piece is tempered to +5.</span></div>`)
+      .join('')
+  }
   if (tab === 'bestiary') return bestiaryHtml(depth)
   if (tab === 'capstones') {
     return order

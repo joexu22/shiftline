@@ -1,7 +1,7 @@
 // Farm-mode helpers: battle clock, deck-aware shift assist, and auto-salvage. No DOM.
 import { rollGrade, salvageValue, RARITY } from './loot.js'
 
-export const BATTLE_SPEEDS = [1, 1.5, 2]
+export const BATTLE_SPEEDS = [0.5, 1, 1.5, 2]
 export const BATTLE_DT_CAP = 0.25
 export const SALVAGE_FILTERS = ['off', 'common', 'uncommon', 'rare']
 const FILTER_RANK = { common: 1, uncommon: 2, rare: 3 }

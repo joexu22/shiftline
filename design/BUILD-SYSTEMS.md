@@ -13,7 +13,7 @@ How to test, from the title screen Playtest launcher or these jumps:
 - Forge: open Forge, fuse with Fuse All Ready when three matching Runes are loose, and use Temper Max to spend shards up to +5 or the highest affordable tier
 - Badges: Saltfoot tabs and the climb map mark Bounties ready to claim, unspent spec points or a ready Ascension, and Runes ready to fuse
 
-Milestones 1–16 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, and bench XP with roster swaps.
+Milestones 1–17 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, and tactical pause, Seeded Trials, and +5 imprints.
 
 Recorded 2026-12-24. These are design decisions for the systems-first direction of the game. Story work remains paused in `PICK-UP-HERE.md`. This note is about how a fight is earned: items, specs, and the grind that feeds them.
 
@@ -102,6 +102,9 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Unlocked bench members earn 60% XP from a victory. Locked members earn none. The Victory screen notes bench XP. Party and Saltfoot can swap unlocked members, and the paradigm deck is repaired so every role is one that fighter has learned.
 - Combat has a Log drawer, closed by default and toggled with L. It keeps the latest 24 notable events. Buff and debuff pills show what the effect does on hover or focus.
 - Depth 0 bare fight math is unchanged. Bench XP does not change enemy HP or attack.
+- Space pauses and resumes live combat unless focus is in an input or button. A paused fight can still queue a paradigm shift. Battle speed cycles 0.5×, 1×, 1.5×, and 2× on the same 0.05s ticks.
+- Seeded Trial sits beside the Gauntlet. A short seed such as EMBER-42 picks three bosses and one modifier: Overclocked, Glass Crucible, or Ironclad. The best trial score stays on the RPG save, and Playtest keeps it off the main save.
+- A piece tempered to +5 can take one imprint: Staggering, Vampiric, Relentless, or Warded. Imprints show on item cards, the Build Sheet, the Target Dummy, the Codex, and SL1 build codes. Older saves and codes still load.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

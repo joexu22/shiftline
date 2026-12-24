@@ -99,6 +99,7 @@ export function fromClimb(rpg, climb) {
     runs: climb.runs ?? rpg.runs,
     gauntletRecords: climb.gauntletRecords ?? rpg.gauntletRecords,
     trialBest: climb.trialBest ?? rpg.trialBest ?? 0,
+    trialLog: climb.trialLog ?? rpg.trialLog,
     mastery: climb.mastery ?? rpg.mastery,
     bossBests: climb.bossBests ?? rpg.bossBests,
     records: climb.records ?? rpg.records,

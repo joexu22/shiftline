@@ -62,3 +62,42 @@ export function noteTrial(save, score) {
   save.trialBest = best
   return best
 }
+
+const GRADE_RANK = { C: 1, B: 2, A: 3, S: 4 }
+
+export function randomSeed(n = Date.now()) {
+  const words = ['ASH', 'SOV', 'EMBER', 'CINDER', 'SALT']
+  const pick = Math.abs(n | 0)
+  return `${words[pick % words.length]}-${(pick % 90) + 10}`
+}
+
+export function validTrialLog(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const [seed, row] of Object.entries(raw)) {
+    const key = cleanSeed(seed)
+    if (!row || typeof row !== 'object') continue
+    const grade = GRADE_RANK[row.grade] ? row.grade : null
+    const time = Number.isFinite(row.time) && row.time > 0 ? Math.round(row.time * 10) / 10 : null
+    if (grade && time) out[key] = { grade, time }
+  }
+  return out
+}
+
+export function noteTrialClear(save, seed, { grade = 'C', time = 0 } = {}) {
+  const key = cleanSeed(seed)
+  const log = validTrialLog(save.trialLog)
+  const prev = log[key]
+  const nextGrade = !prev || (GRADE_RANK[grade] ?? 0) > (GRADE_RANK[prev.grade] ?? 0) ? grade : prev.grade
+  const nextTime = !prev || (time > 0 && time < prev.time) ? Math.round(time * 10) / 10 : prev.time
+  save.trialLog = { ...log, [key]: { grade: nextGrade, time: nextTime } }
+  return save.trialLog[key]
+}
+
+export function trialLogHtml(save) {
+  const rows = Object.entries(validTrialLog(save?.trialLog)).sort((a, b) => a[0].localeCompare(b[0]))
+  if (!rows.length) return '<p class="fine">No cleared trials yet.</p>'
+  return `<div class="trial-log"><h3>Cleared Trials</h3>${rows
+    .map(([seed, row]) => `<div class="codex-row"><b>${seed}</b><span>${row.grade} · ${row.time}s</span></div>`)
+    .join('')}</div>`
+}

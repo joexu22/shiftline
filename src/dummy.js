@@ -3,11 +3,35 @@ import { createBattle, step, STEP, fireSurge, surgeReady } from './combat.js'
 import { decide } from './bot.js'
 import { DEPTHS, depthPower, scaleEnemy } from './loot.js'
 import { fighter as worldFighter, deckOf } from './world/state.js'
-import { fighter as climbFighter, deckFor } from './campaign.js'
+import { fighter as climbFighter, deckFor, stops } from './campaign.js'
 import { levels } from './campaign.js'
-import { vigor } from './growth.js'
+import { vigor, force } from './growth.js'
+import { applyPhase2 } from './phase2.js'
 
 export const DUMMY_TIMES = [15, 30, 60]
+export const DUMMY_PROFILES = [
+  ['standard', 'Standard Dummy'],
+  ['depth5', 'Depth 5 Boss'],
+  ['depth10', 'Depth 10 Boss'],
+  ['sovereign', 'Cinder Sovereign'],
+]
+
+function bossNode(key) {
+  const stop = stops.find((row) => row.key === key)
+  const n = stop?.nodes.findIndex((node) => node.enemy) ?? -1
+  return stop && n >= 0 ? { stop, n, enemy: stop.nodes[n].enemy } : null
+}
+
+export function dummyProfileEnemy(profile = 'standard', depth = 0) {
+  if (profile === 'standard' || !DUMMY_PROFILES.some(([key]) => key === profile)) return dummyEnemy(depth)
+  const key = profile === 'sovereign' ? 'sovereign' : 'warden'
+  const found = bossNode(key)
+  if (!found) return dummyEnemy(depth)
+  const d = profile === 'depth5' ? 5 : profile === 'depth10' ? 10 : DEPTHS.includes(depth) ? depth : 2
+  const level = 16
+  const scaled = scaleEnemy({ ...found.enemy, level, max: Math.round(found.enemy.max * force(level)) }, d)
+  return applyPhase2(scaled, d, { boss: true, sovereign: key === 'sovereign' })
+}
 
 export function dummyEnemy(depth = 0) {
   const base = {
@@ -60,10 +84,11 @@ function harvest(s, seen, bag) {
   }
 }
 
-export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 1, favor = false, breakOn = false, start = 0, useSurge = false } = {}) {
+export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 1, favor = false, breakOn = false, start = 0, useSurge = false, profile = 'standard' } = {}) {
   const time = DUMMY_TIMES.includes(seconds) ? seconds : 15
   const d = DEPTHS.includes(depth) ? depth : 0
-  const enemy = dummyEnemy(d)
+  const enemy = dummyProfileEnemy(profile, d)
+  const shown = profile === 'depth5' ? 5 : profile === 'depth10' ? 10 : d
   const s = createBattle(formations, enemy, {
     roster,
     schemaGauges: roster.length === 1,
@@ -83,7 +108,8 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
   const elapsed = Math.max(STEP, Math.min(time, s.time || STEP))
   return {
     seconds: time,
-    depth: d,
+    depth: shown,
+    profile,
     elapsed,
     damage: bag.damage,
     dps: Math.round((bag.damage / elapsed) * 10) / 10,
@@ -106,7 +132,7 @@ export function runDummy({ roster, formations, depth = 0, seconds = 15, power = 
   }
 }
 
-export function dummyFromWorld(save, { seconds = 15, depth = save.depth ?? 0, useSurge = false } = {}) {
+export function dummyFromWorld(save, { seconds = 15, depth = save.depth ?? 0, useSurge = false, profile = 'standard' } = {}) {
   const ids = save.party
   const roster = ids.map((id) => worldFighter(save, id))
   return runDummy({
@@ -119,10 +145,11 @@ export function dummyFromWorld(save, { seconds = 15, depth = save.depth ?? 0, us
     breakOn: ids.includes('cal'),
     start: save.deckStart?.[ids.join('-')] ?? 0,
     useSurge,
+    profile,
   })
 }
 
-export function dummyFromClimb(save, { seconds = 15, depth = save.depth ?? 0, useSurge = false } = {}) {
+export function dummyFromClimb(save, { seconds = 15, depth = save.depth ?? 0, useSurge = false, profile = 'standard' } = {}) {
   const ids = save.party
   const roster = ids.map((id) => climbFighter(save, id))
   return runDummy({
@@ -135,5 +162,6 @@ export function dummyFromClimb(save, { seconds = 15, depth = save.depth ?? 0, us
     favor: !!save.flags?.shrine || !!save.unified,
     breakOn: ids.includes('cal'),
     useSurge,
+    profile,
   })
 }

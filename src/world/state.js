@@ -14,6 +14,7 @@ import { validRecords } from '../gauntlet.js'
 import { validMastery, masteryBonus } from '../mastery.js'
 import { validRuneBag, normalizeRunes, rollRune, addRune, gildedBonus } from '../runes.js'
 import { validBossBests, validHall } from '../records.js'
+import { validTrialLog } from '../trial.js'
 import { deckAfterSwap } from '../roster.js'
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from '../loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
@@ -69,6 +70,7 @@ export const fresh = () => ({
   runs: [],
   gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
   trialBest: 0,
+  trialLog: {},
   mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false },
   bossBests: {},
   records: { dummyDps: 0, burst: 0, depth: 0, sovereignTime: null, gauntletWave: 0 },
@@ -542,6 +544,7 @@ export function restore(text, maps = null) {
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)
   save.trialBest = Number.isFinite(raw.trialBest) ? Math.max(0, Math.round(raw.trialBest)) : 0
+  save.trialLog = validTrialLog(raw.trialLog)
   save.mastery = validMastery(raw.mastery)
   save.bossBests = validBossBests(raw.bossBests)
   save.records = validHall(raw.records)

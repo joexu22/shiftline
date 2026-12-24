@@ -958,6 +958,13 @@ export function journey(host) {
   }
   const down = (ev) => {
     if (screen.hidden || !screen.classList.contains('world') || ev.metaKey || ev.ctrlKey || ev.altKey) return
+    if (ev.target.matches?.('input, textarea, select') || ev.target.closest?.('input, textarea, select')) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        cancel()
+      }
+      return
+    }
     const face = keyFace[ev.code]
     if (ev.key === 'Shift') return void (held.run = true)
     if (ev.key === 'Tab') return

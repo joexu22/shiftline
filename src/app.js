@@ -56,7 +56,7 @@ import { BOUNTIES, bountyReady, noteDummy, noteFight, rolesOf } from './bounties
 import { affixBadges } from './foeaffix.js'
 import { TREES } from './specs.js'
 import { compareLoot, deltaHtml, sheetOf } from './build.js'
-import { dummyEnemy, dummyFromClimb, DUMMY_TIMES } from './dummy.js'
+import { dummyFromClimb, dummyProfileEnemy, DUMMY_PROFILES, DUMMY_TIMES } from './dummy.js'
 import { LOADOUT_SLOTS } from './loadouts.js'
 import { applyComp, compsHtml, snapshotComp, validComps, COMP_NAMES } from './comps.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from './paradigm.js'
@@ -76,7 +76,8 @@ import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.
 import { templateDeck } from './paradigm.js'
 import { addRune, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from './forge.js'
-import { applyTrialMod, cleanSeed, noteTrial, rollTrial, trialScore } from './trial.js'
+import { applyTrialMod, cleanSeed, noteTrial, noteTrialClear, randomSeed, rollTrial, trialLogHtml, trialScore } from './trial.js'
+import { typingInField } from './hotkeys.js'
 import { IMPRINTS, imprintCost } from './loot.js'
 import { guideHtml } from './guide.js'
 import { compShootoutHtml, compShootoutRows, deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
@@ -145,6 +146,7 @@ let unified = false
 let dummySec = 15
 let dummyDepth = 0
 let dummyDepthPicked = false
+let dummyProfile = 'standard'
 let dummySurge = false
 let dummyReport = null
 let stashFilter = 'all'
@@ -684,8 +686,9 @@ function gauntletLobby(back) {
     <p>Three bosses from seed <b>${trial.seed}</b>. ${trial.name}: ${trial.tip}</p>
     <p class="fine">${trial.bosses.map((boss) => boss.title).join(' · ')}</p>
     <p class="fine">Best trial score ${save.trialBest ?? 0}</p>
-    <p><input data-trial-seed value="${trial.seed}" maxlength="16" aria-label="Trial seed"> <button data-do="rolltrial">Roll seed</button></p>
-    <button class="main" data-do="starttrial">Start trial</button>`
+    <p><input data-trial-seed value="${trial.seed}" maxlength="16" aria-label="Trial seed"> <button data-do="rolltrial">Random Seed</button></p>
+    <button class="main" data-do="starttrial">Start trial</button>
+    ${trialLogHtml(save)}`
         : `<h2>Gauntlet</h2>
     <p>Eight bosses, back to back, at Depth ${depth}. Rewards rise each wave.</p>
     <p class="fine">Best wave ${records.bestWave} · Highest depth ${records.highestDepth < 0 ? 'none' : records.highestDepth} · Fastest clear ${records.fastestClear == null ? 'none' : records.fastestClear + 's'}</p>
@@ -699,7 +702,7 @@ function gauntletLobby(back) {
         gauntletLobby(back)
       },
       rolltrial: () => {
-        trialSeed = 'EMBER-' + ((Date.now() % 90) + 10)
+        trialSeed = randomSeed()
         gauntletLobby(back)
       },
       starttrial: () => {
@@ -746,8 +749,10 @@ function trialFight() {
         return trialFight()
       }
       const score = trialScore({ seconds: trialRun.time, staggers: trialRun.staggers, waves: trialRun.bosses.length })
+      const grade = tacticalGrade(state, { boss: true })
       const next = structuredClone(save)
       noteTrial(next, score)
+      noteTrialClear(next, trialRun.seed, { grade: grade.grade, time: trialRun.time })
       store(next)
       const back = trialRun.back
       trialRun = null
@@ -1286,7 +1291,7 @@ function party(back, id = met(save)[0]) {
         dummyShootout = shootoutRows(save, {
           seconds: dummySec,
           depth: dummyDepth,
-          run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge }),
+          run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge, profile: dummyProfile }),
           applySlot: (next, who, slot) => loadLoadout(next, who, slot),
         })
         party(back, id)
@@ -1296,7 +1301,7 @@ function party(back, id = met(save)[0]) {
         dummyCompShootout = compShootoutRows(save, {
           seconds: dummySec,
           depth: dummyDepth,
-          run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge }),
+          run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge, profile: dummyProfile }),
           applyComp: (next, pack) => applyComp(next, pack, { known: met(next), levelOf: (who) => fighter(next, who).level, people: order }),
         })
         party(back, id)
@@ -1305,8 +1310,13 @@ function party(back, id = met(save)[0]) {
         dummySurge = !dummySurge
         party(back, id)
       },
+      dummyprofile: (el) => {
+        dummyProfile = DUMMY_PROFILES.some(([key]) => key === el.dataset.profile) ? el.dataset.profile : 'standard'
+        dummyReport = null
+        party(back, id)
+      },
       dummyrun: () => {
-        dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge })
+        dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge, profile: dummyProfile })
         dummyShootout = null
         dummyCompShootout = null
         const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
@@ -1480,16 +1490,17 @@ function climbBuild(id) {
     <h3>Target Dummy</h3>
     <p class="fine">Deterministic headless fight. Same combat ticks and bot as the tests.</p>
     <div class="choices">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
+    <div class="choices">${DUMMY_PROFILES.map(([key, label]) => `<button data-do="dummyprofile" data-profile="${key}" aria-pressed="${dummyProfile === key}">${label}</button>`).join('')}</div>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
     <button data-do="dummysurge" aria-pressed="${dummySurge}">Use Surge · ${dummySurge ? 'On' : 'Off'}</button>
-    <button data-do="dummyrun">Run dummy · ${dummySec}s · Depth ${dummyDepth}</button>
+    <button data-do="dummyrun">Run dummy · ${dummySec}s · ${DUMMY_PROFILES.find(([key]) => key === dummyProfile)?.[1] ?? 'Standard Dummy'}</button>
     <button data-do="pinbaseline" ${dummyReport ? '' : 'disabled'}>Pin Baseline (A)</button>
     <button data-do="shootout">Compare Saved Loadouts</button>
     <button data-do="compshootout">Compare Party Comps</button>
     ${dummyHtml(dummyReport)}
     ${dummyBaseline && dummyReport ? deltaStripHtml(dummyDelta(dummyBaseline, dummyReport)) : ''}
     ${dummyCompShootout ? compShootoutHtml(dummyCompShootout) : shootoutHtml(dummyShootout)}
-    <p class="fine">${affixBadges(dummyEnemy(dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
+    <p class="fine">${affixBadges(dummyProfileEnemy(dummyProfile, dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
@@ -2078,6 +2089,7 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('keydown', (ev) => {
   if (document.getElementById('jump-palette')) return
   if (screen.hidden || screen.classList.contains('world') || ev.metaKey || ev.ctrlKey || ev.altKey) return
+  if (typingInField(ev.target) && ev.key !== 'Escape') return
   if (!started && !['Tab', 'Shift', 'Escape'].includes(ev.key)) {
     ev.preventDefault()
     if (!ev.repeat) screen.querySelector('.press').click()

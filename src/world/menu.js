@@ -11,7 +11,7 @@ import { BOUNTIES, bountyReady, noteDummy } from '../bounties.js'
 import { affixBadges } from '../foeaffix.js'
 import { KEYSTONES, TREES } from '../specs.js'
 import { compareLoot, deltaHtml, sheetDelta, sheetOf } from '../build.js'
-import { dummyEnemy, dummyFromWorld, DUMMY_TIMES } from '../dummy.js'
+import { dummyEnemy, dummyFromWorld, dummyProfileEnemy, DUMMY_PROFILES, DUMMY_TIMES } from '../dummy.js'
 import { LOADOUT_SLOTS } from '../loadouts.js'
 import { applyComp, compsHtml, snapshotComp, validComps, COMP_NAMES } from '../comps.js'
 import { isPlaytest } from '../playtest.js'
@@ -155,6 +155,7 @@ export function menu(el, ctx) {
   let profileOpen = false
   let dummySec = 15
   let dummyDepth = save.depth ?? 0
+  let dummyProfile = 'standard'
   let dummySurge = false
   let dummyReport = null
   let codexTab = 'uniques'
@@ -369,13 +370,14 @@ export function menu(el, ctx) {
         <h3>Target Dummy</h3>
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
+        <div class="who">${DUMMY_PROFILES.map(([key, label]) => `<button data-do="dummyprofile" data-profile="${key}" data-k="dummy-profile-${key}" aria-pressed="${dummyProfile === key}">${label}</button>`).join('')}</div>
         <div class="who">${DEPTHS.map((d) => `<button data-do="dummydepth" data-depth="${d}" data-k="dummy-depth-${d}" aria-pressed="${dummyDepth === d}">Depth ${d}</button>`).join('')}</div>
         <button data-do="dummysurge" data-k="dummy-surge" aria-pressed="${dummySurge}">Use Surge · ${dummySurge ? 'On' : 'Off'}</button>
-        <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec}s at Depth ${dummyDepth}</span></button>
+        <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec}s · ${DUMMY_PROFILES.find(([key]) => key === dummyProfile)?.[1] ?? 'Standard Dummy'}</span></button>
         <button data-do="pinbaseline" data-k="pin-baseline" ${dummyReport ? '' : 'disabled'}>Pin Baseline (A)</button>
         <button data-do="shootout" data-k="shootout">Compare Saved Loadouts</button>
         <button data-do="compshootout" data-k="compshootout">Compare Party Comps</button>
-        <p class="fine affixes">${affixBadges(dummyEnemy(dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
+        <p class="fine affixes">${affixBadges(dummyProfileEnemy(dummyProfile, dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
         ${dummyHtml(dummyReport)}
         ${dummyBaseline && dummyReport ? deltaStripHtml(dummyDelta(dummyBaseline, dummyReport)) : ''}
         ${dummyCompShootout ? compShootoutHtml(dummyCompShootout) : shootoutHtml(dummyShootout)}
@@ -790,6 +792,10 @@ export function menu(el, ctx) {
       dummydepth: (b) => {
         dummyDepth = +b.dataset.depth
       },
+      dummyprofile: (b) => {
+        dummyProfile = DUMMY_PROFILES.some(([key]) => key === b.dataset.profile) ? b.dataset.profile : 'standard'
+        dummyReport = null
+      },
       pinbaseline: () => {
         if (dummyReport) dummyBaseline = dummyReport
       },
@@ -798,7 +804,7 @@ export function menu(el, ctx) {
         dummyShootout = shootoutRows(save, {
           seconds: dummySec,
           depth: dummyDepth,
-          run: (next, opts) => dummyFromWorld(next, { ...opts, useSurge: dummySurge }),
+          run: (next, opts) => dummyFromWorld(next, { ...opts, useSurge: dummySurge, profile: dummyProfile }),
           applySlot: (next, who, slot) => {
             S.loadLoadout(next, who, slot)
             return next
@@ -810,7 +816,7 @@ export function menu(el, ctx) {
         dummyCompShootout = compShootoutRows(save, {
           seconds: dummySec,
           depth: dummyDepth,
-          run: (next, opts) => dummyFromWorld(next, { ...opts, useSurge: dummySurge }),
+          run: (next, opts) => dummyFromWorld(next, { ...opts, useSurge: dummySurge, profile: dummyProfile }),
           applyComp: (next, pack) => applyComp(next, pack, { known: save.met ?? save.party, levelOf: (id) => S.levelIn(save, id), people: save.met ?? save.party }),
         })
       },
@@ -819,7 +825,7 @@ export function menu(el, ctx) {
         dummySurge = !dummySurge
       },
       dummyrun: () => {
-        dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge })
+        dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge, profile: dummyProfile })
         noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
         Object.assign(save, noteHall(save, { dummyDps: dummyReport.dps ?? 0 }))
         ctx.changed()

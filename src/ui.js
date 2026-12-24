@@ -31,6 +31,7 @@ import { arena, portrait, enemyX } from './arena.js'
 import { hear, play as sound, unlockAudio } from './sfx.js'
 import { settings, keep, toggleMute, motionReduced } from './settings.js'
 import { burstLogLine, burstReadout, emptyBurst, noteBurst } from './burst.js'
+import { typingInField } from './hotkeys.js'
 import { inspectHtml } from './codex.js'
 import { guideHtml } from './guide.js'
 import { advanceBattleClock, assistIndex, nextSpeed, validSpeed } from './farm.js'
@@ -844,8 +845,9 @@ $('retry').onclick = () => {
 }
 document.addEventListener('keydown', (ev) => {
   if (mode === 'idle' || !cfg || dialog.open || ev.repeat || ev.metaKey || ev.altKey || ev.ctrlKey) return
+  if (typingInField(ev.target)) return
   if (ev.code === 'Space') {
-    if (ev.target.closest?.('input, textarea, select, button')) return
+    if (ev.target.closest?.('button')) return
     ev.preventDefault()
     play()
   } else if (/^[1-6]$/.test(ev.key)) choose(+ev.key - 1)

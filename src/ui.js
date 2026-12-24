@@ -30,6 +30,7 @@ import { soundtrack } from './music.js'
 import { arena, portrait, enemyX } from './arena.js'
 import { hear, play as sound, unlockAudio } from './sfx.js'
 import { settings, keep, toggleMute, motionReduced } from './settings.js'
+import { burstLogLine, burstReadout, emptyBurst, noteBurst } from './burst.js'
 import { inspectHtml } from './codex.js'
 import { guideHtml } from './guide.js'
 import { advanceBattleClock, assistIndex, nextSpeed, validSpeed } from './farm.js'
@@ -247,6 +248,7 @@ function pop(words) {
 const make = () => (cfg.make ? cfg.make() : createBattle(formations))
 function reset() {
   combatFeed = []
+  burst = emptyBurst()
   $('pop').replaceChildren()
   freeze = banner = 0
   s = make()
@@ -489,7 +491,7 @@ function render() {
     fill($('staggerFill'), f.stagger / window)
     $('staggerBar').setAttribute('aria-valuenow', f.stagger)
     $('staggerBar').setAttribute('aria-valuemax', window)
-    $('staggerRead').textContent = f.stagger.toFixed(1) + 's · ' + (f.chain / 100).toFixed(2) + '×'
+    $('staggerRead').textContent = f.stagger.toFixed(1) + 's · ' + burstReadout(f.chain, burst.damage)
   }
   const lean = partyLean(s)
   const surge = s.surge ?? 0
@@ -703,6 +705,7 @@ $('help').onclick = () =>
     .join('')}`,
   )
 let combatFeed = []
+let burst = emptyBurst()
 function renderLog() {
   const feed = $('logfeed')
   if (!feed) return
@@ -874,6 +877,11 @@ function frame(now) {
     const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen)
     seen = s.serial
     for (const e of news) {
+      burst = noteBurst(burst, e)
+      if (e.type === 'recover' && burst.last) {
+        combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + burstLogLine(burst.last))
+        if (!$('combatLog')?.hidden) renderLog()
+      }
       if (notableLog(e)) {
         combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + describe(e))
         if (!$('combatLog')?.hidden) renderLog()
@@ -915,6 +923,11 @@ function frame(now) {
     }
     warned = wind
     for (const e of news) {
+      burst = noteBurst(burst, e)
+      if (e.type === 'recover' && burst.last) {
+        combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + burstLogLine(burst.last))
+        if (!$('combatLog')?.hidden) renderLog()
+      }
       if (notableLog(e)) {
         combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + describe(e))
         if (!$('combatLog')?.hidden) renderLog()

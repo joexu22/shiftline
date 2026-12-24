@@ -1199,6 +1199,11 @@ textarea[data-save-json] {
 .contrib { display: grid; gap: 8px; margin: 8px 0 0; padding-bottom: 6px; }
 #screen .row.rematch-row { margin-top: 0; padding-top: 28px; }
 .pwr-pill { display: inline-block; margin-right: 6px; padding: 1px 5px; font-style: normal; font-size: 11px; border: 1px solid currentColor; }
+.profile-drawer { margin: 8px 0 10px; }
+.profile-card { margin-top: 8px; padding: 8px 10px; border: 1px solid #c9b48a; }
+.align-meter { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 6px 0; font-size: 12px; }
+.align-meter i { display: block; height: 10px; background: #7dcea0; }
+.align-meter u { display: block; height: 100%; background: #c47a7a; }
 .pwr-pill.up { color: #7dcea0; }
 .pwr-pill.down { color: #c47a7a; }
 .pwr-pill.same, .pwr-pill.new { color: #c9b48a; }

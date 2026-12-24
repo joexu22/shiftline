@@ -17,3 +17,8 @@ export function gearPowerHtml(save, who, item, fighterOf) {
   if (!badge) return ''
   return `<i class="pwr-pill ${badge.kind}">${badge.label}</i>`
 }
+
+export function isUpgradeFor(save, who, item, fighterOf) {
+  const badge = gearPowerDelta(save, who, item, fighterOf)
+  return !!badge && (badge.kind === 'up' || badge.kind === 'new')
+}

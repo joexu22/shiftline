@@ -94,7 +94,8 @@ import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, imp
 import { victoryCue } from './sfx.js'
 import { contributionHtml } from './contrib.js'
 import { nextMastery, nextMasteryHtml } from './mastery.js'
-import { gearPowerHtml } from './pwr.js'
+import { gearPowerHtml, isUpgradeFor } from './pwr.js'
+import { profileHtml } from './profile.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -147,6 +148,8 @@ let dummySurge = false
 let dummyReport = null
 let stashFilter = 'all'
 let stashSort = 'newest'
+let upgradesOnly = false
+let profileOpen = false
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 let dummyBaseline = null
 let dummyShootout = null
@@ -1056,6 +1059,14 @@ function party(back, id = met(save)[0]) {
         stashSort = el.dataset.sort
         party(back, id)
       },
+      upgradesonly: () => {
+        upgradesOnly = !upgradesOnly
+        party(back, id)
+      },
+      profile: () => {
+        profileOpen = !profileOpen
+        party(back, id)
+      },
       who: (el) => party(back, el.dataset.id),
       field: (el) => {
         const id = el.dataset.id
@@ -1385,7 +1396,7 @@ function climbBuild(id) {
   const lootRows = Object.entries(SLOTS)
     .map(([slot, name]) => {
       const item = (save.loot ?? []).find((x) => x.id === worn[slot])
-      const spare = stashView((save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]), stashFilter, stashSort)
+      const spare = stashView((save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]), stashFilter, stashSort, upgradesOnly ? (x) => isUpgradeFor(save, id, x, fighter) : null)
       return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? '★ ' : '') + item.name + ' · ' + RARITY[item.rarity].name : 'Nothing'}
         ${spare
           .map(
@@ -1399,7 +1410,7 @@ function climbBuild(id) {
         ${item ? `<button data-do="wearloot" data-slot="${slot}">Take off</button>` : ''}</div>`
     })
     .join('')
-  const forge = stashView(save.loot ?? [], stashFilter, stashSort)
+  const forge = stashView(save.loot ?? [], stashFilter, stashSort, upgradesOnly ? (x) => isUpgradeFor(save, id, x, fighter) : null)
     .map((item) => {
       const reroll = rerollPrice(item)
       const up = upgradeCost(item)
@@ -1434,6 +1445,7 @@ function climbBuild(id) {
       ${pack ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ''}</div>`
   }).join('')
   return `<h3>Build sheet</h3>
+    ${profileHtml(save, id, profileOpen)}
     ${synergyChipsHtml(save, id)}
     <p class="fine">HP ${sheet.hp} · ATK ${sheet.atk.toFixed(3)}× · ATB ${sheet.chargePerSec.toFixed(3)}/s · Chain ${pct(sheet.chain)} · Hold +${sheet.hold.toFixed(2)}s · Stagger +${sheet.stagger.toFixed(1)}s · Regen ${sheet.regen}/s · ${sheet.calm ? 'Jam immune' : 'Can be Jammed'}${sheet.overheal ? ' · Overheal builds chain' : ''}</p>
     <p class="fine">${Object.entries(sheet.fit).map(([r, v]) => `${r} ${pct(v)}`).join(' · ')}</p>
@@ -1475,10 +1487,10 @@ function climbBuild(id) {
     ${specPresetHtml()}
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
-    <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
+    <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort, upgradesOnly)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
     ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
-    ${stashControls(stashFilter, stashSort)}
+    ${stashControls(stashFilter, stashSort, upgradesOnly)}
     <div class="choices">${bulk}</div>
     <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${fuseHtml(save)}</p>
     <h3>Auto-salvage</h3>

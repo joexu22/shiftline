@@ -37,7 +37,8 @@ import { settings, keep, allowSalvage } from '../settings.js'
 import { ascensionForecast, ascensionForecastHtml } from '../forecast.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 import { contributionHtml } from '../contrib.js'
-import { gearPowerHtml } from '../pwr.js'
+import { gearPowerHtml, isUpgradeFor } from '../pwr.js'
+import { profileHtml } from '../profile.js'
 import { synergyChipsHtml } from '../synergy.js'
 import { allocateSpecs, specPresetHtml } from '../specpreset.js'
 import { loadoutDelta, loadoutDeltaHtml } from '../loadoutdelta.js'
@@ -149,6 +150,8 @@ export function menu(el, ctx) {
   let inspect = null
   let stashFilter = 'all'
   let stashSort = 'newest'
+  let upgradesOnly = false
+  let profileOpen = false
   let dummySec = 15
   let dummyDepth = save.depth ?? 0
   let dummySurge = false
@@ -200,11 +203,11 @@ export function menu(el, ctx) {
         .join('')
       const can = slot && !String(slot).startsWith('loot-') ? Object.keys(save.trunk).filter((k) => gear[k].slot === slot && S.canWear(who, k)) : []
       const lootSlot = String(slot ?? '').startsWith('loot-') ? slot.slice(5) : null
-      const spare = lootSlot ? stashView(save.loot.filter((item) => item.slot === lootSlot && item.id !== save.wornLoot[who]?.[lootSlot]), stashFilter, stashSort) : []
+      const spare = lootSlot ? stashView(save.loot.filter((item) => item.slot === lootSlot && item.id !== save.wornLoot[who]?.[lootSlot]), stashFilter, stashSort, upgradesOnly ? (item) => isUpgradeFor(save, who, item, S.fighter) : null) : []
       const diff = (k) => deltaHtml(sheetDelta(now, S.fighter(save, who, { ...worn, [slot]: k })))
       return `${people()}<div class="split"><section><h3>${names[who]}</h3>${rows}${lootRows}${optimizeHtml(optimizePreview, deltaHtml)}
         <p class="fine">HP ${now.max} · Power ${Math.round(now.attack * 100)} · Speed ${Math.round(now.charge * 100)}</p></section>
-        <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3>${lootSlot ? stashControls(stashFilter, stashSort) : ''}${
+        <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3>${lootSlot ? stashControls(stashFilter, stashSort, upgradesOnly) : ''}${
           lootSlot
             ? spare.map((item) => {
                 const wearer = Object.keys(save.wornLoot ?? {}).find((id) => Object.values(save.wornLoot[id] ?? {}).includes(item.id))
@@ -234,7 +237,7 @@ export function menu(el, ctx) {
           })
           .join('')
       const carried = S.carried(save, who)
-      return `${people()}<p class="lead">${names[who]} · ${tree.virtue} against ${tree.sin}. ${left} of ${S.specCap(save, who)} points left. Respec is free.</p>
+      return `${people()}${profileHtml(save, who, profileOpen)}<p class="lead">${names[who]} · ${tree.virtue} against ${tree.sin}. ${left} of ${S.specCap(save, who)} points left. Respec is free.</p>
         ${specPresetHtml()}
         <div class="split"><section>${branch('virtue', tree.virtue)}${branch('feat', 'Cross-role feats')}</section>
         <section>${branch('sin', tree.sin)}
@@ -247,7 +250,7 @@ export function menu(el, ctx) {
         </section></div>`
     },
     forge() {
-      const bag = stashView(save.loot ?? [], stashFilter, stashSort)
+      const bag = stashView(save.loot ?? [], stashFilter, stashSort, upgradesOnly ? (item) => isUpgradeFor(save, who, item, S.fighter) : null)
       const looking = bag.find((item) => item.id === inspect)
       const bulk = BULK_RARITIES.map((rarity) => {
         const plan = bulkSalvagePlan(save, rarity)
@@ -259,7 +262,7 @@ export function menu(el, ctx) {
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
-        ${stashControls(stashFilter, stashSort)}
+        ${stashControls(stashFilter, stashSort, upgradesOnly)}
         ${looking ? `<p class="fine">If ${names[who]} wears ${looking.name}: ${deltaHtml(compareLoot(save, who, looking.slot, looking.id, S.fighter)) || 'no change'}</p>` : ''}
         ${
           bag
@@ -335,6 +338,7 @@ export function menu(el, ctx) {
       const row = (k, v) => `<div class="stat"><b>${k}</b><span></span><span>${v}</span></div>`
       return `${people()}<div class="split"><section>
         <h3>${names[who]} build</h3>
+        ${profileHtml(save, who, profileOpen)}
         ${synergyChipsHtml(save, who)}
         ${row('HP', sheet.hp)}
         ${row('ATK', sheet.atk.toFixed(3) + '×')}
@@ -463,6 +467,12 @@ export function menu(el, ctx) {
       },
       stashsort: (b) => {
         stashSort = b.dataset.sort
+      },
+      upgradesonly: () => {
+        upgradesOnly = !upgradesOnly
+      },
+      profile: () => {
+        profileOpen = !profileOpen
       },
       who: (b) => {
         who = b.dataset.id

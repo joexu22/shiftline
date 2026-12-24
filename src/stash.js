@@ -53,12 +53,13 @@ export function sortStash(items, sort = 'newest') {
   return list
 }
 
-export function stashView(items, filter = 'all', sort = 'newest') {
-  return sortStash((items ?? []).filter((item) => matchesStash(item, filter)), sort)
+export function stashView(items, filter = 'all', sort = 'newest', keep = null) {
+  return sortStash((items ?? []).filter((item) => matchesStash(item, filter) && (!keep || keep(item))), sort)
 }
 
-export function stashControls(filter = 'all', sort = 'newest') {
+export function stashControls(filter = 'all', sort = 'newest', upgradesOnly = false) {
   const pills = STASH_FILTERS.map(([key, label]) => `<button data-do="stashfilter" data-filter="${key}" data-k="stash-${key}" aria-pressed="${filter === key}">${label}</button>`).join('')
+  const upgrades = `<button data-do="upgradesonly" data-k="stash-upgrades" aria-pressed="${upgradesOnly ? 'true' : 'false'}">Upgrades Only</button>`
   const sorts = STASH_SORTS.map(([key, label]) => `<button data-do="stashsort" data-sort="${key}" data-k="sort-${key}" aria-pressed="${sort === key}">${label}</button>`).join('')
-  return `<div class="choices stash-filters">${pills}</div><div class="choices stash-sorts">${sorts}</div>`
+  return `<div class="choices stash-filters">${pills}${upgrades}</div><div class="choices stash-sorts">${sorts}</div>`
 }

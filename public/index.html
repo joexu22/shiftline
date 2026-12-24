@@ -2708,6 +2708,11 @@ textarea[data-save-json] {
 .contrib { display: grid; gap: 8px; margin: 8px 0 0; padding-bottom: 6px; }
 #screen .row.rematch-row { margin-top: 0; padding-top: 28px; }
 .pwr-pill { display: inline-block; margin-right: 6px; padding: 1px 5px; font-style: normal; font-size: 11px; border: 1px solid currentColor; }
+.profile-drawer { margin: 8px 0 10px; }
+.profile-card { margin-top: 8px; padding: 8px 10px; border: 1px solid #c9b48a; }
+.align-meter { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 6px 0; font-size: 12px; }
+.align-meter i { display: block; height: 10px; background: #7dcea0; }
+.align-meter u { display: block; height: 100%; background: #c47a7a; }
 .pwr-pill.up { color: #7dcea0; }
 .pwr-pill.down { color: #c47a7a; }
 .pwr-pill.same, .pwr-pill.new { color: #c9b48a; }
@@ -9797,7 +9802,7 @@ main.retro #tip {
     const name = (n) => s2.deck.findIndex((f2) => f2.name === n);
     const solo2 = s2.team.length === 1;
     const attack = solo2 ? 0 : name("Assault");
-    const burst = solo2 ? 0 : name("Execution");
+    const burst2 = solo2 ? 0 : name("Execution");
     const heal = solo2 ? 2 : s2.team.length === 2 ? name("Shelter") : name("Recovery");
     const wall2 = solo2 ? 1 : s2.team.length === 2 ? name("Shelter") : name("Bulwark");
     const buff = s2.team.length === 2 ? name("Blessing") : name("Disrupt");
@@ -9809,7 +9814,7 @@ main.retro #tip {
       const low2 = s2.team.some((p) => p.hp / p.max < (s2.active === heal ? 0.8 : 0.42));
       const dead = s2.team.some((p) => !p.hp);
       let want = attack;
-      if (f.stagger) want = burst;
+      if (f.stagger) want = burst2;
       if (s2.time < 6 && !solo2 && s2.time > 1) want = buff;
       if (f.barrier && s2.team.length === 3) want = buff;
       if (r?.kind === "favor") {
@@ -9819,7 +9824,7 @@ main.retro #tip {
       }
       if (low2) want = heal;
       if (r?.kind === "down" && dead) want = attack;
-      if (r?.kind === "stay" && f.stagger) want = burst;
+      if (r?.kind === "stay" && f.stagger) want = burst2;
       if (danger && castTime(s2) < (solo2 ? 5 : 3.2)) want = r?.kind === "yield" ? name("Step aside") : wall2;
       if (r?.kind === "break" && breaker(s2)?.name === r.who && f.chain > 130) breakChain(s2);
       else if (s2.breakOn && f.chain > 150 && f.stability < 1 && breaker(s2)) breakChain(s2);
@@ -11047,13 +11052,14 @@ main.retro #tip {
     });
     return list;
   }
-  function stashView(items2, filter = "all", sort = "newest") {
-    return sortStash((items2 ?? []).filter((item) => matchesStash(item, filter)), sort);
+  function stashView(items2, filter = "all", sort = "newest", keep2 = null) {
+    return sortStash((items2 ?? []).filter((item) => matchesStash(item, filter) && (!keep2 || keep2(item))), sort);
   }
-  function stashControls(filter = "all", sort = "newest") {
+  function stashControls(filter = "all", sort = "newest", upgradesOnly2 = false) {
     const pills = STASH_FILTERS.map(([key2, label]) => `<button data-do="stashfilter" data-filter="${key2}" data-k="stash-${key2}" aria-pressed="${filter === key2}">${label}</button>`).join("");
+    const upgrades = `<button data-do="upgradesonly" data-k="stash-upgrades" aria-pressed="${upgradesOnly2 ? "true" : "false"}">Upgrades Only</button>`;
     const sorts = STASH_SORTS.map(([key2, label]) => `<button data-do="stashsort" data-sort="${key2}" data-k="sort-${key2}" aria-pressed="${sort === key2}">${label}</button>`).join("");
-    return `<div class="choices stash-filters">${pills}</div><div class="choices stash-sorts">${sorts}</div>`;
+    return `<div class="choices stash-filters">${pills}${upgrades}</div><div class="choices stash-sorts">${sorts}</div>`;
   }
 
   // src/optimize.js
@@ -11769,6 +11775,80 @@ main.retro #tip {
     const badge = gearPowerDelta(save2, who, item, fighterOf);
     if (!badge) return "";
     return `<i class="pwr-pill ${badge.kind}">${badge.label}</i>`;
+  }
+  function isUpgradeFor(save2, who, item, fighterOf) {
+    const badge = gearPowerDelta(save2, who, item, fighterOf);
+    return !!badge && (badge.kind === "up" || badge.kind === "new");
+  }
+
+  // src/profile.js
+  var PROFILES = {
+    ash: {
+      terrace: "Pride",
+      hook: "Held the south gate alone and would not let Pell take the watch. The town burned while the gate stood."
+    },
+    io: {
+      terrace: "Envy",
+      hook: "Rewrote the infirmary book so the chorus lived and Maren died unvisited."
+    },
+    cal: {
+      terrace: "Wrath",
+      hook: "Waited for a clean shot until the cloth hall was already quiet. The order was perfect, and late."
+    },
+    vex: {
+      terrace: "Sloth",
+      hook: "Kept the evacuation letter dry through the storm and arrived after the seam blew."
+    },
+    nia: {
+      terrace: "Avarice",
+      hook: "Emptied the second room so the ward would have only her hands, then spent the last vial on a stranger."
+    },
+    rue: {
+      terrace: "Gluttony",
+      hook: "Locked a full kitchen on the night the battle was already won. The weak died temperate."
+    },
+    len: {
+      terrace: "Lust",
+      hook: "Let three ugly chances pass so the oath would stay clean. The perfect strike came after Ivo went quiet."
+    }
+  };
+  function alignmentMeter(id, taken = []) {
+    const tree2 = TREES[id];
+    let virtue = 0;
+    let sin = 0;
+    for (const nodeId of taken ?? []) {
+      const node = tree2?.nodes.find((row) => row.id === nodeId);
+      if (node?.branch === "virtue") virtue += node.cost;
+      else if (node?.branch === "sin") sin += node.cost;
+    }
+    const spent = virtue + sin;
+    const sinPct = spent ? Math.round(sin / spent * 100) : 50;
+    const virtuePct = 100 - sinPct;
+    const lean = !spent ? "Even" : sinPct > 55 ? tree2.sin : sinPct < 45 ? tree2.virtue : "Even";
+    return { virtue, sin, spent, virtuePct, sinPct, lean, virtueName: tree2?.virtue ?? "Virtue", sinName: tree2?.sin ?? "Sin" };
+  }
+  function profileHtml(save2, id, open3 = false) {
+    const person4 = cast[id];
+    const tree2 = TREES[id];
+    const lore = PROFILES[id];
+    if (!person4 || !tree2 || !lore) return "";
+    const meter = alignmentMeter(id, save2.specs?.[id] ?? []);
+    const home = roles[person4.home]?.name ?? person4.home;
+    const second = roles[person4.second]?.name ?? person4.second;
+    return `<div class="profile-drawer">
+    <button type="button" data-do="profile" data-k="profile" aria-expanded="${open3 ? "true" : "false"}">Profile / Lore</button>
+    ${open3 ? `<div class="profile-card">
+      <p><b>${person4.name}</b> \xB7 ${lore.terrace} \xB7 ${tree2.virtue} against ${tree2.sin}</p>
+      <p class="fine">${home} and ${second}</p>
+      <p class="fine">${lore.hook}</p>
+      <div class="align-meter" role="meter" aria-label="${tree2.virtue} to ${tree2.sin} alignment" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${meter.sinPct}">
+        <span>${tree2.virtue}</span>
+        <i><u style="width:${meter.sinPct}%"></u></i>
+        <span>${tree2.sin}</span>
+      </div>
+      <p class="fine">${meter.lean} \xB7 Virtue ${meter.virtue} \xB7 Sin ${meter.sin}</p>
+    </div>` : ""}
+  </div>`;
   }
 
   // src/letters.js
@@ -13261,6 +13341,38 @@ main.retro #tip {
     return sync;
   }
 
+  // src/burst.js
+  function emptyBurst() {
+    return { open: false, damage: 0, peak: 0, last: 0 };
+  }
+  function noteBurst(state, event) {
+    const now = state ?? emptyBurst();
+    if (!event) return now;
+    if (event.type === "stagger") return { ...now, open: true, damage: 0 };
+    if (now.open && event.type === "hit" && !event.parried && (event.damage ?? 0) > 0) {
+      return { ...now, damage: now.damage + event.damage };
+    }
+    if (now.open && event.type === "surge" && (event.damage ?? 0) > 0) {
+      return { ...now, damage: now.damage + event.damage };
+    }
+    if (event.type === "recover" && now.open) {
+      return { open: false, damage: 0, peak: Math.max(now.peak, now.damage), last: now.damage };
+    }
+    return now;
+  }
+  function burstNumber(n) {
+    const value = Math.round(Number(n) || 0);
+    if (!settings.compactNumbers || Math.abs(value) < 1e3) return String(value);
+    return (value / 1e3).toFixed(1).replace(/\.0$/, "") + "k";
+  }
+  function burstReadout(chain, damage) {
+    const mult = ((chain ?? 100) / 100).toFixed(2);
+    return `STAGGER \xD7${mult} \xB7 ${burstNumber(damage ?? 0)} BURST`;
+  }
+  function burstLogLine(damage) {
+    return `Stagger burst \xB7 ${burstNumber(damage ?? 0)}`;
+  }
+
   // src/world/maps.js
   var npc2 = (id, look, extra = {}) => ({ type: "npc", id, look, ...extra });
   var foe3 = (kind, extra = {}) => ({ type: "foe", kind, ...extra });
@@ -14592,6 +14704,7 @@ main.retro #tip {
   var make = () => cfg.make ? cfg.make() : createBattle(formations);
   function reset() {
     combatFeed = [];
+    burst = emptyBurst();
     $("pop").replaceChildren();
     freeze = banner = 0;
     s = make();
@@ -14788,7 +14901,7 @@ main.retro #tip {
       fill2($("staggerFill"), f.stagger / window2);
       $("staggerBar").setAttribute("aria-valuenow", f.stagger);
       $("staggerBar").setAttribute("aria-valuemax", window2);
-      $("staggerRead").textContent = f.stagger.toFixed(1) + "s \xB7 " + (f.chain / 100).toFixed(2) + "\xD7";
+      $("staggerRead").textContent = f.stagger.toFixed(1) + "s \xB7 " + burstReadout(f.chain, burst.damage);
     }
     const lean = partyLean(s);
     const surge = s.surge ?? 0;
@@ -14944,6 +15057,7 @@ main.retro #tip {
   ${Object.values(statuses).map((v) => `<p><b>${v.name}</b> \xB7 ${v.tip}</p>`).join("")}`
   );
   var combatFeed = [];
+  var burst = emptyBurst();
   function renderLog() {
     const feed = $("logfeed");
     if (!feed) return;
@@ -15107,6 +15221,11 @@ main.retro #tip {
       const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen);
       seen = s.serial;
       for (const e of news) {
+        burst = noteBurst(burst, e);
+        if (e.type === "recover" && burst.last) {
+          combatFeed = pushLog(combatFeed, timer(e.time) + " \xB7 " + burstLogLine(burst.last));
+          if (!$("combatLog")?.hidden) renderLog();
+        }
         if (notableLog(e)) {
           combatFeed = pushLog(combatFeed, timer(e.time) + " \xB7 " + describe(e));
           if (!$("combatLog")?.hidden) renderLog();
@@ -15148,6 +15267,11 @@ main.retro #tip {
       }
       warned = wind;
       for (const e of news) {
+        burst = noteBurst(burst, e);
+        if (e.type === "recover" && burst.last) {
+          combatFeed = pushLog(combatFeed, timer(e.time) + " \xB7 " + burstLogLine(burst.last));
+          if (!$("combatLog")?.hidden) renderLog();
+        }
         if (notableLog(e)) {
           combatFeed = pushLog(combatFeed, timer(e.time) + " \xB7 " + describe(e));
           if (!$("combatLog")?.hidden) renderLog();
@@ -17311,6 +17435,8 @@ main.retro #tip {
     let inspect = null;
     let stashFilter2 = "all";
     let stashSort2 = "newest";
+    let upgradesOnly2 = false;
+    let profileOpen2 = false;
     let dummySec2 = 15;
     let dummyDepth2 = save2.depth ?? 0;
     let dummySurge2 = false;
@@ -17353,11 +17479,11 @@ main.retro #tip {
         }).join("");
         const can2 = slot && !String(slot).startsWith("loot-") ? Object.keys(save2.trunk).filter((k) => gear[k].slot === slot && canWear(who, k)) : [];
         const lootSlot = String(slot ?? "").startsWith("loot-") ? slot.slice(5) : null;
-        const spare = lootSlot ? stashView(save2.loot.filter((item) => item.slot === lootSlot && item.id !== save2.wornLoot[who]?.[lootSlot]), stashFilter2, stashSort2) : [];
+        const spare = lootSlot ? stashView(save2.loot.filter((item) => item.slot === lootSlot && item.id !== save2.wornLoot[who]?.[lootSlot]), stashFilter2, stashSort2, upgradesOnly2 ? (item) => isUpgradeFor(save2, who, item, fighter2) : null) : [];
         const diff = (k) => deltaHtml(sheetDelta(now, fighter2(save2, who, { ...worn, [slot]: k })));
         return `${people2()}<div class="split"><section><h3>${names3[who]}</h3>${rows2}${lootRows}${optimizeHtml(optimizePreview2, deltaHtml)}
         <p class="fine">HP ${now.max} \xB7 Power ${Math.round(now.attack * 100)} \xB7 Speed ${Math.round(now.charge * 100)}</p></section>
-        <section><h3>${slot ? "In the pack" : "Pick a slot"}</h3>${lootSlot ? stashControls(stashFilter2, stashSort2) : ""}${lootSlot ? spare.map((item) => {
+        <section><h3>${slot ? "In the pack" : "Pick a slot"}</h3>${lootSlot ? stashControls(stashFilter2, stashSort2, upgradesOnly2) : ""}${lootSlot ? spare.map((item) => {
           const wearer = Object.keys(save2.wornLoot ?? {}).find((id) => Object.values(save2.wornLoot[id] ?? {}).includes(item.id));
           return `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${gearPowerHtml(save2, who, item, fighter2)}${lootLine(item)}${wearer ? `<em>Worn by ${names3[wearer] ?? cast[wearer]?.name ?? wearer}</em>` : ""}${deltaHtml(compareLoot(save2, who, lootSlot, item.id, fighter2))}</button>`;
         }).join("") + (save2.wornLoot[who]?.[lootSlot] ? '<button data-do="wearloot" data-k="loot-off" class="row"><b>Take it off</b></button>' : "") + (!spare.length ? '<p class="fine">No rolled gear for this slot yet. Win fights, then visit the Forge.</p>' : "") : slot ? can2.map((k) => `<button data-do="wear" data-item="${k}" data-k="wear-${k}" class="row"><b>${gear[k].name}${save2.trunk[k] > 1 ? " \xD7" + save2.trunk[k] : ""}</b><span>${boon(gear[k])}</span>${diff(k)}</button>`).join("") + (worn[slot] && slot !== "hand" ? '<button data-do="wear" data-k="off" class="row"><b>Take it off</b></button>' : "") + (!can2.length ? '<p class="fine">Nothing else that fits here.</p>' : "") : ""}</section></div>`;
@@ -17372,7 +17498,7 @@ main.retro #tip {
           return `<button data-do="spec" data-node="${n.id}" data-k="spec-${n.id}" class="row ${on ? "on" : ""}" ${ready2 || on ? "" : "disabled"}><b>${n.name}</b><span>${n.tip} \xB7 ${n.cost} pt${n.req.length ? " \xB7 needs " + n.req.map((id) => tree2.nodes.find((x) => x.id === id).name).join(", ") : ""}</span></button>`;
         }).join("");
         const carried2 = carried(save2, who);
-        return `${people2()}<p class="lead">${names3[who]} \xB7 ${tree2.virtue} against ${tree2.sin}. ${left} of ${specCap2(save2, who)} points left. Respec is free.</p>
+        return `${people2()}${profileHtml(save2, who, profileOpen2)}<p class="lead">${names3[who]} \xB7 ${tree2.virtue} against ${tree2.sin}. ${left} of ${specCap2(save2, who)} points left. Respec is free.</p>
         ${specPresetHtml()}
         <div class="split"><section>${branch("virtue", tree2.virtue)}${branch("feat", "Cross-role feats")}</section>
         <section>${branch("sin", tree2.sin)}
@@ -17383,7 +17509,7 @@ main.retro #tip {
         </section></div>`;
       },
       forge() {
-        const bag = stashView(save2.loot ?? [], stashFilter2, stashSort2);
+        const bag = stashView(save2.loot ?? [], stashFilter2, stashSort2, upgradesOnly2 ? (item) => isUpgradeFor(save2, who, item, fighter2) : null);
         const looking2 = bag.find((item) => item.id === inspect);
         const bulk = BULK_RARITIES.map((rarity) => {
           const plan = bulkSalvagePlan(save2, rarity);
@@ -17395,7 +17521,7 @@ main.retro #tip {
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
-        ${stashControls(stashFilter2, stashSort2)}
+        ${stashControls(stashFilter2, stashSort2, upgradesOnly2)}
         ${looking2 ? `<p class="fine">If ${names3[who]} wears ${looking2.name}: ${deltaHtml(compareLoot(save2, who, looking2.slot, looking2.id, fighter2)) || "no change"}</p>` : ""}
         ${bag.map((item) => {
           const reroll = rerollPrice(item);
@@ -17470,6 +17596,7 @@ main.retro #tip {
         const row = (k, v) => `<div class="stat"><b>${k}</b><span></span><span>${v}</span></div>`;
         return `${people2()}<div class="split"><section>
         <h3>${names3[who]} build</h3>
+        ${profileHtml(save2, who, profileOpen2)}
         ${synergyChipsHtml(save2, who)}
         ${row("HP", sheet2.hp)}
         ${row("ATK", sheet2.atk.toFixed(3) + "\xD7")}
@@ -17583,6 +17710,12 @@ main.retro #tip {
         },
         stashsort: (b2) => {
           stashSort2 = b2.dataset.sort;
+        },
+        upgradesonly: () => {
+          upgradesOnly2 = !upgradesOnly2;
+        },
+        profile: () => {
+          profileOpen2 = !profileOpen2;
         },
         who: (b2) => {
           who = b2.dataset.id;
@@ -18218,7 +18351,7 @@ main.retro #tip {
       if (t.id === "cal") return true;
       return false;
     }
-    const burst = (x, y, color2, n = 12, reach = 18, extra = {}) => fx.push({ x: x * T + 8, y: y * T + 8, color: color2, n, reach, start: now, life: 0.55, seed: Math.floor(now * 977), ...extra });
+    const burst2 = (x, y, color2, n = 12, reach = 18, extra = {}) => fx.push({ x: x * T + 8, y: y * T + 8, color: color2, n, reach, start: now, life: 0.55, seed: Math.floor(now * 977), ...extra });
     function face(who) {
       const el = $2(".box canvas"), p = el.getContext("2d");
       p.imageSmoothingEnabled = false;
@@ -18388,7 +18521,7 @@ main.retro #tip {
       give(save2, item, n);
       const big = !!(gear[item] || embers[item]);
       play(big ? "great" : "item");
-      burst(...save2.at, embers[item]?.color ?? "#ffcf65", 14, 24, { rise: 14 });
+      burst2(...save2.at, embers[item]?.color ?? "#ffcf65", 14, 24, { rise: 14 });
       const tail = embers[item] ? `An ember: ${embers[item].name}. ${embers[item].tip} ${names2[save2.embers[item]]} carries it.` : gear[item] ? `${nameOf(item)}. ${gear[item].tip ?? ""}` : `${nameOf(item)}${n > 1 ? " \xD7" + n : ""}. ${items[item].tip}`;
       await say2("none", [tail]);
       if (gear[item]) {
@@ -18575,7 +18708,7 @@ main.retro #tip {
         rest(save2);
         save2.lamp = { map: room.id, at: [...save2.at] };
         play("save");
-        burst(t.x, t.y, "#ffcf65", 20, 34, { rise: 20, life: 0.9 });
+        burst2(t.x, t.y, "#ffcf65", 20, 34, { rise: 20, life: 0.9 });
         if (!f()["met-lamp"]) {
           f()["met-lamp"] = true;
           await say2("none", ["A lamp. Resting here heals everyone, fills Grace and saves. If you fall, you wake at the last one you lit. Whatever you fought nearby will be back too."]);
@@ -18589,7 +18722,7 @@ main.retro #tip {
         if (f()[t.id]) return;
         f()[t.id] = true;
         play("open");
-        burst(t.x, t.y, "#ffcf65", 12, 20, { rise: 12 });
+        burst2(t.x, t.y, "#ffcf65", 12, 20, { rise: 12 });
         await wait2(320);
         await got(t.item, t.n);
         return keep2();
@@ -18608,7 +18741,7 @@ main.retro #tip {
         else if (t.coins) {
           save2.coins += t.coins;
           play("coin");
-          burst(t.x, t.y, "#ffcf65", 10, 16, { rise: 14 });
+          burst2(t.x, t.y, "#ffcf65", 10, 16, { rise: 14 });
           toast(`${t.coins} coins.`);
         } else toast("Dust, and a button.");
         hud();
@@ -18617,7 +18750,7 @@ main.retro #tip {
       if (t.type === "herb") {
         f()[t.id] = true;
         play("item");
-        burst(t.x, t.y, "#7fd0a0", 10, 16);
+        burst2(t.x, t.y, "#7fd0a0", 10, 16);
         give(save2, "samphire");
         await say2("none", [`Salt samphire. That makes ${save2.bag.samphire}.`]);
         return keep2();
@@ -18691,7 +18824,7 @@ main.retro #tip {
       save2.grace -= p.cost;
       hud();
       const t = did.thing;
-      burst(t.x, t.y, p.color, 16, 22);
+      burst2(t.x, t.y, p.color, 16, 22);
       if (name === "bear") {
         play("push");
         slide(t, [before2[0] * T + dirs[save2.face][0] * T, before2[1] * T + dirs[save2.face][1] * T], 0.24);
@@ -18706,7 +18839,7 @@ main.retro #tip {
         play("grow");
         busy++;
         for (let i = 0; i < 4; i++) {
-          burst(t.x, t.y - i, "#9be88a", 10, 16);
+          burst2(t.x, t.y - i, "#9be88a", 10, 16);
           await wait2(150);
         }
         baked = bake(room);
@@ -18769,9 +18902,9 @@ main.retro #tip {
         slide(t2, [save2.at[0] * T, save2.at[1] * T], r.fell ? 0.4 : 0.26);
         if (r.sank) {
           play("splash");
-          burst(t2.x, t2.y, "#a9dcd8", 18, 24, { rise: 10 });
+          burst2(t2.x, t2.y, "#a9dcd8", 18, 24, { rise: 10 });
           baked = bake(room);
-        } else if (r.fell) setTimeout(() => alive && (play("break"), jolt = now + 0.2, burst(t2.x, t2.y, "#b9b2c0", 12, 20)), 330);
+        } else if (r.fell) setTimeout(() => alive && (play("break"), jolt = now + 0.2, burst2(t2.x, t2.y, "#b9b2c0", 12, 20)), 330);
         f()["pushed"] = true;
       }
       mark();
@@ -19240,6 +19373,8 @@ main.retro #tip {
   var dummyReport = null;
   var stashFilter = "all";
   var stashSort = "newest";
+  var upgradesOnly = false;
+  var profileOpen = false;
   var esc3 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
   var dummyBaseline2 = null;
   var dummyShootout2 = null;
@@ -20114,6 +20249,14 @@ main.retro #tip {
           stashSort = el.dataset.sort;
           party2(back, id);
         },
+        upgradesonly: () => {
+          upgradesOnly = !upgradesOnly;
+          party2(back, id);
+        },
+        profile: () => {
+          profileOpen = !profileOpen;
+          party2(back, id);
+        },
         who: (el) => party2(back, el.dataset.id),
         field: (el) => {
           const id2 = el.dataset.id;
@@ -20441,7 +20584,7 @@ main.retro #tip {
     const worn = save.wornLoot?.[id] ?? {};
     const lootRows = Object.entries(SLOTS).map(([slot, name]) => {
       const item = (save.loot ?? []).find((x) => x.id === worn[slot]);
-      const spare = stashView((save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]), stashFilter, stashSort);
+      const spare = stashView((save.loot ?? []).filter((x) => x.slot === slot && x.id !== worn[slot]), stashFilter, stashSort, upgradesOnly ? (x) => isUpgradeFor(save, id, x, fighter) : null);
       return `<div class="loot-slot"><b>${name}</b> ${item ? (item.locked ? "\u2605 " : "") + item.name + " \xB7 " + RARITY[item.rarity].name : "Nothing"}
         ${spare.map(
         (x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${gearPowerHtml(save, id, x, fighter)}${x.locked ? "\u2605 " : ""}${x.name}${(() => {
@@ -20451,7 +20594,7 @@ main.retro #tip {
       ).join("")}
         ${item ? `<button data-do="wearloot" data-slot="${slot}">Take off</button>` : ""}</div>`;
     }).join("");
-    const forge = stashView(save.loot ?? [], stashFilter, stashSort).map((item) => {
+    const forge = stashView(save.loot ?? [], stashFilter, stashSort, upgradesOnly ? (x) => isUpgradeFor(save, id, x, fighter) : null).map((item) => {
       const reroll = rerollPrice(item);
       const up = upgradeCost(item);
       const temper = temperCost(item);
@@ -20487,6 +20630,7 @@ main.retro #tip {
       ${pack2 ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ""}</div>`;
     }).join("");
     return `<h3>Build sheet</h3>
+    ${profileHtml(save, id, profileOpen)}
     ${synergyChipsHtml(save, id)}
     <p class="fine">HP ${sheet2.hp} \xB7 ATK ${sheet2.atk.toFixed(3)}\xD7 \xB7 ATB ${sheet2.chargePerSec.toFixed(3)}/s \xB7 Chain ${pct3(sheet2.chain)} \xB7 Hold +${sheet2.hold.toFixed(2)}s \xB7 Stagger +${sheet2.stagger.toFixed(1)}s \xB7 Regen ${sheet2.regen}/s \xB7 ${sheet2.calm ? "Jam immune" : "Can be Jammed"}${sheet2.overheal ? " \xB7 Overheal builds chain" : ""}</p>
     <p class="fine">${Object.entries(sheet2.fit).map(([r, v]) => `${r} ${pct3(v)}`).join(" \xB7 ")}</p>
@@ -20528,10 +20672,10 @@ main.retro #tip {
     ${specPresetHtml()}
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
-    <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
+    <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort, upgradesOnly)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
     ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
-    ${stashControls(stashFilter, stashSort)}
+    ${stashControls(stashFilter, stashSort, upgradesOnly)}
     <div class="choices">${bulk}</div>
     <p class="fine">${Object.entries(save.runes ?? {}).map(([id2, n]) => `${runeName(id2)} \xD7${n}`).join(" \xB7 ") || "No loose Runes."} ${fuseHtml(save)}</p>
     <h3>Auto-salvage</h3>

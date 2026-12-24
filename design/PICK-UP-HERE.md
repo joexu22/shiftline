@@ -1,17 +1,17 @@
 # Shiftline: pick up here
 
-Written 2026-12-24. Story work is paused. The systems sprint through Milestone 40 is in `design/BUILD-SYSTEMS.md`.
+Written 2026-12-24. Story work is paused. The systems sprint through Milestone 41 is in `design/BUILD-SYSTEMS.md`.
 
 ## Morning briefing
 
 The climb and New journey share one RPG save. Depth 0 with empty gear and empty specs still matches the original fights. `src/combat.js` stays deterministic. Playtest writes only `shiftline-playtest-*` keys.
 
-Milestones 1–40, in short:
+Milestones 1–41, in short:
 
 1–10 specs, loot, unified save, deltas, showcases, Forge grades, decks, Codex, Gauntlet, dummy compare
 11–20 Mastery, Runes, dummy A/B, item power, batch Forge, bench XP, pause, trials, roster, Surge
 21–30 stash filters, comps, Sovereign, shootouts, pity, rematch, slots, forecasts, Phase 2, grades, jump, presets, build URLs
-31–40 contribution bars, keybind footer, Next Mastery, victory spacing, Phase 2 tick, power pills, profile drawer, stagger burst, Upgrades Only, climb bests, Personal Bests, Salvage Downgrades, dummy profiles, trial seeds, hotkey guards, slot Rename/Clone/Delete, danger-cast counter pill, battle-engine barrel, paradigm role pills, Saltfoot campaign pill, Victory level-up strip, Auto-Socket Best, Bestiary hunter log, deck role coverage, Pinned Hunt, tactical pause banner, roster attention strip, hunt-target auto-lock
+31–41 contribution bars, keybind footer, Next Mastery, victory spacing, Phase 2 tick, power pills, profile drawer, stagger burst, Upgrades Only, climb bests, Personal Bests, Salvage Downgrades, dummy profiles, trial seeds, hotkey guards, slot Rename/Clone/Delete, danger-cast counter pill, battle-engine barrel, paradigm role pills, Saltfoot campaign pill, Victory level-up strip, Auto-Socket Best, Bestiary hunter log, deck role coverage, Pinned Hunt, tactical pause banner, roster attention strip, hunt-target auto-lock, Relic Shop instant equip, Copy Summary, Inspect danger-cast cadence
 
 How to jump:
 
@@ -30,6 +30,9 @@ How to jump:
 - Combat: Space pause shows the PAUSED action banner
 - Party Matrix: seven-character attention strip with Spec, Socket, and Ascend flags
 - Hunt: a matching Victory or Relic drop is auto-locked and marked HUNT TARGET FOUND
+- Relic Shop: a Weapon, Armor, Charm, or Mythic pull shows Best Upgrade and Equip on [Name]
+- Build Sheet: Copy Summary copies a plain-text card with party, power, sets, paradigms, dummy DPS, and the SL1 code
+- Inspect: Climb Map and combat Inspect show danger-cast cadence, Phase 2 cadence at Depth 1+, and the counter tip
 
 `npm test` and `npm run build`. Local preview is `npm run preview`.
 

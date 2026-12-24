@@ -1459,6 +1459,28 @@ select {
   color: #ffebc1;
   font-weight: 700;
   pointer-events: none;
+  animation: bannerFade 0.2s ease-out;
+}
+@keyframes bannerFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.shop-upgrade {
+  display: block;
+  margin: 4px 0;
+  font-weight: 800;
+  color: #1f7a52;
+}
+.shop-pull {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+}
+.shop-pull .shop-upgrade,
+.shop-pull .hunt-found {
+  flex-basis: 100%;
 }
 #chainBox.pop {
   animation: gaugePop 0.35s ease-out;
@@ -1508,12 +1530,23 @@ main.danger-cast #cast.danger {
   #cast.danger,
   main.danger-cast #cast.danger,
   #chainBox.pop,
-  #pop .letter {
+  #pop .letter,
+  #shiftBanner {
     animation: none !important;
   }
   #flash {
     display: none;
   }
+}
+html.reduce-motion #cast.danger,
+html.reduce-motion main.danger-cast #cast.danger,
+html.reduce-motion #chainBox.pop,
+html.reduce-motion #pop .letter,
+html.reduce-motion #shiftBanner {
+  animation: none !important;
+}
+html.reduce-motion #flash {
+  display: none;
 }
 #pop .letter {
   max-height: 92px;
@@ -7901,6 +7934,13 @@ main.retro #tip {
       (formation) => formation && typeof formation.name === "string" && cleanDeckName(formation.name, "") && Array.isArray(formation.roles) && formation.roles.length === ids.length && formation.roles.every((role3) => typeof role3 === "string" && Object.hasOwn(roles, role3))
     );
   }
+  function namedDeck(deck2) {
+    return deck2.map((formation) => ({
+      ...formation,
+      name: formation.custom ? cleanDeckName(formation.name) : paradigmName(formation.roles),
+      roles: [...formation.roles]
+    }));
+  }
   function deckStartOf(save2, ids) {
     const start = save2?.deckStart?.[ids.join("-")];
     const deck2 = defaultDeck(ids);
@@ -11414,6 +11454,30 @@ main.retro #tip {
     return `<div class="hunting-pill"><b>Hunting</b> ${target.name} \xB7 ${target.source} <button data-do="huntjump">Jump</button> <button data-do="huntclear">Clear</button></div>`;
   }
 
+  // src/counterhint.js
+  var PILL = {
+    gate: "Counter: Learn the verb",
+    pride: "Counter: Shift SEN / Guard",
+    envy: "Counter: Favor the lead",
+    wrath: "Counter: Break with RAV",
+    sloth: "Counter: Shift, leave a slot",
+    greed: "Counter: Hold the revive",
+    gluttony: "Counter: Stay on offense",
+    lust: "Counter: Spend a flawed hit",
+    warden: "Counter: Shift SEN / Guard",
+    sovereign: "Counter: Stagger, then Surge"
+  };
+  function dangerCounterHint(enemyName = "", title2 = "") {
+    const needle = `${enemyName} ${title2}`.toLowerCase();
+    for (const stop of stops) {
+      const names3 = [stop.name, stop.key, ...stop.nodes.flatMap((node) => [node.title, node.enemy?.name])].filter(Boolean).map((text) => String(text).toLowerCase());
+      if (names3.some((name) => needle.includes(name))) return PILL[stop.key] ?? "Counter: Shift and brace";
+    }
+    if (/sovereign/.test(needle)) return PILL.sovereign;
+    if (/warden/.test(needle)) return PILL.warden;
+    return "Counter: Shift and brace";
+  }
+
   // src/codex.js
   var CODEX_TABS = [
     ["uniques", "Mythic Uniques"],
@@ -11473,11 +11537,41 @@ main.retro #tip {
       xp: depthXp(10, depth) / 10
     };
   }
+  function moveEntries(enemy) {
+    const moves = enemy?.moves;
+    if (Array.isArray(moves)) return moves.map((move3, i) => [String(i), move3]);
+    return Object.entries(moves ?? {});
+  }
+  function tightenedTime(time) {
+    return Math.max(1.2, Math.round((time ?? 4) * 0.82 * 10) / 10);
+  }
+  function dangerCadence(enemy, depth = 0) {
+    const rows2 = [];
+    for (const [key2, move3] of moveEntries(enemy)) {
+      if (!move3 || !(move3.danger || move3.marked) || String(key2).endsWith("2")) continue;
+      const phase2Move = enemy?.moves?.[key2 + "2"];
+      const showPhase2 = (depth | 0) >= 1 && !!(enemy?.phase2 || phase2Move);
+      rows2.push({
+        name: move3.name,
+        time: move3.time ?? 0,
+        phase2Time: showPhase2 ? phase2Move?.time ?? tightenedTime(move3.time) : null
+      });
+    }
+    return rows2;
+  }
   function inspectHtml(enemy, depth = 0) {
     const affixes = (enemy.affixes ?? []).map((affix) => `${affix.name}: ${affix.tip}`).join(" \xB7 ") || "No enemy affixes";
+    const cadence = dangerCadence(enemy, depth);
+    const cadenceLine = cadence.length ? cadence.map((row) => {
+      const base = `${row.name} every ${Number(row.time).toFixed(1)}s`;
+      return row.phase2Time != null ? `${base} \xB7 Phase 2 every ${Number(row.phase2Time).toFixed(1)}s` : base;
+    }).join(" \xB7 ") : "none marked";
+    const counter = dangerTells(enemy).length ? dangerCounterHint(enemy.name) : "";
     return `<p><b>${enemy.name}</b> \xB7 Depth ${depth}</p>
     <p>HP ${enemy.max} \xB7 Power \xD7${depthPower(depth).toFixed(2)} \xB7 Stagger at ${enemy.threshold ?? 200}% \xB7 Stagger lasts ${enemy.stagger ?? 9}s</p>
     <p>Danger casts: ${dangerTells(enemy).join(", ") || "none marked"}</p>
+    <p>Danger cadence: ${cadenceLine}</p>
+    ${counter ? `<p>${counter}</p>` : ""}
     <p>${affixes}</p>
     ${enemy.phase2 ? "<p>Phase 2 at 50% HP: tighter danger-cast cadence and Ember Surge.</p>" : ""}`;
   }
@@ -12185,6 +12279,37 @@ main.retro #tip {
     const pity = Math.max(0, Math.min(4, save2.mythicPity | 0));
     return `Mythic pity ${pity}/5. The fifth Mystery Relic roll is a Mythic.`;
   }
+  function shopBestUpgrade(save2, item, fighterOf, nameOf2 = (id) => id) {
+    if (!item?.slot || !fighterOf) return null;
+    const pick2 = bestWearer(save2, item, fighterOf);
+    if (!pick2) return null;
+    const pwr = gearPowerDelta(save2, pick2.id, item, fighterOf);
+    const name = nameOf2(pick2.id);
+    const amount = pwr?.kind === "new" ? "NEW" : pwr?.label ?? "no change";
+    const worn = Object.values(save2.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id));
+    return {
+      id: pick2.id,
+      name,
+      upgrade: !!pick2.upgrade && !worn,
+      worn,
+      pwr,
+      label: worn ? "Equipped" : pick2.upgrade ? `Best Upgrade: ${name} ${amount}` : "Best Upgrade: none"
+    };
+  }
+  function shopPullHtml(save2, item, fighterOf, nameOf2 = (id) => id) {
+    if (!item?.slot) return "";
+    const rec = shopBestUpgrade(save2, item, fighterOf, nameOf2);
+    const sockets = socketCount(item);
+    const hunt = huntMatch(save2, item) ? '<span class="hunt-found">HUNT TARGET FOUND</span>' : "";
+    const who = rec?.id ?? "";
+    const equipLabel = rec?.worn ? "Equipped" : rec?.name ? `Equip on ${rec.name}` : "Equip";
+    return `<div class="loot-card shop-pull ${itemMarks(item).className}">${hunt}${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.name}</b>
+    <span>${RARITY[item.rarity].name} \xB7 ${sockets} socket${sockets === 1 ? "" : "s"}</span>
+    ${rec ? `<span class="shop-upgrade">${rec.label}</span>` : ""}
+    <button data-do="shopequip" data-item="${item.id}" data-who="${who}" ${rec?.upgrade ? "" : "disabled"}>${equipLabel}</button>
+    <button data-do="shoplock" data-item="${item.id}">${item.locked ? "Unlock" : "Lock"}</button>
+    <button data-do="shopsalvage" data-item="${item.id}" ${item.locked || rec?.worn ? "disabled" : ""}>Salvage</button></div>`;
+  }
 
   // src/codes.js
   var PREFIX = "SL1.";
@@ -12270,6 +12395,34 @@ main.retro #tip {
     save2.deckStart ??= {};
     for (const [key2, start] of Object.entries(raw.deckStart ?? {})) if (Number.isInteger(start)) save2.deckStart[key2] = start;
     return { ok: true, preview: previewBuildCode(code) };
+  }
+  function buildTextSummary(save2, fighterOf, dummyReport2 = null, nameOf2) {
+    const ids = save2?.party ?? [];
+    const label = nameOf2 ?? ((id) => cast[id]?.name ?? id);
+    const party3 = ids.map((id) => {
+      const fighter3 = fighterOf?.(save2, id) ?? {};
+      const stars = save2.ascend?.[id] ?? fighter3.ascend ?? 0;
+      return `${label(id)} Lv ${fighter3.level ?? 1}${stars ? " \u2605" + stars : ""}`;
+    }).join(" \xB7 ");
+    const power2 = ids.reduce((n, id) => n + Math.round((fighterOf?.(save2, id)?.attack ?? 1) * 100), 0);
+    const worn = ids.flatMap(
+      (id) => ["weapon", "armor", "relic"].map((slot) => (save2.loot ?? []).find((item) => item.id === save2.wornLoot?.[id]?.[slot])).filter(Boolean)
+    );
+    const sets = [...new Set(worn.map((item) => item.set).filter(Boolean))].map((key2) => SETS[key2]?.name ?? key2);
+    const mythics = [...new Set(worn.filter((item) => item.rarity === "mythic" || item.unique).map((item) => item.name))];
+    const paradigms = ids.length === 3 ? namedDeck(deckFor(save2, ids)).map((row) => row.name) : [];
+    const dps = dummyReport2?.dps ?? (save2.records?.dummyDps || save2.mastery?.dummyDps || 0);
+    const dummyLine = dps ? `Target Dummy: ${dps} DPS${dummyReport2 ? ` \xB7 ${dummyReport2.seconds}s \xB7 Depth ${dummyReport2.depth}` : ""}` : "";
+    return [
+      "Shiftline Build",
+      `Party: ${party3 || "none"}`,
+      `Total Power: ${power2}`,
+      `Sets: ${sets.join(", ") || "none"}`,
+      `Mythics: ${mythics.join(", ") || "none"}`,
+      `Paradigms: ${paradigms.join(", ") || "none"}`,
+      dummyLine,
+      exportBuildCode(save2)
+    ].filter(Boolean).join("\n");
   }
   function exportSaveJson(save2) {
     return JSON.stringify(save2);
@@ -13842,30 +13995,6 @@ main.retro #tip {
     };
     sync.now = () => ({ src: track.src.slice(0, 200), playing: !track.paused, at: track.currentTime });
     return sync;
-  }
-
-  // src/counterhint.js
-  var PILL = {
-    gate: "Counter: Learn the verb",
-    pride: "Counter: Shift SEN / Guard",
-    envy: "Counter: Favor the lead",
-    wrath: "Counter: Break with RAV",
-    sloth: "Counter: Shift, leave a slot",
-    greed: "Counter: Hold the revive",
-    gluttony: "Counter: Stay on offense",
-    lust: "Counter: Spend a flawed hit",
-    warden: "Counter: Shift SEN / Guard",
-    sovereign: "Counter: Stagger, then Surge"
-  };
-  function dangerCounterHint(enemyName = "", title2 = "") {
-    const needle = `${enemyName} ${title2}`.toLowerCase();
-    for (const stop of stops) {
-      const names3 = [stop.name, stop.key, ...stop.nodes.flatMap((node) => [node.title, node.enemy?.name])].filter(Boolean).map((text) => String(text).toLowerCase());
-      if (names3.some((name) => needle.includes(name))) return PILL[stop.key] ?? "Counter: Shift and brace";
-    }
-    if (/sovereign/.test(needle)) return PILL.sovereign;
-    if (/warden/.test(needle)) return PILL.warden;
-    return "Counter: Shift and brace";
   }
 
   // src/world/maps.js
@@ -17899,7 +18028,7 @@ main.retro #tip {
       <button data-do="saveloadout" data-slot="${i}" data-k="save-loadout-${i}">Save</button>
       ${pack2 ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
       <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ""}</div>`;
-  }).join("") + `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Export build code</button> <button data-do="copybuildurl" data-k="copy-build-url">Copy Build URL</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
+  }).join("") + `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Copy SL1 Code</button> <button data-do="copybuildurl" data-k="copy-build-url">Copy Build URL</button> <button data-do="copysummary" data-k="copy-summary">Copy Summary</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
    <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>${buildNote ? `<p class="fine">${buildNote}</p>` : ""}`;
   function live(el, render2, on, keep2 = null) {
     let resetScroll = false;
@@ -17964,6 +18093,7 @@ main.retro #tip {
     let optimizeGoal2 = "power";
     let optimizePreview2 = null;
     let relicNote2 = "";
+    let relicPull2 = null;
     let saveDraft = "";
     let saveNote = "";
     const person4 = (id, extra = "") => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? "on" : ""}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names3[id]}</span>${extra}</button>`;
@@ -18079,7 +18209,8 @@ main.retro #tip {
         <p class="fine">${pityLine(save2)}</p>
         <div class="who">${ware("pouch")}${ware("token")}${ware("runepouch")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
         <button data-do="craftmythic" data-k="craft-mythic" ${(save2.shards ?? 0) < 16 || (save2.setTokens ?? 0) < 1 ? "disabled" : ""}>Forge Undiscovered Mythic \xB7 16 shards + 1 set token</button>
-        ${relicNote2 ? `<p class="fine">${relicNote2}</p>` : ""}`;
+        ${relicNote2 ? `<p class="fine">${relicNote2}</p>` : ""}
+        ${relicPull2 ? shopPullHtml(save2, (save2.loot ?? []).find((item) => item.id === relicPull2), fighter2, (id) => names3[id]) : ""}`;
       },
       guide() {
         return guideHtml();
@@ -18323,7 +18454,9 @@ main.retro #tip {
         },
         exportbuild: () => {
           buildDraft = exportBuildCode(save2);
-          buildNote = "Build code ready to copy.";
+          navigator.clipboard?.writeText(buildDraft)?.catch?.(() => {
+          });
+          buildNote = "SL1 code ready to copy.";
         },
         copybuildurl: () => {
           buildDraft = exportBuildCode(save2);
@@ -18331,6 +18464,12 @@ main.retro #tip {
           navigator.clipboard?.writeText(link)?.catch?.(() => {
           });
           buildNote = "Build URL ready to copy.";
+        },
+        copysummary: () => {
+          buildDraft = buildTextSummary(save2, fighter2, dummyReport2, (id) => names3[id]);
+          navigator.clipboard?.writeText(buildDraft)?.catch?.(() => {
+          });
+          buildNote = "Build summary ready to copy.";
         },
         previewbuild: () => {
           buildDraft = el.querySelector("[data-build-code]")?.value ?? buildDraft;
@@ -18404,6 +18543,7 @@ main.retro #tip {
             const locked = lockHuntDrop(save2, made.item);
             save2.loot = locked.save.loot;
             made.item = locked.item;
+            relicPull2 = made.item.id;
           }
           relicNote2 = made.ok ? made.text + (made.item ? itemMarks(made.item).html : "") + (made.item && huntMatch(save2, made.item) ? " \xB7 HUNT TARGET FOUND" : "") : made.reason;
           ctx2.changed();
@@ -18419,10 +18559,32 @@ main.retro #tip {
             const locked = lockHuntDrop(save2, bought.item);
             save2.loot = locked.save.loot;
             bought.item = locked.item;
+            relicPull2 = bought.item.id;
+          } else if (bought.ok) {
+            relicPull2 = null;
           }
           relicNote2 = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") + (bought.item && huntMatch(save2, bought.item) ? " \xB7 HUNT TARGET FOUND" : "") : bought.reason;
           ctx2.changed();
           return bought.ok ? "coin" : false;
+        },
+        shopequip: (b2) => {
+          const item = (save2.loot ?? []).find((piece) => piece.id === b2.dataset.item);
+          const ok = item && b2.dataset.who && wearLoot2(save2, b2.dataset.who, item.slot, item.id);
+          ctx2.changed();
+          return ok ? "effect" : false;
+        },
+        shoplock: (b2) => {
+          const ok = lockLoot2(save2, b2.dataset.item);
+          ctx2.changed();
+          return ok ? "ui" : false;
+        },
+        shopsalvage: (b2) => {
+          const item = (save2.loot ?? []).find((piece) => piece.id === b2.dataset.item);
+          if (!allowSalvage(item)) return false;
+          const ok = salvageLoot2(save2, b2.dataset.item);
+          if (ok && relicPull2 === b2.dataset.item) relicPull2 = null;
+          ctx2.changed();
+          return ok ? "coin" : false;
         },
         claimrequest: (b2) => {
           const ok = claimRequest(save2, b2.dataset.request);
@@ -20773,6 +20935,11 @@ main.retro #tip {
   var optimizeGoal = "power";
   var optimizePreview = null;
   var relicNote = "";
+  var relicPull = null;
+  function shopPullCard() {
+    const item = relicPull ? save.loot.find((piece) => piece.id === relicPull) : null;
+    return item ? shopPullHtml(save, item, fighter, (id) => cast[id].name) : "";
+  }
   function codex(back) {
     show(
       "party",
@@ -20839,7 +21006,8 @@ main.retro #tip {
     <p class="fine">${pityLine(save)}</p>
     <div class="choices">${ware("pouch")}${ware("token")}${ware("runepouch")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
     <button data-do="craftmythic" ${(save.shards ?? 0) < 16 || (save.setTokens ?? 0) < 1 ? "disabled" : ""}>Forge Undiscovered Mythic \xB7 16 shards + 1 set token</button>
-    ${relicNote ? `<p class="fine">${relicNote}</p>` : ""}</div>`,
+    ${relicNote ? `<p class="fine">${relicNote}</p>` : ""}
+    ${shopPullCard()}</div>`,
       {
         back,
         craftmythic: () => {
@@ -20849,6 +21017,7 @@ main.retro #tip {
             const locked = lockHuntDrop(next, made.item);
             Object.assign(next, locked.save);
             made.item = locked.item;
+            relicPull = made.item.id;
           }
           relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : "") + (made.item && huntMatch(next, made.item) ? " \xB7 HUNT TARGET FOUND" : "") : made.reason;
           if (made.ok) store(next);
@@ -20861,9 +21030,31 @@ main.retro #tip {
             const locked = lockHuntDrop(next, bought.item);
             Object.assign(next, locked.save);
             bought.item = locked.item;
+            relicPull = bought.item.id;
+          } else if (bought.ok) {
+            relicPull = null;
           }
           relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") + (bought.item && huntMatch(next, bought.item) ? " \xB7 HUNT TARGET FOUND" : "") : bought.reason;
           if (bought.ok) store(next);
+          relics(back);
+        },
+        shopequip: (el) => {
+          const item = save.loot.find((piece) => piece.id === el.dataset.item);
+          if (item && el.dataset.who) store(wearLoot(save, el.dataset.who, item.slot, item.id));
+          relics(back);
+        },
+        shoplock: (el) => {
+          store(lockLoot(save, el.dataset.item));
+          relics(back);
+        },
+        shopsalvage: (el) => {
+          const item = save.loot.find((piece) => piece.id === el.dataset.item);
+          if (!allowSalvage(item)) return;
+          const next = salvageLoot(save, el.dataset.item);
+          if (next !== save) {
+            store(next);
+            if (relicPull === el.dataset.item) relicPull = null;
+          }
           relics(back);
         }
       },
@@ -21160,7 +21351,9 @@ main.retro #tip {
         codex: () => codex(() => party2(back, id)),
         exportbuild: () => {
           buildDraft2 = exportBuildCode(save);
-          buildNote2 = "Build code ready to copy.";
+          navigator.clipboard?.writeText(buildDraft2)?.catch?.(() => {
+          });
+          buildNote2 = "SL1 code ready to copy.";
           party2(back, id);
         },
         copybuildurl: () => {
@@ -21169,6 +21362,13 @@ main.retro #tip {
           navigator.clipboard?.writeText(link)?.catch?.(() => {
           });
           buildNote2 = "Build URL ready to copy.";
+          party2(back, id);
+        },
+        copysummary: () => {
+          buildDraft2 = buildTextSummary(save, fighter, dummyReport, (who) => cast[who].name);
+          navigator.clipboard?.writeText(buildDraft2)?.catch?.(() => {
+          });
+          buildNote2 = "Build summary ready to copy.";
           party2(back, id);
         },
         previewbuild: () => {
@@ -21386,7 +21586,7 @@ main.retro #tip {
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ""}
     <h3>Loadouts</h3>${loadouts}
     <h3>Build code</h3>
-    <p class="fine"><button data-do="exportbuild">Export build code</button> <button data-do="copybuildurl">Copy Build URL</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
+    <p class="fine"><button data-do="exportbuild">Copy SL1 Code</button> <button data-do="copybuildurl">Copy Build URL</button> <button data-do="copysummary">Copy Summary</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
     <textarea data-build-code rows="3" aria-label="Build code">${buildDraft2}</textarea>
     ${buildNote2 ? `<p class="fine">${buildNote2}</p>` : ""}
     <h3>Recent runs</h3>

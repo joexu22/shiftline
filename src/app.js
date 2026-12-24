@@ -91,9 +91,9 @@ import { allocateSpecs, specPresetHtml } from './specpreset.js'
 import { loadoutDelta, loadoutDeltaHtml } from './loadoutdelta.js'
 import { noteSession, resetSession, sessionHtml } from './session.js'
 import { lootCardHtml } from './quickloot.js'
-import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from './shop.js'
+import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost, shopPullHtml } from './shop.js'
 import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
-import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson, parseBuildQuery, buildShareUrl } from './codes.js'
+import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson, parseBuildQuery, buildShareUrl, buildTextSummary } from './codes.js'
 import { victoryCue } from './sfx.js'
 import { contributionHtml } from './contrib.js'
 import { nextMastery, nextMasteryHtml } from './mastery.js'
@@ -912,6 +912,11 @@ let codexQuery = ''
 let optimizeGoal = 'power'
 let optimizePreview = null
 let relicNote = ''
+let relicPull = null
+function shopPullCard() {
+  const item = relicPull ? save.loot.find((piece) => piece.id === relicPull) : null
+  return item ? shopPullHtml(save, item, fighter, (id) => cast[id].name) : ''
+}
 function codex(back) {
   show(
     'party',
@@ -975,7 +980,8 @@ function relics(back) {
     <p class="fine">${pityLine(save)}</p>
     <div class="choices">${ware('pouch')}${ware('token')}${ware('runepouch')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
     <button data-do="craftmythic" ${(save.shards ?? 0) < 16 || (save.setTokens ?? 0) < 1 ? 'disabled' : ''}>Forge Undiscovered Mythic · 16 shards + 1 set token</button>
-    ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}</div>`,
+    ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}
+    ${shopPullCard()}</div>`,
     {
       back,
       craftmythic: () => {
@@ -985,6 +991,7 @@ function relics(back) {
           const locked = lockHuntDrop(next, made.item)
           Object.assign(next, locked.save)
           made.item = locked.item
+          relicPull = made.item.id
         }
         relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : '') + (made.item && huntMatch(next, made.item) ? ' · HUNT TARGET FOUND' : '') : made.reason
         if (made.ok) store(next)
@@ -997,9 +1004,31 @@ function relics(back) {
           const locked = lockHuntDrop(next, bought.item)
           Object.assign(next, locked.save)
           bought.item = locked.item
+          relicPull = bought.item.id
+        } else if (bought.ok) {
+          relicPull = null
         }
         relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') + (bought.item && huntMatch(next, bought.item) ? ' · HUNT TARGET FOUND' : '') : bought.reason
         if (bought.ok) store(next)
+        relics(back)
+      },
+      shopequip: (el) => {
+        const item = save.loot.find((piece) => piece.id === el.dataset.item)
+        if (item && el.dataset.who) store(wearLoot(save, el.dataset.who, item.slot, item.id))
+        relics(back)
+      },
+      shoplock: (el) => {
+        store(lockLoot(save, el.dataset.item))
+        relics(back)
+      },
+      shopsalvage: (el) => {
+        const item = save.loot.find((piece) => piece.id === el.dataset.item)
+        if (!allowSalvage(item)) return
+        const next = salvageLoot(save, el.dataset.item)
+        if (next !== save) {
+          store(next)
+          if (relicPull === el.dataset.item) relicPull = null
+        }
         relics(back)
       },
     },
@@ -1306,7 +1335,8 @@ function party(back, id = met(save)[0]) {
       codex: () => codex(() => party(back, id)),
       exportbuild: () => {
         buildDraft = exportBuildCode(save)
-        buildNote = 'Build code ready to copy.'
+        navigator.clipboard?.writeText(buildDraft)?.catch?.(() => {})
+        buildNote = 'SL1 code ready to copy.'
         party(back, id)
       },
       copybuildurl: () => {
@@ -1314,6 +1344,12 @@ function party(back, id = met(save)[0]) {
         const link = buildShareUrl(buildDraft, location.href)
         navigator.clipboard?.writeText(link)?.catch?.(() => {})
         buildNote = 'Build URL ready to copy.'
+        party(back, id)
+      },
+      copysummary: () => {
+        buildDraft = buildTextSummary(save, fighter, dummyReport, (who) => cast[who].name)
+        navigator.clipboard?.writeText(buildDraft)?.catch?.(() => {})
+        buildNote = 'Build summary ready to copy.'
         party(back, id)
       },
       previewbuild: () => {
@@ -1537,7 +1573,7 @@ function climbBuild(id) {
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
     <h3>Loadouts</h3>${loadouts}
     <h3>Build code</h3>
-    <p class="fine"><button data-do="exportbuild">Export build code</button> <button data-do="copybuildurl">Copy Build URL</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
+    <p class="fine"><button data-do="exportbuild">Copy SL1 Code</button> <button data-do="copybuildurl">Copy Build URL</button> <button data-do="copysummary">Copy Summary</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
     <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>
     ${buildNote ? `<p class="fine">${buildNote}</p>` : ''}
     <h3>Recent runs</h3>

@@ -12,6 +12,7 @@ import { phase2Tip } from './phase2.js'
 import { mythicSource, targetFarm } from './lore.js'
 import { hunterLog } from './records.js'
 import { pinHuntButton } from './hunt.js'
+import { dangerCounterHint } from './counterhint.js'
 
 export const CODEX_TABS = [
   ['uniques', 'Mythic Uniques'],
@@ -75,11 +76,48 @@ export function bestiaryPreview(entry, depth = 0) {
     xp: depthXp(10, depth) / 10,
   }
 }
+function moveEntries(enemy) {
+  const moves = enemy?.moves
+  if (Array.isArray(moves)) return moves.map((move, i) => [String(i), move])
+  return Object.entries(moves ?? {})
+}
+
+function tightenedTime(time) {
+  return Math.max(1.2, Math.round((time ?? 4) * 0.82 * 10) / 10)
+}
+
+export function dangerCadence(enemy, depth = 0) {
+  const rows = []
+  for (const [key, move] of moveEntries(enemy)) {
+    if (!move || !(move.danger || move.marked) || String(key).endsWith('2')) continue
+    const phase2Move = enemy?.moves?.[key + '2']
+    const showPhase2 = (depth | 0) >= 1 && !!(enemy?.phase2 || phase2Move)
+    rows.push({
+      name: move.name,
+      time: move.time ?? 0,
+      phase2Time: showPhase2 ? (phase2Move?.time ?? tightenedTime(move.time)) : null,
+    })
+  }
+  return rows
+}
+
 export function inspectHtml(enemy, depth = 0) {
   const affixes = (enemy.affixes ?? []).map((affix) => `${affix.name}: ${affix.tip}`).join(' · ') || 'No enemy affixes'
+  const cadence = dangerCadence(enemy, depth)
+  const cadenceLine = cadence.length
+    ? cadence
+        .map((row) => {
+          const base = `${row.name} every ${Number(row.time).toFixed(1)}s`
+          return row.phase2Time != null ? `${base} · Phase 2 every ${Number(row.phase2Time).toFixed(1)}s` : base
+        })
+        .join(' · ')
+    : 'none marked'
+  const counter = dangerTells(enemy).length ? dangerCounterHint(enemy.name) : ''
   return `<p><b>${enemy.name}</b> · Depth ${depth}</p>
     <p>HP ${enemy.max} · Power ×${depthPower(depth).toFixed(2)} · Stagger at ${enemy.threshold ?? 200}% · Stagger lasts ${enemy.stagger ?? 9}s</p>
     <p>Danger casts: ${dangerTells(enemy).join(', ') || 'none marked'}</p>
+    <p>Danger cadence: ${cadenceLine}</p>
+    ${counter ? `<p>${counter}</p>` : ''}
     <p>${affixes}</p>
     ${enemy.phase2 ? '<p>Phase 2 at 50% HP: tighter danger-cast cadence and Ember Surge.</p>' : ''}`
 }

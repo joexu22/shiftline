@@ -22,8 +22,8 @@ import { runsHtml } from '../analytics.js'
 import { codexCounts, codexSearchBox, codexSearchHtml, codexTabs } from '../codex.js'
 import { claimRequest, requestsHtml } from '../requests.js'
 import { stashControls, stashView } from '../stash.js'
-import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from '../shop.js'
-import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson, buildShareUrl } from '../codes.js'
+import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost, shopPullHtml } from '../shop.js'
+import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson, buildShareUrl, buildTextSummary } from '../codes.js'
 import { restoreRpg } from '../rpg.js'
 import { maps } from './maps.js'
 import { applyOptimize, optimizeHtml, previewOptimize } from '../optimize.js'
@@ -98,7 +98,7 @@ const loadoutHtml = (save, who) =>
       ${pack ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
       <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ''}</div>`
   }).join('') +
-  `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Export build code</button> <button data-do="copybuildurl" data-k="copy-build-url">Copy Build URL</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
+  `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Copy SL1 Code</button> <button data-do="copybuildurl" data-k="copy-build-url">Copy Build URL</button> <button data-do="copysummary" data-k="copy-summary">Copy Summary</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
    <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>${buildNote ? `<p class="fine">${buildNote}</p>` : ''}`
 
 // Draws, listens, and draws again, putting the highlight back where it was.
@@ -165,6 +165,7 @@ export function menu(el, ctx) {
   let optimizeGoal = 'power'
   let optimizePreview = null
   let relicNote = ''
+  let relicPull = null
   let saveDraft = ''
   let saveNote = ''
   const person = (id, extra = '') => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? 'on' : ''}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names[id]}</span>${extra}</button>`
@@ -307,7 +308,8 @@ export function menu(el, ctx) {
         <p class="fine">${pityLine(save)}</p>
         <div class="who">${ware('pouch')}${ware('token')}${ware('runepouch')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
         <button data-do="craftmythic" data-k="craft-mythic" ${(save.shards ?? 0) < 16 || (save.setTokens ?? 0) < 1 ? 'disabled' : ''}>Forge Undiscovered Mythic · 16 shards + 1 set token</button>
-        ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}`
+        ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}
+        ${relicPull ? shopPullHtml(save, (save.loot ?? []).find((item) => item.id === relicPull), S.fighter, (id) => names[id]) : ''}`
     },
     guide() {
       return guideHtml()
@@ -566,13 +568,19 @@ export function menu(el, ctx) {
       },
       exportbuild: () => {
         buildDraft = exportBuildCode(save)
-        buildNote = 'Build code ready to copy.'
+        navigator.clipboard?.writeText(buildDraft)?.catch?.(() => {})
+        buildNote = 'SL1 code ready to copy.'
       },
       copybuildurl: () => {
         buildDraft = exportBuildCode(save)
         const link = buildShareUrl(buildDraft, location.href)
         navigator.clipboard?.writeText(link)?.catch?.(() => {})
         buildNote = 'Build URL ready to copy.'
+      },
+      copysummary: () => {
+        buildDraft = buildTextSummary(save, S.fighter, dummyReport, (id) => names[id])
+        navigator.clipboard?.writeText(buildDraft)?.catch?.(() => {})
+        buildNote = 'Build summary ready to copy.'
       },
       previewbuild: () => {
         buildDraft = el.querySelector('[data-build-code]')?.value ?? buildDraft
@@ -646,6 +654,7 @@ export function menu(el, ctx) {
           const locked = lockHuntDrop(save, made.item)
           save.loot = locked.save.loot
           made.item = locked.item
+          relicPull = made.item.id
         }
         relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : '') + (made.item && huntMatch(save, made.item) ? ' · HUNT TARGET FOUND' : '') : made.reason
         ctx.changed()
@@ -661,10 +670,32 @@ export function menu(el, ctx) {
           const locked = lockHuntDrop(save, bought.item)
           save.loot = locked.save.loot
           bought.item = locked.item
+          relicPull = bought.item.id
+        } else if (bought.ok) {
+          relicPull = null
         }
         relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') + (bought.item && huntMatch(save, bought.item) ? ' · HUNT TARGET FOUND' : '') : bought.reason
         ctx.changed()
         return bought.ok ? 'coin' : false
+      },
+      shopequip: (b) => {
+        const item = (save.loot ?? []).find((piece) => piece.id === b.dataset.item)
+        const ok = item && b.dataset.who && S.wearLoot(save, b.dataset.who, item.slot, item.id)
+        ctx.changed()
+        return ok ? 'effect' : false
+      },
+      shoplock: (b) => {
+        const ok = S.lockLoot(save, b.dataset.item)
+        ctx.changed()
+        return ok ? 'ui' : false
+      },
+      shopsalvage: (b) => {
+        const item = (save.loot ?? []).find((piece) => piece.id === b.dataset.item)
+        if (!allowSalvage(item)) return false
+        const ok = S.salvageLoot(save, b.dataset.item)
+        if (ok && relicPull === b.dataset.item) relicPull = null
+        ctx.changed()
+        return ok ? 'coin' : false
       },
       claimrequest: (b) => {
         const ok = claimRequest(save, b.dataset.request)

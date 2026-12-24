@@ -1,6 +1,10 @@
 // Relic shop coin sink. Rolls use the same loot tables as fight drops.
-import { BAG, UNIQUES, describeItem, rarityOdds, rollItem } from './loot.js'
-import { addRune, rollRune, runeName } from './runes.js'
+import { BAG, RARITY, UNIQUES, describeItem, rarityOdds, rollItem } from './loot.js'
+import { addRune, rollRune, runeName, socketCount } from './runes.js'
+import { bestWearer } from './quickloot.js'
+import { gearPowerDelta } from './pwr.js'
+import { huntMatch } from './hunt.js'
+import { itemMarks } from './identity.js'
 
 export const SHOP = {
   pouch: { name: 'Shard Pouch', coins: 36, shards: 2, tip: 'Two salvage shards for the Forge.' },
@@ -89,4 +93,37 @@ export function craftUndiscoveredMythic(save, { seed = 1 } = {}) {
 export function pityLine(save) {
   const pity = Math.max(0, Math.min(4, save.mythicPity | 0))
   return `Mythic pity ${pity}/5. The fifth Mystery Relic roll is a Mythic.`
+}
+
+export function shopBestUpgrade(save, item, fighterOf, nameOf = (id) => id) {
+  if (!item?.slot || !fighterOf) return null
+  const pick = bestWearer(save, item, fighterOf)
+  if (!pick) return null
+  const pwr = gearPowerDelta(save, pick.id, item, fighterOf)
+  const name = nameOf(pick.id)
+  const amount = pwr?.kind === 'new' ? 'NEW' : pwr?.label ?? 'no change'
+  const worn = Object.values(save.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id))
+  return {
+    id: pick.id,
+    name,
+    upgrade: !!pick.upgrade && !worn,
+    worn,
+    pwr,
+    label: worn ? 'Equipped' : pick.upgrade ? `Best Upgrade: ${name} ${amount}` : 'Best Upgrade: none',
+  }
+}
+
+export function shopPullHtml(save, item, fighterOf, nameOf = (id) => id) {
+  if (!item?.slot) return ''
+  const rec = shopBestUpgrade(save, item, fighterOf, nameOf)
+  const sockets = socketCount(item)
+  const hunt = huntMatch(save, item) ? '<span class="hunt-found">HUNT TARGET FOUND</span>' : ''
+  const who = rec?.id ?? ''
+  const equipLabel = rec?.worn ? 'Equipped' : rec?.name ? `Equip on ${rec.name}` : 'Equip'
+  return `<div class="loot-card shop-pull ${itemMarks(item).className}">${hunt}${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.name}</b>
+    <span>${RARITY[item.rarity].name} · ${sockets} socket${sockets === 1 ? '' : 's'}</span>
+    ${rec ? `<span class="shop-upgrade">${rec.label}</span>` : ''}
+    <button data-do="shopequip" data-item="${item.id}" data-who="${who}" ${rec?.upgrade ? '' : 'disabled'}>${equipLabel}</button>
+    <button data-do="shoplock" data-item="${item.id}">${item.locked ? 'Unlock' : 'Lock'}</button>
+    <button data-do="shopsalvage" data-item="${item.id}" ${item.locked || rec?.worn ? 'disabled' : ''}>Salvage</button></div>`
 }

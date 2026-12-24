@@ -1,7 +1,9 @@
 // Versioned build codes and save backup checks. No DOM.
 import { canTake, takeNode } from './specs.js'
 import { validItem } from './loot.js'
-import { fits } from './campaign.js'
+import { cast, deckFor, fits } from './campaign.js'
+import { namedDeck } from './paradigm.js'
+import { SETS } from './sets.js'
 
 const PREFIX = 'SL1.'
 
@@ -93,6 +95,43 @@ export function importBuildCode(save, code, { playtest = false, levelOf, stacksO
   save.deckStart ??= {}
   for (const [key, start] of Object.entries(raw.deckStart ?? {})) if (Number.isInteger(start)) save.deckStart[key] = start
   return { ok: true, preview: previewBuildCode(code) }
+}
+
+export function buildTextSummary(save, fighterOf, dummyReport = null, nameOf) {
+  const ids = save?.party ?? []
+  const label = nameOf ?? ((id) => cast[id]?.name ?? id)
+  const party = ids
+    .map((id) => {
+      const fighter = fighterOf?.(save, id) ?? {}
+      const stars = save.ascend?.[id] ?? fighter.ascend ?? 0
+      return `${label(id)} Lv ${fighter.level ?? 1}${stars ? ' ★' + stars : ''}`
+    })
+    .join(' · ')
+  const power = ids.reduce((n, id) => n + Math.round((fighterOf?.(save, id)?.attack ?? 1) * 100), 0)
+  const worn = ids.flatMap((id) =>
+    ['weapon', 'armor', 'relic']
+      .map((slot) => (save.loot ?? []).find((item) => item.id === save.wornLoot?.[id]?.[slot]))
+      .filter(Boolean),
+  )
+  const sets = [...new Set(worn.map((item) => item.set).filter(Boolean))].map((key) => SETS[key]?.name ?? key)
+  const mythics = [...new Set(worn.filter((item) => item.rarity === 'mythic' || item.unique).map((item) => item.name))]
+  const paradigms = ids.length === 3 ? namedDeck(deckFor(save, ids)).map((row) => row.name) : []
+  const dps = dummyReport?.dps ?? (save.records?.dummyDps || save.mastery?.dummyDps || 0)
+  const dummyLine = dps
+    ? `Target Dummy: ${dps} DPS${dummyReport ? ` · ${dummyReport.seconds}s · Depth ${dummyReport.depth}` : ''}`
+    : ''
+  return [
+    'Shiftline Build',
+    `Party: ${party || 'none'}`,
+    `Total Power: ${power}`,
+    `Sets: ${sets.join(', ') || 'none'}`,
+    `Mythics: ${mythics.join(', ') || 'none'}`,
+    `Paradigms: ${paradigms.join(', ') || 'none'}`,
+    dummyLine,
+    exportBuildCode(save),
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 export function exportSaveJson(save) {

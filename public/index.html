@@ -2700,6 +2700,20 @@ textarea[data-save-json] {
 .map-depth {
   margin: 0 0 12px;
 }
+.tactical-grade {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid #c9b48a;
+}
+.camp-banter {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.camp-banter span,
+.camp-banter button {
+  display: block;
+}
 .codex-search {
   display: flex;
   gap: 8px;
@@ -8070,7 +8084,8 @@ main.retro #tip {
       staggers: state?.stats?.staggers ?? 0,
       shifts: state?.stats?.shifts ?? 0,
       damage,
-      rows: rows2
+      rows: rows2,
+      grade: null
     };
   }
   function validRuns(raw) {
@@ -8084,6 +8099,7 @@ main.retro #tip {
       staggers: Number.isFinite(run2.staggers) ? run2.staggers : 0,
       shifts: Number.isFinite(run2.shifts) ? run2.shifts : 0,
       damage: Number.isFinite(run2.damage) ? run2.damage : 0,
+      grade: ["S", "A", "B", "C"].includes(run2.grade) ? run2.grade : null,
       rows: Array.isArray(run2.rows) ? run2.rows.slice(0, 3).map((row) => ({
         name: String(row?.name ?? "Fighter").slice(0, 16),
         damage: Number.isFinite(row?.damage) ? row.damage : 0,
@@ -8108,7 +8124,7 @@ main.retro #tip {
     const list = validRuns(runs2);
     if (!list.length) return '<p class="fine">No fights logged yet.</p>';
     return list.map(
-      (run2) => `<div class="codex-row"><b>${run2.win ? "Won" : "Lost"} \xB7 ${run2.title}</b><span>Depth ${run2.depth} \xB7 ${run2.time}s \xB7 ${run2.dps} DPS \xB7 ${run2.staggers} staggers \xB7 ${run2.shifts} shifts \xB7 ${run2.damage} damage</span></div>`
+      (run2) => `<div class="codex-row"><b>${run2.win ? "Won" : "Lost"} \xB7 ${run2.title}${run2.grade ? " \xB7 Grade " + run2.grade : ""}</b><span>Depth ${run2.depth} \xB7 ${run2.time}s \xB7 ${run2.dps} DPS \xB7 ${run2.staggers} staggers \xB7 ${run2.shifts} shifts \xB7 ${run2.damage} damage</span></div>`
     ).join("");
   }
 
@@ -8906,6 +8922,7 @@ main.retro #tip {
     mythicPity: 0,
     bounties: emptyBounties(),
     requests: { done: {}, claimed: {}, thanks: "" },
+    banterSeen: [],
     setTokens: 0
   });
   var before = (a, b2) => a[0] < b2[0] || a[0] === b2[0] && a[1] < b2[1];
@@ -9181,6 +9198,7 @@ main.retro #tip {
     save2.comps = validComps(raw.comps);
     save2.bounties = validBounties(raw.bounties);
     save2.requests = validRequests(raw.requests);
+    save2.banterSeen = Array.isArray(raw.banterSeen) ? raw.banterSeen.filter((id) => typeof id === "string").slice(0, 12) : [];
     save2.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0;
     save2.runs = validRuns(raw.runs);
     save2.gauntletRecords = validRecords(raw.gauntletRecords);
@@ -9520,6 +9538,7 @@ main.retro #tip {
     mythicPity: 0,
     bounties: emptyBounties(),
     requests: { done: {}, claimed: {}, thanks: "" },
+    banterSeen: [],
     setTokens: 0,
     runs: [],
     gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
@@ -9979,6 +9998,7 @@ main.retro #tip {
     save2.mythicPity = Number.isInteger(raw.mythicPity) ? Math.max(0, Math.min(4, raw.mythicPity)) : 0;
     save2.bounties = validBounties(raw.bounties);
     save2.requests = validRequests(raw.requests);
+    save2.banterSeen = Array.isArray(raw.banterSeen) ? raw.banterSeen.filter((id) => typeof id === "string").slice(0, 12) : [];
     save2.setTokens = Math.round(num2(raw.setTokens, 0, 999) ?? 0);
     save2.runs = validRuns(raw.runs);
     save2.gauntletRecords = validRecords(raw.gauntletRecords);
@@ -10510,6 +10530,44 @@ main.retro #tip {
     else play(e.type);
   }
 
+  // src/lore.js
+  var MYTHIC_LORE = {
+    afterimage: { lore: "Pell\u2019s unused hour still stands in the arch, waiting for the order that never came.", source: "Pride boss \xB7 Depth 1+", stop: "pride", depth: 1 },
+    lastwatch: { lore: "The gate held, and the town did not. The arch remembers both.", source: "Pride boss \xB7 Depth 2+", stop: "pride", depth: 2 },
+    overflow: { lore: "Sef lived because someone rewrote the line and then could not look at the room.", source: "Envy boss \xB7 Depth 1+", stop: "envy", depth: 1 },
+    rewritten: { lore: "The infirmary book kept the mercy and lost the name that paid for it.", source: "Envy boss \xB7 Depth 2+", stop: "envy", depth: 2 },
+    openwound: { lore: "A clean shot leaves a mark that does not close while the chain holds.", source: "Wrath boss \xB7 Depth 1+", stop: "wrath", depth: 1 },
+    cleanorder: { lore: "The order was perfect. The person behind it was not asked.", source: "Wrath boss \xB7 Depth 2+", stop: "wrath", depth: 2 },
+    heldbreath: { lore: "The pause before the blow is longer than the blow.", source: "Sloth boss \xB7 Depth 1+", stop: "sloth", depth: 1 },
+    dryletter: { lore: "The letter arrived dry, and the news inside it did not.", source: "Sloth boss \xB7 Depth 2+", stop: "sloth", depth: 2 },
+    barb: { lore: "Every slight kept in the book comes back with a hook.", source: "Greed boss \xB7 Depth 1+", stop: "greed", depth: 1 },
+    secondroom: { lore: "The second room stayed locked until someone spent the key on a stranger.", source: "Greed boss \xB7 Depth 2+", stop: "greed", depth: 2 },
+    firstshift: { lore: "The first change of stance is the one the stair still counts.", source: "Gluttony boss \xB7 Depth 1+", stop: "gluttony", depth: 1 },
+    lockedkitchen: { lore: "The kitchen has no door, and the hunger learned to wait outside.", source: "Gluttony boss \xB7 Depth 2+", stop: "gluttony", depth: 2 },
+    fouropenings: { lore: "Four openings, and the vow is the one that stays small enough to keep.", source: "Lust boss \xB7 Depth 1+", stop: "lust", depth: 1 }
+  };
+  function mythicSource(id) {
+    const unique = UNIQUES[id];
+    const lore = MYTHIC_LORE[id];
+    if (!unique || !lore) return null;
+    const stop = stops.findIndex((row) => row.key === lore.stop);
+    return {
+      id,
+      name: unique.name,
+      lore: lore.lore,
+      source: `${lore.source} \xB7 Relic Shop Forge Undiscovered Mythic`,
+      stop,
+      node: stops[stop]?.nodes.findIndex((node) => node.type === "boss") ?? 0,
+      depth: lore.depth
+    };
+  }
+  function targetFarm(save2, id) {
+    const source = mythicSource(id);
+    if (!source || source.stop < 0) return null;
+    const unlocked = open(save2, source.stop, 0);
+    return { ...source, unlocked };
+  }
+
   // src/codex.js
   var CODEX_TABS = [
     ["uniques", "Mythic Uniques"],
@@ -10631,7 +10689,11 @@ main.retro #tip {
         return `<div class="codex-row"><b>${cast[id].name} \xB7 ${tree2.virtue} / ${tree2.sin}</b>${caps.map((node) => `<span>${node.branch}: ${node.name}. ${node.tip}</span>`).join("")}</div>`;
       }).join("");
     }
-    return Object.entries(UNIQUES).map(([id, unique]) => `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? "Owned" : "Not yet found"} \xB7 ${unique.tip}</span><span>${MYTHIC_TEMPER.tip}</span></div>`).join("");
+    return Object.entries(UNIQUES).map(([id, unique]) => {
+      const lore = mythicSource(id);
+      const farm = targetFarm(save2, id);
+      return `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? "Owned" : "Not yet found"} \xB7 ${unique.tip}</span><span>${lore?.lore ?? ""}</span><span>${lore?.source ?? ""}</span><span>${MYTHIC_TEMPER.tip}</span>${farm?.unlocked ? `<button data-do="targetfarm" data-stop="${farm.stop}">Target Farm</button>` : ""}</div>`;
+    }).join("");
   }
   function codexTabs(tab, counts = null) {
     return CODEX_TABS.map(([id, label]) => `<button data-do="codextab" data-tab="${id}" aria-pressed="${tab === id}">${label}${counts ? " " + (counts[id] ?? 0) : ""}</button>`).join("");
@@ -11072,6 +11134,39 @@ main.retro #tip {
       mythicTotal: total2,
       sovereign: !!(save2.sovereignClear || save2.mastery?.sovereign)
     };
+  }
+
+  // src/grade.js
+  var GRADE_BONUS = { S: 0.15, A: 0.08, B: 0, C: 0 };
+  function parTime({ boss: boss2 = false, sovereign = false } = {}) {
+    if (sovereign) return 120;
+    if (boss2) return 75;
+    return 40;
+  }
+  function tacticalGrade(state, opts = {}) {
+    const time = Math.max(0, state?.time ?? 0);
+    const par = parTime(opts);
+    const team = state?.team ?? [];
+    const factors = {
+      speed: time > 0 && time <= par,
+      stagger: (state?.stats?.staggers ?? 0) >= 1,
+      noKo: team.length > 0 && team.every((fighter3) => (fighter3.hp ?? 0) > 0),
+      surge: (state?.stats?.surges ?? 0) > 0 || (state?.events ?? []).some((event) => event.type === "surge")
+    };
+    const score = Object.values(factors).filter(Boolean).length;
+    const grade = score >= 4 ? "S" : score === 3 ? "A" : score === 2 ? "B" : "C";
+    return { grade, score, par, time: Math.round(time * 10) / 10, factors, bonus: GRADE_BONUS[grade] };
+  }
+  function shardBonus(shards, grade) {
+    const base = Math.max(0, Math.round(shards ?? 0));
+    return Math.round(base * (GRADE_BONUS[grade] ?? 0));
+  }
+  function gradeHtml(result) {
+    if (!result?.grade) return "";
+    const mark = (ok, label) => `${ok ? "\u2713" : "\xB7"} ${label}`;
+    return `<div class="tactical-grade"><b>Tactical Grade ${result.grade}</b>
+    <span>${mark(result.factors.speed, `Clear ${result.time}s / par ${result.par}s`)} \xB7 ${mark(result.factors.stagger, "Stagger")} \xB7 ${mark(result.factors.noKo, "No KO")} \xB7 ${mark(result.factors.surge, "Surge")}</span>
+    ${result.bonus ? `<span>Shard bonus +${Math.round(result.bonus * 100)}%</span>` : ""}</div>`;
   }
 
   // src/session.js
@@ -16648,8 +16743,38 @@ main.retro #tip {
     const state = campState(save2, id);
     return LINES[id]?.[state] ?? `${cast[id]?.name ?? id} is quiet.`;
   }
+  var BANTERS = [
+    { id: "ash-io", pair: ["ash", "io"], line: "Ash leaves the second hour open. Io stays long enough to use it." },
+    { id: "io-cal", pair: ["io", "cal"], line: "Io asks who was left out. Cal checks the lane and does not look away." },
+    { id: "cal-vex", pair: ["cal", "vex"], line: "Cal wants the clean shot. Vex wants the margin that proves it." },
+    { id: "vex-nia", pair: ["vex", "nia"], line: "Vex reads the dose twice. Nia lets the second look stand." },
+    { id: "nia-rue", pair: ["nia", "rue"], line: "Nia sets the kit down. Rue sets the bowl beside it and says nothing useful, which helps." },
+    { id: "rue-len", pair: ["rue", "len"], line: "Rue portions the quiet. Len keeps the vow small enough to eat with." },
+    { id: "len-ash", pair: ["len", "ash"], line: "Len says the promise once. Ash keeps the watch so the promise has somewhere to land." }
+  ];
+  function banterReady(save2) {
+    const party3 = new Set(save2.party ?? []);
+    return BANTERS.filter((row) => row.pair.every((id) => party3.has(id)));
+  }
+  function nextBanter(save2) {
+    const ready2 = banterReady(save2);
+    if (!ready2.length) return null;
+    const seen2 = new Set(save2.banterSeen ?? []);
+    return ready2.find((row) => !seen2.has(row.id)) ?? ready2[0];
+  }
+  function markBanter(save2, id) {
+    if (!BANTERS.some((row) => row.id === id)) return save2;
+    const seen2 = [.../* @__PURE__ */ new Set([...save2.banterSeen ?? [], id])];
+    save2.banterSeen = seen2;
+    return save2;
+  }
   function campHtml(save2, ids) {
-    return ids.map((id) => `<div class="codex-row"><b>${cast[id].name}</b>${badgesFor(save2, id, cast).html}<span>${campState(save2, id)} \xB7 ${campLine(save2, id)}</span></div>`).join("");
+    const lines = ids.map((id) => `<div class="codex-row"><b>${cast[id].name}</b>${badgesFor(save2, id, cast).html}<span>${campState(save2, id)} \xB7 ${campLine(save2, id)}</span></div>`).join("");
+    const ready2 = banterReady(save2);
+    const current = nextBanter(save2);
+    const unseen = ready2.filter((row) => !(save2.banterSeen ?? []).includes(row.id)).length;
+    const banter = current ? `<div class="camp-banter"><b>Campfire${unseen ? ` \xB7 ${unseen} new` : ""}</b><span>${current.line}</span><button data-do="banter" data-k="banter">Next Banter</button></div>` : '<p class="fine">Campfire banter waits until both people in a pair are in the party.</p>';
+    return lines + banter;
   }
 
   // src/world/menu.js
@@ -17135,6 +17260,15 @@ main.retro #tip {
         },
         codexdepth: (b2) => {
           codexDepth2 = +b2.dataset.depth;
+        },
+        targetfarm: (b2) => {
+          ctx2.farmBoss?.(+b2.dataset.stop);
+          return "gone";
+        },
+        banter: () => {
+          const current = nextBanter(save2);
+          if (current) markBanter(save2, current.id);
+          ctx2.changed();
         },
         optimize: (b2) => {
           optimizeGoal2 = b2.dataset.goal || optimizeGoal2;
@@ -18236,6 +18370,10 @@ main.retro #tip {
           changed: () => {
             hud();
             keep2();
+          },
+          farmBoss: (stop2) => {
+            done();
+            host.farmBoss?.(stop2);
           }
         })
       );
@@ -18740,7 +18878,23 @@ main.retro #tip {
       fightOn,
       fightOff: closeBattle,
       onTitle: title,
-      onClimb: (world) => enterClimb(world),
+      onClimb: (world) => {
+        enterClimb(world);
+        if (farmStop != null) {
+          const stop = farmStop;
+          farmStop = null;
+          map(stop);
+        }
+      },
+      farmBoss: (stop) => {
+        farmStop = stop;
+        if (from.flags?.stair) {
+          enterClimb(from);
+          const at2 = farmStop;
+          farmStop = null;
+          if (at2 != null) map(at2);
+        }
+      },
       options: (back) => options(back, null, from)
     });
   }
@@ -19154,8 +19308,11 @@ main.retro #tip {
       },
       onWin: (state) => {
         const next = structuredClone(save);
-        const reward = waveReward(gauntletRun.wave + 1, gauntletRun.depth);
+        let reward = waveReward(gauntletRun.wave + 1, gauntletRun.depth);
         next.coins = (next.coins ?? 0) + reward.coins;
+        const grade = tacticalGrade(state, { boss: true });
+        const bonus = shardBonus(reward.shards, grade.grade);
+        reward = { ...reward, shards: reward.shards + bonus, grade };
         next.shards = (next.shards ?? 0) + reward.shards;
         next.setTokens = (next.setTokens ?? 0) + reward.token;
         let drop = null;
@@ -19166,7 +19323,7 @@ main.retro #tip {
           next.loot = [...next.loot ?? [], drop];
         }
         gauntletRun.time += state.time;
-        recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }));
+        recordRun(next, { ...summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }), grade: grade.grade });
         const rune = rollRune({ seed: (next.lootSeq ?? 1) * 13 + gauntletRun.wave + gauntletRun.depth, depth: gauntletRun.depth, boss: true });
         addRune(next, rune);
         const last3 = gauntletRun.wave + 1 >= waves.length;
@@ -19184,6 +19341,7 @@ main.retro #tip {
       `<header><h2></h2><button data-do="cash">Cash out</button></header>
     <div class="sheet bounty-sheet"><h2>${last3 ? "Gauntlet clear" : "Wave clear"}</h2>
     <p>+${reward.coins} coins \xB7 +${reward.shards} shards${reward.token ? " \xB7 +1 set token" : ""}${drop ? ` \xB7 ${drop.name}` : ""}</p>
+    ${gradeHtml(reward.grade)}
     ${breakdownHtml(save.runs?.[0])}
     <div class="choices">
       <button data-do="deck">Paradigm deck</button>
@@ -19240,7 +19398,8 @@ main.retro #tip {
         codexdepth: (el) => {
           codexDepth = +el.dataset.depth;
           codex(back);
-        }
+        },
+        targetfarm: (el) => map(+el.dataset.stop)
       },
       back
     );
@@ -19833,7 +19992,8 @@ main.retro #tip {
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ""}</div>`;
       }).join("")}
     ${gains.some((g) => !g.fought) ? `<p class="fine">Bench XP \xB7 ${gains.filter((g) => !g.fought).map((g) => `${cast[g.id].name} +${g.after - g.before}`).join(" \xB7 ")}</p>` : ""}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` \xB7 ${runeName(haul.rune)}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ""}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.shardBonus ? ` \xB7 +${haul.shardBonus} grade shards` : ""}${haul.rune ? ` \xB7 ${runeName(haul.rune)}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ""}
+    ${gradeHtml(haul?.grade)}
     ${breakdownHtml(save.runs?.[0])}
     ${rematchRow()}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
@@ -20031,6 +20191,7 @@ main.retro #tip {
     });
   }
   var lastFight = null;
+  var farmStop = null;
   function fight3(s2, n, ids) {
     lastFight = { s: s2, n, ids };
     const t = stops[s2], node = t.nodes[n];
@@ -20066,6 +20227,12 @@ main.retro #tip {
         const won = award(save, s2, n, ids ?? field(save, s2, n).ids);
         next = record({ ...next, xp: won.save.xp }, s2, n, state.time);
         const haul = harvest(next, s2, n, ids ?? field(save, s2, n).ids);
+        const grade = tacticalGrade(state, { boss: node.type === "boss", sovereign: stops[s2].key === "sovereign" });
+        const gained = Math.max(0, (haul.save.shards ?? 0) - (next.shards ?? 0));
+        const bonus = shardBonus(gained, grade.grade);
+        if (bonus) haul.save = { ...haul.save, shards: (haul.save.shards ?? 0) + bonus };
+        haul.grade = grade;
+        haul.shardBonus = bonus;
         const filtered = applyAutoSalvage(haul.save, haul.loot, settings.autoSalvage);
         haul.save = filtered.save;
         haul.loot = filtered.kept;
@@ -20079,7 +20246,7 @@ main.retro #tip {
           boss: node.type === "boss",
           roles: rolesOf(ids ?? field(save, s2, n).ids, cast)
         });
-        recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }));
+        recordRun(next, { ...summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }), grade: grade.grade });
         const unlocked = noteMastery(next, { win: true, depth: save.depth ?? 0, staggers: state.stats?.staggers ?? 0, boss: node.type === "boss", sovereign: stops[s2].key === "sovereign", ids: ids ?? field(save, s2, n).ids });
         if (unlocked.length) masteryBanner2 = masteryToast(unlocked);
         store(next);

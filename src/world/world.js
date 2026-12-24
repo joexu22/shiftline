@@ -842,6 +842,10 @@ export function journey(host) {
           hud()
           keep()
         },
+        farmBoss: (stop) => {
+          done()
+          host.farmBoss?.(stop)
+        },
       }),
     )
     sheet.hidden = true

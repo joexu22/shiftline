@@ -9,6 +9,7 @@ import { TREES } from './specs.js'
 import { cast, order } from './campaign.js'
 import { runeCodexHtml } from './runes.js'
 import { phase2Tip } from './phase2.js'
+import { mythicSource, targetFarm } from './lore.js'
 
 export const CODEX_TABS = [
   ['uniques', 'Mythic Uniques'],
@@ -157,7 +158,11 @@ export function codexHtml(save, tab = 'uniques', depth = 0) {
       .join('')
   }
   return Object.entries(UNIQUES)
-    .map(([id, unique]) => `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? 'Owned' : 'Not yet found'} · ${unique.tip}</span><span>${MYTHIC_TEMPER.tip}</span></div>`)
+    .map(([id, unique]) => {
+      const lore = mythicSource(id)
+      const farm = targetFarm(save, id)
+      return `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? 'Owned' : 'Not yet found'} · ${unique.tip}</span><span>${lore?.lore ?? ''}</span><span>${lore?.source ?? ''}</span><span>${MYTHIC_TEMPER.tip}</span>${farm?.unlocked ? `<button data-do="targetfarm" data-stop="${farm.stop}">Target Farm</button>` : ''}</div>`
+    })
     .join('')
 }
 

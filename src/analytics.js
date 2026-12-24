@@ -28,6 +28,7 @@ export function summarizeFight(state, { title = 'Fight', depth = 0, win = false 
     shifts: state?.stats?.shifts ?? 0,
     damage,
     rows,
+    grade: null,
   }
 }
 
@@ -45,6 +46,7 @@ export function validRuns(raw) {
       staggers: Number.isFinite(run.staggers) ? run.staggers : 0,
       shifts: Number.isFinite(run.shifts) ? run.shifts : 0,
       damage: Number.isFinite(run.damage) ? run.damage : 0,
+      grade: ['S', 'A', 'B', 'C'].includes(run.grade) ? run.grade : null,
       rows: Array.isArray(run.rows)
         ? run.rows.slice(0, 3).map((row) => ({
             name: String(row?.name ?? 'Fighter').slice(0, 16),
@@ -78,7 +80,7 @@ export function runsHtml(runs) {
   if (!list.length) return '<p class="fine">No fights logged yet.</p>'
   return list
     .map(
-      (run) => `<div class="codex-row"><b>${run.win ? 'Won' : 'Lost'} · ${run.title}</b><span>Depth ${run.depth} · ${run.time}s · ${run.dps} DPS · ${run.staggers} staggers · ${run.shifts} shifts · ${run.damage} damage</span></div>`,
+      (run) => `<div class="codex-row"><b>${run.win ? 'Won' : 'Lost'} · ${run.title}${run.grade ? ' · Grade ' + run.grade : ''}</b><span>Depth ${run.depth} · ${run.time}s · ${run.dps} DPS · ${run.staggers} staggers · ${run.shifts} shifts · ${run.damage} damage</span></div>`,
     )
     .join('')
 }

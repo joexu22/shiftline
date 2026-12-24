@@ -1191,6 +1191,20 @@ textarea[data-save-json] {
 .map-depth {
   margin: 0 0 12px;
 }
+.tactical-grade {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid #c9b48a;
+}
+.camp-banter {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.camp-banter span,
+.camp-banter button {
+  display: block;
+}
 .codex-search {
   display: flex;
   gap: 8px;

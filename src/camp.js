@@ -67,8 +67,44 @@ export function campLine(save, id) {
   return LINES[id]?.[state] ?? `${cast[id]?.name ?? id} is quiet.`
 }
 
+export const BANTERS = [
+  { id: 'ash-io', pair: ['ash', 'io'], line: 'Ash leaves the second hour open. Io stays long enough to use it.' },
+  { id: 'io-cal', pair: ['io', 'cal'], line: 'Io asks who was left out. Cal checks the lane and does not look away.' },
+  { id: 'cal-vex', pair: ['cal', 'vex'], line: 'Cal wants the clean shot. Vex wants the margin that proves it.' },
+  { id: 'vex-nia', pair: ['vex', 'nia'], line: 'Vex reads the dose twice. Nia lets the second look stand.' },
+  { id: 'nia-rue', pair: ['nia', 'rue'], line: 'Nia sets the kit down. Rue sets the bowl beside it and says nothing useful, which helps.' },
+  { id: 'rue-len', pair: ['rue', 'len'], line: 'Rue portions the quiet. Len keeps the vow small enough to eat with.' },
+  { id: 'len-ash', pair: ['len', 'ash'], line: 'Len says the promise once. Ash keeps the watch so the promise has somewhere to land.' },
+]
+
+export function banterReady(save) {
+  const party = new Set(save.party ?? [])
+  return BANTERS.filter((row) => row.pair.every((id) => party.has(id)))
+}
+
+export function nextBanter(save) {
+  const ready = banterReady(save)
+  if (!ready.length) return null
+  const seen = new Set(save.banterSeen ?? [])
+  return ready.find((row) => !seen.has(row.id)) ?? ready[0]
+}
+
+export function markBanter(save, id) {
+  if (!BANTERS.some((row) => row.id === id)) return save
+  const seen = [...new Set([...(save.banterSeen ?? []), id])]
+  save.banterSeen = seen
+  return save
+}
+
 export function campHtml(save, ids) {
-  return ids
+  const lines = ids
     .map((id) => `<div class="codex-row"><b>${cast[id].name}</b>${badgesFor(save, id, cast).html}<span>${campState(save, id)} · ${campLine(save, id)}</span></div>`)
     .join('')
+  const ready = banterReady(save)
+  const current = nextBanter(save)
+  const unseen = ready.filter((row) => !(save.banterSeen ?? []).includes(row.id)).length
+  const banter = current
+    ? `<div class="camp-banter"><b>Campfire${unseen ? ` · ${unseen} new` : ''}</b><span>${current.line}</span><button data-do="banter" data-k="banter">Next Banter</button></div>`
+    : '<p class="fine">Campfire banter waits until both people in a pair are in the party.</p>'
+  return lines + banter
 }

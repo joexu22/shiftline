@@ -63,6 +63,7 @@ export const fresh = () => ({
   mythicPity: 0,
   bounties: emptyBounties(),
   requests: { done: {}, claimed: {}, thanks: '' },
+  banterSeen: [],
   setTokens: 0,
   runs: [],
   gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
@@ -533,6 +534,7 @@ export function restore(text, maps = null) {
   save.mythicPity = Number.isInteger(raw.mythicPity) ? Math.max(0, Math.min(4, raw.mythicPity)) : 0
   save.bounties = validBounties(raw.bounties)
   save.requests = validRequests(raw.requests)
+  save.banterSeen = Array.isArray(raw.banterSeen) ? raw.banterSeen.filter((id) => typeof id === 'string').slice(0, 12) : []
   save.setTokens = Math.round(num(raw.setTokens, 0, 999) ?? 0)
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)

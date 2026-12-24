@@ -27,7 +27,7 @@ import { restoreRpg } from '../rpg.js'
 import { maps } from './maps.js'
 import { applyOptimize, optimizeHtml, previewOptimize } from '../optimize.js'
 import { masteryHtml, noteMastery } from '../mastery.js'
-import { campHtml } from '../camp.js'
+import { campHtml, markBanter, nextBanter } from '../camp.js'
 import { templateDeck } from '../paradigm.js'
 import { fuseRunes, runeName, socketCount, socketRune, unsocketRune } from '../runes.js'
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from '../forge.js'
@@ -577,6 +577,15 @@ export function menu(el, ctx) {
       },
       codexdepth: (b) => {
         codexDepth = +b.dataset.depth
+      },
+      targetfarm: (b) => {
+        ctx.farmBoss?.(+b.dataset.stop)
+        return 'gone'
+      },
+      banter: () => {
+        const current = nextBanter(save)
+        if (current) markBanter(save, current.id)
+        ctx.changed()
       },
       optimize: (b) => {
         optimizeGoal = b.dataset.goal || optimizeGoal

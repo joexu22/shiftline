@@ -81,6 +81,7 @@ import { IMPRINTS, imprintCost } from './loot.js'
 import { guideHtml } from './guide.js'
 import { compShootoutHtml, compShootoutRows, deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
 import { saveSummary } from './summary.js'
+import { gradeHtml, shardBonus, tacticalGrade } from './grade.js'
 import { noteSession, resetSession, sessionHtml } from './session.js'
 import { lootCardHtml } from './quickloot.js'
 import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from './shop.js'
@@ -290,7 +291,23 @@ function travel(from) {
     fightOn,
     fightOff: closeBattle,
     onTitle: title,
-    onClimb: (world) => enterClimb(world),
+    onClimb: (world) => {
+      enterClimb(world)
+      if (farmStop != null) {
+        const stop = farmStop
+        farmStop = null
+        map(stop)
+      }
+    },
+    farmBoss: (stop) => {
+      farmStop = stop
+      if (from.flags?.stair) {
+        enterClimb(from)
+        const at = farmStop
+        farmStop = null
+        if (at != null) map(at)
+      }
+    },
     options: (back) => options(back, null, from),
   })
 }
@@ -724,8 +741,11 @@ function gauntletFight() {
     },
     onWin: (state) => {
       const next = structuredClone(save)
-      const reward = waveReward(gauntletRun.wave + 1, gauntletRun.depth)
+      let reward = waveReward(gauntletRun.wave + 1, gauntletRun.depth)
       next.coins = (next.coins ?? 0) + reward.coins
+      const grade = tacticalGrade(state, { boss: true })
+      const bonus = shardBonus(reward.shards, grade.grade)
+      reward = { ...reward, shards: reward.shards + bonus, grade }
       next.shards = (next.shards ?? 0) + reward.shards
       next.setTokens = (next.setTokens ?? 0) + reward.token
       let drop = null
@@ -736,7 +756,7 @@ function gauntletFight() {
         next.loot = [...(next.loot ?? []), drop]
       }
       gauntletRun.time += state.time
-      recordRun(next, summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }))
+      recordRun(next, { ...summarizeFight(state, { title: wave.title, depth: gauntletRun.depth, win: true }), grade: grade.grade })
       const rune = rollRune({ seed: (next.lootSeq ?? 1) * 13 + gauntletRun.wave + gauntletRun.depth, depth: gauntletRun.depth, boss: true })
       addRune(next, rune)
       const last = gauntletRun.wave + 1 >= waves.length
@@ -754,6 +774,7 @@ function gauntletWave(reward, drop, last) {
     `<header><h2></h2><button data-do="cash">Cash out</button></header>
     <div class="sheet bounty-sheet"><h2>${last ? 'Gauntlet clear' : 'Wave clear'}</h2>
     <p>+${reward.coins} coins · +${reward.shards} shards${reward.token ? ' · +1 set token' : ''}${drop ? ` · ${drop.name}` : ''}</p>
+    ${gradeHtml(reward.grade)}
     ${breakdownHtml(save.runs?.[0])}
     <div class="choices">
       <button data-do="deck">Paradigm deck</button>
@@ -811,6 +832,7 @@ function codex(back) {
         codexDepth = +el.dataset.depth
         codex(back)
       },
+      targetfarm: (el) => map(+el.dataset.stop),
     },
     back,
   )
@@ -1420,7 +1442,8 @@ function spoils(gains, opened, done, haul = null) {
       })
       .join('')}
     ${gains.some((g) => !g.fought) ? `<p class="fine">Bench XP · ${gains.filter((g) => !g.fought).map((g) => `${cast[g.id].name} +${g.after - g.before}`).join(' · ')}</p>` : ''}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ''}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.shardBonus ? ` · +${haul.shardBonus} grade shards` : ''}${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ''}
+    ${gradeHtml(haul?.grade)}
     ${breakdownHtml(save.runs?.[0])}
     ${rematchRow()}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
@@ -1633,6 +1656,7 @@ function prepare(s, n, ids = field(save, s, n).ids) {
 }
 
 let lastFight = null
+let farmStop = null
 function fight(s, n, ids) {
   lastFight = { s, n, ids }
   const t = stops[s],
@@ -1669,6 +1693,12 @@ function fight(s, n, ids) {
       const won = award(save, s, n, ids ?? field(save, s, n).ids)
       next = record({ ...next, xp: won.save.xp }, s, n, state.time)
       const haul = harvest(next, s, n, ids ?? field(save, s, n).ids)
+      const grade = tacticalGrade(state, { boss: node.type === 'boss', sovereign: stops[s].key === 'sovereign' })
+      const gained = Math.max(0, (haul.save.shards ?? 0) - (next.shards ?? 0))
+      const bonus = shardBonus(gained, grade.grade)
+      if (bonus) haul.save = { ...haul.save, shards: (haul.save.shards ?? 0) + bonus }
+      haul.grade = grade
+      haul.shardBonus = bonus
       const filtered = applyAutoSalvage(haul.save, haul.loot, settings.autoSalvage)
       haul.save = filtered.save
       haul.loot = filtered.kept
@@ -1682,7 +1712,7 @@ function fight(s, n, ids) {
         boss: node.type === 'boss',
         roles: rolesOf(ids ?? field(save, s, n).ids, cast),
       })
-      recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }))
+      recordRun(next, { ...summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }), grade: grade.grade })
       const unlocked = noteMastery(next, { win: true, depth: save.depth ?? 0, staggers: state.stats?.staggers ?? 0, boss: node.type === 'boss', sovereign: stops[s].key === 'sovereign', ids: ids ?? field(save, s, n).ids })
       if (unlocked.length) masteryBanner = masteryToast(unlocked)
       store(next)

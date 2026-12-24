@@ -807,6 +807,7 @@ export const fresh = () => ({
   mythicPity: 0,
   bounties: emptyBounties(),
   requests: { done: {}, claimed: {}, thanks: '' },
+  banterSeen: [],
   setTokens: 0,
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
@@ -1104,6 +1105,7 @@ export function restore(text) {
   save.comps = validComps(raw.comps)
   save.bounties = validBounties(raw.bounties)
   save.requests = validRequests(raw.requests)
+  save.banterSeen = Array.isArray(raw.banterSeen) ? raw.banterSeen.filter((id) => typeof id === 'string').slice(0, 12) : []
   save.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0
   save.runs = validRuns(raw.runs)
   save.gauntletRecords = validRecords(raw.gauntletRecords)

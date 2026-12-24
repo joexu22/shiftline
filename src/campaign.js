@@ -32,6 +32,7 @@ import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName,
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from './specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
 import { claimBounty, emptyBounties, validBounties } from './bounties.js'
+import { validRuns } from './analytics.js'
 
 const person = (name, home, second, third, max, attack, charge, color, cloth, hair, shadow, look) => ({
   name,
@@ -736,6 +737,7 @@ export const fresh = () => ({
   party: ['ash', 'io', 'cal'],
   decks: {},
   deckStart: {},
+  runs: [],
   best: {},
   level: 'standard',
   told: {},
@@ -1009,6 +1011,7 @@ export function restore(text) {
   save.loadouts = validLoadouts(raw.loadouts, order)
   save.bounties = validBounties(raw.bounties)
   save.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0
+  save.runs = validRuns(raw.runs)
   for (const id of order) {
     for (const pack of save.loadouts[id]) {
       if (!pack) continue

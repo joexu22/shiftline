@@ -92,6 +92,7 @@ export function fromClimb(rpg, climb) {
     loadouts: climb.loadouts ?? rpg.loadouts,
     bounties: climb.bounties ?? rpg.bounties,
     setTokens: climb.setTokens ?? rpg.setTokens,
+    runs: climb.runs ?? rpg.runs,
     level: climb.level ?? rpg.level,
     decks: { ...rpg.decks, ...climb.decks },
     deckStart: { ...(rpg.deckStart ?? {}), ...(climb.deckStart ?? {}) },

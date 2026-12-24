@@ -2474,6 +2474,43 @@ main.danger-cast #cast.danger {
 .alert {
   color: var(--gold);
 }
+.breakdown {
+  margin: 10px 0;
+}
+.break-row {
+  display: grid;
+  grid-template-columns: 5em 7.5em minmax(4em, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+.break-row span {
+  white-space: nowrap;
+}
+.codex-row {
+  display: block;
+  margin: 8px 0;
+  text-align: left;
+}
+.codex-row span {
+  display: block;
+}
+body:has(#screen.party .bounty-sheet) {
+  align-content: start;
+  padding-top: 28px;
+}
+.share {
+  display: block;
+  height: 8px;
+  background: #1c2a4822;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.share u {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
 .pages {
   display: grid;
   grid-template-columns: 170px minmax(0, 5fr) minmax(0, 7fr);
@@ -5833,14 +5870,22 @@ main.retro #tip {
       (a) => a && Object.hasOwn(AFFIXES, a.key) && Number.isFinite(a.value) && (a.key !== "fit" || ROLES.includes(a.role)) && (a.key !== "begin" || BUFFS.includes(a.buff))
     ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string") && (item.locked == null || item.locked === true || item.locked === false) && (item.temper == null || Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5) && (item.affixLock == null || Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4);
   }
-  function rarityFor(rand, depth, boss2) {
+  function rarityWeights(depth = 0, boss2 = false) {
     const d = Math.max(0, Math.min(10, depth | 0));
-    const weights = [
+    return [
       ["common", Math.max(4, 62 - d * 6)],
       ["uncommon", 26 + d * 2],
       ["rare", 10 + d * 4 + (boss2 ? 6 : 0)],
       ["mythic", 2 + d * 2 + (boss2 ? 4 : 0) + (d >= 6 ? 4 : 0)]
     ];
+  }
+  function rarityOdds(depth = 0, boss2 = false) {
+    const weights = rarityWeights(depth, boss2);
+    const total2 = weights.reduce((n, [, w]) => n + w, 0);
+    return Object.fromEntries(weights.map(([key2, w]) => [key2, w / total2]));
+  }
+  function rarityFor(rand, depth, boss2) {
+    const weights = rarityWeights(depth, boss2);
     const total2 = weights.reduce((n, [, w]) => n + w, 0);
     let roll = rand() * total2;
     for (const [key2, w] of weights) {
@@ -6877,6 +6922,74 @@ main.retro #tip {
     return { save: save2, drop, reward: bounty.reward };
   }
 
+  // src/analytics.js
+  var RUN_CAP = 10;
+  function summarizeFight(state, { title: title2 = "Fight", depth = 0, win = false } = {}) {
+    const time = Math.max(0.05, state?.time ?? 0);
+    const team = state?.team ?? [];
+    const events = state?.events ?? [];
+    const rows2 = team.map((fighter3, i) => {
+      const heal = events.filter((e) => e.type === "heal" && e.source === i).reduce((n, e) => n + (e.heal ?? 0) + (e.overflow ?? 0), 0);
+      const stagger = events.filter((e) => e.type === "hit" && e.source === i && (e.role === "RAV" || e.role === "SAB")).reduce((n, e) => n + (e.damage ?? 0), 0);
+      return {
+        name: fighter3.name ?? "Fighter",
+        damage: Math.round(fighter3.dealt ?? 0),
+        heal: Math.round(heal),
+        stagger: Math.round(stagger)
+      };
+    });
+    const damage = rows2.reduce((n, row) => n + row.damage, 0);
+    return {
+      title: String(title2).slice(0, 40),
+      depth: depth | 0,
+      win: !!win,
+      time: Math.round(time * 10) / 10,
+      dps: Math.round(damage / time * 10) / 10,
+      staggers: state?.stats?.staggers ?? 0,
+      shifts: state?.stats?.shifts ?? 0,
+      damage,
+      rows: rows2
+    };
+  }
+  function validRuns(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((run2) => run2 && typeof run2 === "object" && typeof run2.title === "string").slice(0, RUN_CAP).map((run2) => ({
+      title: run2.title.slice(0, 40),
+      depth: Number.isFinite(run2.depth) ? run2.depth : 0,
+      win: run2.win === true,
+      time: Number.isFinite(run2.time) ? run2.time : 0,
+      dps: Number.isFinite(run2.dps) ? run2.dps : 0,
+      staggers: Number.isFinite(run2.staggers) ? run2.staggers : 0,
+      shifts: Number.isFinite(run2.shifts) ? run2.shifts : 0,
+      damage: Number.isFinite(run2.damage) ? run2.damage : 0,
+      rows: Array.isArray(run2.rows) ? run2.rows.slice(0, 3).map((row) => ({
+        name: String(row?.name ?? "Fighter").slice(0, 16),
+        damage: Number.isFinite(row?.damage) ? row.damage : 0,
+        heal: Number.isFinite(row?.heal) ? row.heal : 0,
+        stagger: Number.isFinite(row?.stagger) ? row.stagger : 0
+      })) : []
+    }));
+  }
+  function recordRun(save2, summary) {
+    save2.runs = [summary, ...validRuns(save2.runs)].slice(0, RUN_CAP);
+    return save2;
+  }
+  var bar = (value, top) => `<i class="share"><u style="width:${top ? Math.round(value / top * 100) : 0}%"></u></i>`;
+  function breakdownHtml(summary) {
+    if (!summary) return "";
+    const top = Math.max(1, ...summary.rows.map((row) => row.damage));
+    return `<div class="breakdown"><h3>Fight breakdown</h3>
+    <p>${summary.win ? "Victory" : "Defeat"} \xB7 ${summary.title} \xB7 Depth ${summary.depth} \xB7 ${summary.time}s \xB7 ${summary.dps} DPS \xB7 ${summary.staggers} staggers \xB7 ${summary.shifts} shifts</p>
+    ${summary.rows.map((row) => `<div class="break-row"><b>${row.name}</b><span>${row.damage} dmg</span>${bar(row.damage, top)}<span>${row.heal} heal \xB7 ${row.stagger} stagger</span></div>`).join("")}</div>`;
+  }
+  function runsHtml(runs2) {
+    const list = validRuns(runs2);
+    if (!list.length) return '<p class="fine">No fights logged yet.</p>';
+    return list.map(
+      (run2) => `<div class="codex-row"><b>${run2.win ? "Won" : "Lost"} \xB7 ${run2.title}</b><span>Depth ${run2.depth} \xB7 ${run2.time}s \xB7 ${run2.dps} DPS \xB7 ${run2.staggers} staggers \xB7 ${run2.shifts} shifts \xB7 ${run2.damage} damage</span></div>`
+    ).join("");
+  }
+
   // src/campaign.js
   var person = (name, home, second, third, max, attack, charge, color2, cloth, hair, shadow, look) => ({
     name,
@@ -7575,6 +7688,7 @@ main.retro #tip {
     party: ["ash", "io", "cal"],
     decks: {},
     deckStart: {},
+    runs: [],
     best: {},
     level: "standard",
     told: {},
@@ -7826,6 +7940,7 @@ main.retro #tip {
     save2.loadouts = validLoadouts(raw.loadouts, order);
     save2.bounties = validBounties(raw.bounties);
     save2.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0;
+    save2.runs = validRuns(raw.runs);
     for (const id of order) {
       for (const pack of save2.loadouts[id]) {
         if (!pack) continue;
@@ -8076,6 +8191,7 @@ main.retro #tip {
     loadouts: emptyLoadouts(people),
     bounties: emptyBounties(),
     setTokens: 0,
+    runs: [],
     grace: 12,
     lamp: null,
     level: "standard",
@@ -8484,6 +8600,7 @@ main.retro #tip {
     save2.loadouts = validLoadouts(raw.loadouts, people);
     save2.bounties = validBounties(raw.bounties);
     save2.setTokens = Math.round(num2(raw.setTokens, 0, 999) ?? 0);
+    save2.runs = validRuns(raw.runs);
     for (const id of people) {
       for (const pack of save2.loadouts[id]) {
         if (!pack) continue;
@@ -8889,6 +9006,83 @@ main.retro #tip {
     else if (e.type === "favor" || e.type === "dispel" || e.type === "cleanse") play("effect");
     else if (e.type === "timeout") play("defeat");
     else play(e.type);
+  }
+
+  // src/codex.js
+  var CODEX_TABS = [
+    ["uniques", "Mythic Uniques"],
+    ["sets", "Gear Sets"],
+    ["resonance", "Ember Resonance"],
+    ["depth", "Depth & Affixes"],
+    ["capstones", "Spec Capstones"]
+  ];
+  function ownedUniques(save2) {
+    return new Set((save2?.loot ?? []).map((item) => item.unique).filter(Boolean));
+  }
+  function codexHtml(save2, tab = "uniques") {
+    const owned = ownedUniques(save2);
+    if (tab === "sets") {
+      return Object.values(SETS).map((set) => `<div class="codex-row"><b>${set.name}</b><span>${set.two.tip}</span><span>${set.three.tip}</span></div>`).join("");
+    }
+    if (tab === "resonance") {
+      return Object.entries(RESONANCE).map(([id, rule]) => `<div class="codex-row"><b>${id}</b><span>${rule.tip}</span></div>`).join("");
+    }
+    if (tab === "depth") {
+      const rows2 = DEPTHS.map((depth) => `<div class="codex-row"><b>Depth ${depth}</b><span>Power \xD7${depthPower(depth).toFixed(2)} \xB7 ${affixCount(depth)} affix${affixCount(depth) === 1 ? "" : "es"} \xB7 ${depthRewardTip(depth)}</span></div>`).join("");
+      const affixes = Object.values(FOE_AFFIXES).map((affix) => `<div class="codex-row"><b>${affix.name}</b><span>${affix.tip}</span></div>`).join("");
+      return rows2 + affixes;
+    }
+    if (tab === "capstones") {
+      return order.map((id) => {
+        const tree2 = TREES[id];
+        const caps = tree2.nodes.filter((node) => node.id.endsWith("v4") || node.id.endsWith("s5") || node.id.endsWith("f4"));
+        return `<div class="codex-row"><b>${cast[id].name} \xB7 ${tree2.virtue} / ${tree2.sin}</b>${caps.map((node) => `<span>${node.branch}: ${node.name}. ${node.tip}</span>`).join("")}</div>`;
+      }).join("");
+    }
+    return Object.entries(UNIQUES).map(([id, unique]) => `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? "Owned" : "Not yet found"} \xB7 ${unique.tip}</span><span>${MYTHIC_TEMPER.tip}</span></div>`).join("");
+  }
+  function codexTabs(tab) {
+    return CODEX_TABS.map(([id, label]) => `<button data-do="codextab" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join("");
+  }
+
+  // src/shop.js
+  var SHOP = {
+    pouch: { name: "Shard Pouch", coins: 36, shards: 2, tip: "Two salvage shards for the Forge." },
+    token: { name: "Set Token", coins: 90, tip: "Converts a set piece to another slot." },
+    weapon: { name: "Mystery Weapon", coins: 64, slot: "weapon" },
+    armor: { name: "Mystery Armor", coins: 64, slot: "armor" },
+    relic: { name: "Mystery Charm", coins: 64, slot: "relic" }
+  };
+  function shopCost(key2, { depth = 0, terrace = 0 } = {}) {
+    const item = SHOP[key2];
+    if (!item) return null;
+    if (!item.slot) return item.coins;
+    return item.coins + depth * 8 + terrace * 6;
+  }
+  function oddsTip(depth = 0) {
+    const odds = rarityOdds(depth, false);
+    return Object.entries(odds).map(([key2, n]) => `${key2} ${Math.round(n * 100)}%`).join(" \xB7 ");
+  }
+  function buyShop(save2, key2, { depth = save2.depth ?? 0, terrace = 0, seed = 1 } = {}) {
+    const item = SHOP[key2];
+    const cost = shopCost(key2, { depth, terrace });
+    if (!item || cost == null) return { ok: false, reason: "Unknown ware." };
+    if ((save2.coins ?? 0) < cost) return { ok: false, reason: "Not enough coins." };
+    if (item.slot && (save2.loot?.length ?? 0) >= BAG) return { ok: false, reason: "The bag is full." };
+    save2.coins -= cost;
+    if (key2 === "pouch") {
+      save2.shards = (save2.shards ?? 0) + item.shards;
+      return { ok: true, text: `Bought ${item.name}. +${item.shards} shards.` };
+    }
+    if (key2 === "token") {
+      save2.setTokens = (save2.setTokens ?? 0) + 1;
+      return { ok: true, text: `Bought ${item.name}.` };
+    }
+    const seq = save2.lootSeq ?? 1;
+    save2.lootSeq = seq + 1;
+    const rolled = rollItem({ seed, id: `loot-${seq}`, slot: item.slot, ilvl: 4 + terrace, depth });
+    save2.loot = [...save2.loot ?? [], rolled];
+    return { ok: true, item: rolled, text: `${rolled.name} \xB7 ${rolled.rarity} \xB7 ${describeItem(rolled)}` };
   }
 
   // src/letters.js
@@ -13880,7 +14074,7 @@ main.retro #tip {
   // src/world/menu.js
   var role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`;
   var part = (xp, level) => level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level));
-  var bar = (v, kind = "") => `<span class="bar ${kind}"><u style="width:${Math.max(0, Math.min(1, v)) * 100}%"></u></span>`;
+  var bar2 = (v, kind = "") => `<span class="bar ${kind}"><u style="width:${Math.max(0, Math.min(1, v)) * 100}%"></u></span>`;
   var boon = (g) => [
     g.hp && `${g.hp > 0 ? "+" : ""}${g.hp} HP`,
     g.atk && `${g.atk > 0 ? "+" : ""}${g.atk}% power`,
@@ -13890,7 +14084,7 @@ main.retro #tip {
     g.purse && "+50% coins",
     ...Object.entries(g.begin ?? {}).map(([k, v]) => `opens with ${k[0].toUpperCase() + k.slice(1)}, ${v}s`)
   ].filter(Boolean).join(" \xB7 ");
-  var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", bounties: "Bounties", sheet: "Sheet", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
+  var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", bounties: "Bounties", relics: "Relics", codex: "Codex", runs: "Runs", sheet: "Sheet", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
   var pct = (n) => Math.round(n * 100) + "%";
   var lootLine = (item) => item ? `<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
   var esc2 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
@@ -13945,6 +14139,8 @@ main.retro #tip {
     let dummySec2 = 15;
     let dummyDepth2 = save2.depth ?? 0;
     let dummyReport2 = null;
+    let codexTab2 = "uniques";
+    let relicNote2 = "";
     const person4 = (id, extra = "") => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? "on" : ""}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names3[id]}</span>${extra}</button>`;
     const people2 = () => `<nav class="people">${save2.party.map((id) => person4(id, openVows(save2, id) || openSpecs2(save2, id) ? "<em>!</em>" : "")).join("")}</nav>`;
     const pages = {
@@ -13952,10 +14148,10 @@ main.retro #tip {
         const p = fighter2(save2, who), xp = xpOf2(save2, who);
         return `${people2()}<div class="split"><section>
         <h3>${names3[who]} <small>Level ${p.level}</small></h3>
-        <div class="stat"><b>HP</b>${bar(p.now / p.max, "hp")}<span>${p.now}/${p.max}</span></div>
-        <div class="stat"><b>XP</b>${bar(part(xp, p.level), "xp")}<span>${p.level >= CAP ? "Top" : total(p.level + 1) - xp + " to go"}</span></div>
-        <div class="stat"><b>Power</b>${bar(p.attack / 3)}<span>${Math.round(p.attack * 100)}</span></div>
-        <div class="stat"><b>Speed</b>${bar(p.charge / 1.6)}<span>${Math.round(p.charge * 100)}</span></div>
+        <div class="stat"><b>HP</b>${bar2(p.now / p.max, "hp")}<span>${p.now}/${p.max}</span></div>
+        <div class="stat"><b>XP</b>${bar2(part(xp, p.level), "xp")}<span>${p.level >= CAP ? "Top" : total(p.level + 1) - xp + " to go"}</span></div>
+        <div class="stat"><b>Power</b>${bar2(p.attack / 3)}<span>${Math.round(p.attack * 100)}</span></div>
+        <div class="stat"><b>Speed</b>${bar2(p.charge / 1.6)}<span>${Math.round(p.charge * 100)}</span></div>
         <div class="stat"><b>ATB</b><span class="pips">${"<u></u>".repeat(p.slots)}</span><span>${p.slots} slots</span></div>
         <p class="jobs">${[p.home, p.second, p.third].map((r) => `${role(r)} ${Math.round((p.fit[r] ?? 0.75) * 100)}%`).join(" &nbsp; ")}</p>
         <p class="fine">${openSpecs2(save2, who)} spec points left.</p>
@@ -14033,6 +14229,24 @@ main.retro #tip {
                 </div></div>`;
         }).join("") || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'}`;
       },
+      relics() {
+        const depth = save2.depth ?? 0;
+        const terrace = save2.climbAt?.[0] ?? 1;
+        const ware = (key2) => {
+          const cost = shopCost(key2, { depth, terrace });
+          return `<button data-do="buyrelic" data-ware="${key2}" data-k="ware-${key2}" ${(save2.coins ?? 0) < cost ? "disabled" : ""}>${SHOP[key2].name} \xB7 ${cost} coins</button>`;
+        };
+        return `<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} shards \xB7 ${save2.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
+        <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
+        <div class="who">${ware("pouch")}${ware("token")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
+        ${relicNote2 ? `<p class="fine">${relicNote2}</p>` : ""}`;
+      },
+      codex() {
+        return `<div class="who">${codexTabs(codexTab2)}</div>${codexHtml(save2, codexTab2)}`;
+      },
+      runs() {
+        return runsHtml(save2.runs);
+      },
       bounties() {
         return `<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} shards \xB7 ${save2.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
         ${BOUNTIES.map((bounty) => {
@@ -14068,6 +14282,8 @@ main.retro #tip {
         ${canAscend2(save2, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ""}
         ${loadoutHtml(save2, who)}
         </section><section>
+        <h3>Recent runs</h3>
+        ${runsHtml(save2.runs)}
         <h3>Party matrix</h3>
         ${matrixHtml(partyMatrix(save2, save2.party, fighter2, deckOf(save2)))}
         <h3>Target Dummy</h3>
@@ -14107,7 +14323,7 @@ main.retro #tip {
           return `<button data-do="use" data-item="${k}" data-k="use-${k}" class="row"><b>${it.name} \xD7${save2.bag[k]}</b><span>${it.tip}</span></button>`;
         }).join("") || '<p class="fine">Lint.</p>'}</section><section><h3>Everyone</h3>${save2.party.map((id) => {
           const p = fighter2(save2, id);
-          return `<div class="stat"><b>${names3[id]}</b>${bar(p.now / p.max, "hp")}<span>${p.now}/${p.max}</span></div>`;
+          return `<div class="stat"><b>${names3[id]}</b>${bar2(p.now / p.max, "hp")}<span>${p.now}/${p.max}</span></div>`;
         }).join("")}
         <button data-do="mend" data-k="mend" class="row" ${save2.grace < MEND ? "disabled" : ""}><b>Mend</b><span>${MEND} Grace. Heals everyone by 30%. You have ${save2.grace}.</span></button></section></div>`;
       },
@@ -14201,6 +14417,19 @@ main.retro #tip {
           note = ok ? "" : "Need a set token, or a spare unlocked piece of the same set plus coins and shards. Take the piece off first.";
           ctx2.changed();
           return ok ? "coin" : false;
+        },
+        codextab: (b2) => {
+          codexTab2 = b2.dataset.tab;
+        },
+        buyrelic: (b2) => {
+          const bought = buyShop(save2, b2.dataset.ware, {
+            depth: save2.depth ?? 0,
+            terrace: save2.climbAt?.[0] ?? 1,
+            seed: (save2.lootSeq ?? 1) * 19 + (save2.coins ?? 0)
+          });
+          relicNote2 = bought.ok ? bought.text : bought.reason;
+          ctx2.changed();
+          return bought.ok ? "coin" : false;
         },
         claim: (b2) => {
           const ok = claimContract2(save2, b2.dataset.bounty, (save2.lootSeq ?? 1) * 13 + (save2.coins ?? 0));
@@ -14463,6 +14692,7 @@ main.retro #tip {
       loadouts: climb.loadouts ?? rpg2.loadouts,
       bounties: climb.bounties ?? rpg2.bounties,
       setTokens: climb.setTokens ?? rpg2.setTokens,
+      runs: climb.runs ?? rpg2.runs,
       level: climb.level ?? rpg2.level,
       decks: { ...rpg2.decks, ...climb.decks },
       deckStart: { ...rpg2.deckStart ?? {}, ...climb.deckStart ?? {} },
@@ -14856,13 +15086,15 @@ main.retro #tip {
             },
             onLeave: (s2) => {
               if (s2) keepHp(save2, s2.team);
-              if (s2?.result === "defeat") {
+              if (s2?.result === "defeat" || s2?.result === "timeout") {
                 noteFight(save2, { win: false });
+                recordRun(save2, summarizeFight(s2, { title: foes[kind]?.name ?? "Fight", depth: save2.depth ?? 0, win: false }));
                 return back("lost");
               }
               back("left");
             },
             onWin: async (s2) => {
+              recordRun(save2, summarizeFight(s2, { title: foes[kind]?.name ?? "Fight", depth: save2.depth ?? 0, win: true }));
               noteFight(save2, {
                 win: true,
                 depth: save2.depth ?? 0,
@@ -14904,6 +15136,7 @@ main.retro #tip {
       sheet2.className = "sheet tally";
       sheet2.innerHTML = `<div class="panel"><h2>${won.gains.some((g) => g.to > g.from) ? "Level up!" : "Victory"}</h2>${rows2}
       <p class="coins">+${won.coins} coins${won.drop ? " \xB7 " + nameOf(won.drop) : ""}${won.loot ? ` \xB7 ${won.loot.name}` : ""}</p>
+      ${breakdownHtml(save2.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names2[id]).join(" and ")} can choose a vow. Open the menu.</p>` : ""}
       <button class="done">Continue</button></div>`;
       faces(sheet2);
@@ -14921,6 +15154,11 @@ main.retro #tip {
       busy++;
       await dark2(true, 700);
       const lamp = save2.lamp ?? { map: "shore", at: maps.shore.spots.start.slice(0, 2) };
+      sheet2.hidden = false;
+      sheet2.className = "sheet tally";
+      sheet2.innerHTML = `<div class="panel"><h2>Defeat</h2>${breakdownHtml(save2.runs?.[0])}<button class="done">Continue</button></div>`;
+      await new Promise((done) => sheet2.querySelector(".done").onclick = done);
+      sheet2.hidden = true;
       rest(save2);
       go(lamp.map, lamp.at, "down");
       await wait2(300);
@@ -15726,19 +15964,19 @@ main.retro #tip {
   }
   var playtestPick = { mode: "climb", id: "climb:gate", preset: "baseline", level: 1, depth: 0, difficulty: "standard", party: ["ash", "io", "cal"] };
   function playtestBar(showBar) {
-    let bar2 = document.getElementById("playtest-bar");
-    if (!bar2) {
-      bar2 = document.createElement("div");
-      bar2.id = "playtest-bar";
-      bar2.innerHTML = '<b>PLAYTEST</b><button type="button" data-play="jump">Jump</button><button type="button" data-play="exit">Exit</button>';
-      document.body.append(bar2);
-      bar2.onclick = (ev) => {
+    let bar3 = document.getElementById("playtest-bar");
+    if (!bar3) {
+      bar3 = document.createElement("div");
+      bar3.id = "playtest-bar";
+      bar3.innerHTML = '<b>PLAYTEST</b><button type="button" data-play="jump">Jump</button><button type="button" data-play="exit">Exit</button>';
+      document.body.append(bar3);
+      bar3.onclick = (ev) => {
         const act2 = ev.target.closest("[data-play]")?.dataset.play;
         if (act2 === "jump") playtestMenu();
         if (act2 === "exit") leavePlaytest();
       };
     }
-    bar2.hidden = !showBar;
+    bar3.hidden = !showBar;
   }
   function leavePlaytest() {
     stopWalk();
@@ -15911,7 +16149,7 @@ main.retro #tip {
     show(
       "map",
       `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="bounties">Bounties</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -15931,6 +16169,9 @@ main.retro #tip {
         settings: () => options(() => map(at2)),
         party: () => party2(() => map(at2)),
         bounties: () => bounties(() => map(at2)),
+        codex: () => codex(() => map(at2)),
+        runs: () => runs(() => map(at2)),
+        relics: () => relics(() => map(at2)),
         mute: () => {
           toggleMute();
           map(at2);
@@ -15948,6 +16189,72 @@ main.retro #tip {
     if (!first) screen.querySelector(".stop.on")?.focus({ preventScroll: true });
   }
   var part2 = (xp, level) => level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level));
+  var codexTab = "uniques";
+  var relicNote = "";
+  function codex(back) {
+    show(
+      "party",
+      `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Codex</h2>
+    <div class="choices">${codexTabs(codexTab)}</div>
+    ${codexHtml(save, codexTab)}</div>`,
+      {
+        back,
+        codextab: (el) => {
+          codexTab = el.dataset.tab;
+          codex(back);
+        }
+      },
+      back
+    );
+  }
+  function runs(back) {
+    show(
+      "party",
+      `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Recent runs</h2>${runsHtml(save.runs)}</div>`,
+      { back },
+      back
+    );
+  }
+  function relics(back) {
+    const depth = save.depth ?? 0;
+    const terrace = save.at?.[0] ?? 0;
+    const ware = (key2) => {
+      const cost = shopCost(key2, { depth, terrace });
+      const poor = (save.coins ?? 0) < cost;
+      return `<button data-do="buyrelic" data-ware="${key2}" ${poor ? "disabled" : ""}>${SHOP[key2].name} \xB7 ${cost} coins</button>`;
+    };
+    show(
+      "party",
+      `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Relic shop</h2>
+    <p>${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards \xB7 ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
+    <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
+    <div class="choices">${ware("pouch")}${ware("token")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
+    ${relicNote ? `<p class="fine">${relicNote}</p>` : ""}</div>`,
+      {
+        back,
+        buyrelic: (el) => {
+          const next = structuredClone(save);
+          const bought = buyShop(next, el.dataset.ware, { depth, terrace, seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0) });
+          relicNote = bought.ok ? bought.text : bought.reason;
+          if (bought.ok) store(next);
+          relics(back);
+        }
+      },
+      back
+    );
+  }
+  function defeat(back) {
+    show(
+      "party",
+      `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Defeat</h2>${breakdownHtml(save.runs?.[0])}</div>`,
+      { back },
+      back
+    );
+  }
   function bounties(back) {
     show(
       "party",
@@ -16076,6 +16383,7 @@ main.retro #tip {
           store(nameLoadout(save, id, +el.dataset.slot, name));
           party2(back, id);
         },
+        codex: () => codex(() => party2(back, id)),
         dummytime: (el) => {
           dummySec = +el.dataset.sec;
           party2(back, id);
@@ -16196,6 +16504,9 @@ main.retro #tip {
     <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."} \xB7 ${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."} \xB7 Ascension ${sheet2.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ""}
     <h3>Loadouts</h3>${loadouts}
+    <h3>Recent runs</h3>
+    ${runsHtml(save.runs)}
+    <p class="fine"><button data-do="codex">Open Codex</button></p>
     <h3>Party matrix</h3>
     ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)))}
     <h3>Paradigm deck</h3>
@@ -16234,6 +16545,7 @@ main.retro #tip {
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ""}</div>`;
       }).join("")}
     ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` \xB7 ${haul.loot.name}` : ""}</p>` : ""}
+    ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
       { next: done, party: () => party2(() => spoils2(gains, opened, done, haul)) },
       done
@@ -16338,13 +16650,13 @@ main.retro #tip {
     const level = levelAt(s2, n);
     const max = { hp: 1480 * vigor(level) * 1.15, attack: 1.18 * force(level) * 1.15, charge: 1.22 };
     const share = (v, top) => Math.min(1, v / top);
-    const bar2 = (label, v) => `<span class="stat">${label}<i><u style="width:${v * 100}%"></u></i></span>`;
+    const bar3 = (label, v) => `<span class="stat">${label}<i><u style="width:${v * 100}%"></u></i></span>`;
     const cards = known.map((id) => {
       const p = fighter(save, id), inside = ids.includes(id);
       return `<button data-do="pick" data-id="${id}" class="fighter ${inside ? "in" : ""}" aria-pressed="${inside}" ${fixed || need2 === id && inside ? "data-locked" : ""}>
         <span class="face" style="${likeness(id, climbed(save, id))}"></span>
         <span><b>${p.name} <i class="lv">Lv ${p.level}</i>${need2 === id ? "<small>must go</small>" : ""}</b><span class="jobs">\u2605 ${role2(p.home)} ${role2(p.second)}</span>
-        ${bar2("HP", share(p.max, max.hp))}${bar2("Power", share(p.attack, max.attack))}${bar2("Speed", share(p.charge, max.charge))}</span></button>`;
+        ${bar3("HP", share(p.max, max.hp))}${bar3("Power", share(p.attack, max.attack))}${bar3("Speed", share(p.charge, max.charge))}</span></button>`;
     }).join("");
     const rows2 = plan ? plan.map(
       (f, i) => `<div class="plan"><span><kbd>${i + 1}</kbd> ${f.name}</span>${f.roles.map((r, j) => {
@@ -16412,7 +16724,12 @@ main.retro #tip {
       make: gate ? null : () => setup(save, s2, n, ids),
       onEdit: gate || alone ? null : () => prepare(s2, n, ids),
       onLeave: (state) => {
-        if (state?.result === "defeat") store(noteFight(structuredClone(save), { win: false }));
+        if (state?.result === "defeat" || state?.result === "timeout") {
+          const next = noteFight(structuredClone(save), { win: false });
+          recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: false }));
+          store(next);
+          return defeat(() => map(s2));
+        }
         map(s2);
       },
       onWin: (state) => {
@@ -16435,6 +16752,7 @@ main.retro #tip {
           boss: node.type === "boss",
           roles: rolesOf(ids ?? field(save, s2, n).ids, cast)
         });
+        recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }));
         store(next);
         spoils2(won.gains, opened, () => {
           if (s2 === stops.length - 1 && first) return ACTED ? act("finale", ending, ending) : ending();

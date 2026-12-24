@@ -13,6 +13,7 @@ import { rpgSaveKey } from '../playtest.js'
 import { restoreRpg } from '../rpg.js'
 import { noteFight, rolesOf } from '../bounties.js'
 import { cast } from '../campaign.js'
+import { breakdownHtml, recordRun, summarizeFight } from '../analytics.js'
 
 const STEP_TIME = 0.17
 const RUN_TIME = 0.115
@@ -416,13 +417,15 @@ export function journey(host) {
                 },
           onLeave: (s) => {
             if (s) S.keepHp(save, s.team)
-            if (s?.result === 'defeat') {
+            if (s?.result === 'defeat' || s?.result === 'timeout') {
               noteFight(save, { win: false })
+              recordRun(save, summarizeFight(s, { title: foes[kind]?.name ?? 'Fight', depth: save.depth ?? 0, win: false }))
               return back('lost')
             }
             back('left')
           },
           onWin: async (s) => {
+            recordRun(save, summarizeFight(s, { title: foes[kind]?.name ?? 'Fight', depth: save.depth ?? 0, win: true }))
             noteFight(save, {
               win: true,
               depth: save.depth ?? 0,
@@ -466,6 +469,7 @@ export function journey(host) {
     sheet.className = 'sheet tally'
     sheet.innerHTML = `<div class="panel"><h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
       <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.loot ? ` · ${won.loot.name}` : ''}</p>
+      ${breakdownHtml(save.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}
       <button class="done">Continue</button></div>`
     faces(sheet)
@@ -483,6 +487,11 @@ export function journey(host) {
     busy++
     await dark(true, 700)
     const lamp = save.lamp ?? { map: 'shore', at: maps.shore.spots.start.slice(0, 2) }
+    sheet.hidden = false
+    sheet.className = 'sheet tally'
+    sheet.innerHTML = `<div class="panel"><h2>Defeat</h2>${breakdownHtml(save.runs?.[0])}<button class="done">Continue</button></div>`
+    await new Promise((done) => (sheet.querySelector('.done').onclick = done))
+    sheet.hidden = true
     S.rest(save)
     go(lamp.map, lamp.at, 'down')
     await wait(300)

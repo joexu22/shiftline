@@ -247,14 +247,22 @@ export function validItem(item) {
   )
 }
 
-function rarityFor(rand, depth, boss) {
+export function rarityWeights(depth = 0, boss = false) {
   const d = Math.max(0, Math.min(10, depth | 0))
-  const weights = [
+  return [
     ['common', Math.max(4, 62 - d * 6)],
     ['uncommon', 26 + d * 2],
     ['rare', 10 + d * 4 + (boss ? 6 : 0)],
     ['mythic', 2 + d * 2 + (boss ? 4 : 0) + (d >= 6 ? 4 : 0)],
   ]
+}
+export function rarityOdds(depth = 0, boss = false) {
+  const weights = rarityWeights(depth, boss)
+  const total = weights.reduce((n, [, w]) => n + w, 0)
+  return Object.fromEntries(weights.map(([key, w]) => [key, w / total]))
+}
+function rarityFor(rand, depth, boss) {
+  const weights = rarityWeights(depth, boss)
   const total = weights.reduce((n, [, w]) => n + w, 0)
   let roll = rand() * total
   for (const [key, w] of weights) {

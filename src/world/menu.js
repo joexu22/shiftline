@@ -15,6 +15,9 @@ import { LOADOUT_SLOTS } from '../loadouts.js'
 import { isPlaytest } from '../playtest.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from '../paradigm.js'
 import { matrixHtml, partyMatrix } from '../matrix.js'
+import { runsHtml } from '../analytics.js'
+import { codexHtml, codexTabs } from '../codex.js'
+import { SHOP, buyShop, oddsTip, shopCost } from '../shop.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
 const part = (xp, level) => (level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level)))
@@ -31,7 +34,7 @@ const boon = (g) =>
   ]
     .filter(Boolean)
     .join(' · ')
-const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', bounties: 'Bounties', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
+const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', bounties: 'Bounties', relics: 'Relics', codex: 'Codex', runs: 'Runs', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
 const pct = (n) => Math.round(n * 100) + '%'
 const lootLine = (item) =>
   item
@@ -96,6 +99,8 @@ export function menu(el, ctx) {
   let dummySec = 15
   let dummyDepth = save.depth ?? 0
   let dummyReport = null
+  let codexTab = 'uniques'
+  let relicNote = ''
   const person = (id, extra = '') => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? 'on' : ''}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names[id]}</span>${extra}</button>`
   const people = () => `<nav class="people">${save.party.map((id) => person(id, S.openVows(save, id) || S.openSpecs(save, id) ? '<em>!</em>' : '')).join('')}</nav>`
   const pages = {
@@ -214,6 +219,24 @@ export function menu(el, ctx) {
             .join('') || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'
         }`
     },
+    relics() {
+      const depth = save.depth ?? 0
+      const terrace = save.climbAt?.[0] ?? 1
+      const ware = (key) => {
+        const cost = shopCost(key, { depth, terrace })
+        return `<button data-do="buyrelic" data-ware="${key}" data-k="ware-${key}" ${(save.coins ?? 0) < cost ? 'disabled' : ''}>${SHOP[key].name} · ${cost} coins</button>`
+      }
+      return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
+        <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
+        <div class="who">${ware('pouch')}${ware('token')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
+        ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}`
+    },
+    codex() {
+      return `<div class="who">${codexTabs(codexTab)}</div>${codexHtml(save, codexTab)}`
+    },
+    runs() {
+      return runsHtml(save.runs)
+    },
     bounties() {
       return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
         ${BOUNTIES.map((bounty) => {
@@ -249,6 +272,8 @@ export function menu(el, ctx) {
         ${S.canAscend(save, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ''}
         ${loadoutHtml(save, who)}
         </section><section>
+        <h3>Recent runs</h3>
+        ${runsHtml(save.runs)}
         <h3>Party matrix</h3>
         ${matrixHtml(partyMatrix(save, save.party, S.fighter, S.deckOf(save)))}
         <h3>Target Dummy</h3>
@@ -397,6 +422,19 @@ export function menu(el, ctx) {
         note = ok ? '' : 'Need a set token, or a spare unlocked piece of the same set plus coins and shards. Take the piece off first.'
         ctx.changed()
         return ok ? 'coin' : false
+      },
+      codextab: (b) => {
+        codexTab = b.dataset.tab
+      },
+      buyrelic: (b) => {
+        const bought = buyShop(save, b.dataset.ware, {
+          depth: save.depth ?? 0,
+          terrace: save.climbAt?.[0] ?? 1,
+          seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0),
+        })
+        relicNote = bought.ok ? bought.text : bought.reason
+        ctx.changed()
+        return bought.ok ? 'coin' : false
       },
       claim: (b) => {
         const ok = S.claimContract(save, b.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0))

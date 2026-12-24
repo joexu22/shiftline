@@ -6,6 +6,7 @@ import { items, gear, embers, vows, vowLevels, foes } from './data.js'
 import { applyBuild, buildMods } from '../build.js'
 import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollPrice, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds, temperCost, temperItem, convertCost, convertSetItem, spareSetPiece } from '../loot.js'
 import { claimBounty, emptyBounties, validBounties } from '../bounties.js'
+import { validRuns } from '../analytics.js'
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from '../loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from '../sets.js'
@@ -52,6 +53,7 @@ export const fresh = () => ({
   loadouts: emptyLoadouts(people),
   bounties: emptyBounties(),
   setTokens: 0,
+  runs: [],
   grace: 12,
   lamp: null,
   level: 'standard',
@@ -471,6 +473,7 @@ export function restore(text, maps = null) {
   save.loadouts = validLoadouts(raw.loadouts, people)
   save.bounties = validBounties(raw.bounties)
   save.setTokens = Math.round(num(raw.setTokens, 0, 999) ?? 0)
+  save.runs = validRuns(raw.runs)
   for (const id of people) {
     for (const pack of save.loadouts[id]) {
       if (!pack) continue

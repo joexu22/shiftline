@@ -1096,6 +1096,43 @@
 .alert {
   color: var(--gold);
 }
+.breakdown {
+  margin: 10px 0;
+}
+.break-row {
+  display: grid;
+  grid-template-columns: 5em 7.5em minmax(4em, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+.break-row span {
+  white-space: nowrap;
+}
+.codex-row {
+  display: block;
+  margin: 8px 0;
+  text-align: left;
+}
+.codex-row span {
+  display: block;
+}
+body:has(#screen.party .bounty-sheet) {
+  align-content: start;
+  padding-top: 28px;
+}
+.share {
+  display: block;
+  height: 8px;
+  background: #1c2a4822;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.share u {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
 .pages {
   display: grid;
   grid-template-columns: 170px minmax(0, 5fr) minmax(0, 7fr);

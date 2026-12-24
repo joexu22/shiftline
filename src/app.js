@@ -57,6 +57,9 @@ import { cleanDeckName, deckEditorHtml, paradigmName } from './paradigm.js'
 import { matrixHtml, partyMatrix } from './matrix.js'
 import { toggleMute } from './settings.js'
 import { unlockAudio } from './sfx.js'
+import { breakdownHtml, recordRun, runsHtml, summarizeFight } from './analytics.js'
+import { codexHtml, codexTabs } from './codex.js'
+import { SHOP, buyShop, oddsTip, shopCost } from './shop.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -476,7 +479,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
   show(
     'map',
     `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="bounties">Bounties</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -496,6 +499,9 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       settings: () => options(() => map(at)),
       party: () => party(() => map(at)),
       bounties: () => bounties(() => map(at)),
+      codex: () => codex(() => map(at)),
+      runs: () => runs(() => map(at)),
+      relics: () => relics(() => map(at)),
       mute: () => {
         toggleMute()
         map(at)
@@ -515,6 +521,72 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
 // How far into the current level someone is, from 0 to 1.
 const part = (xp, level) =>
   level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level))
+let codexTab = 'uniques'
+let relicNote = ''
+function codex(back) {
+  show(
+    'party',
+    `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Codex</h2>
+    <div class="choices">${codexTabs(codexTab)}</div>
+    ${codexHtml(save, codexTab)}</div>`,
+    {
+      back,
+      codextab: (el) => {
+        codexTab = el.dataset.tab
+        codex(back)
+      },
+    },
+    back,
+  )
+}
+function runs(back) {
+  show(
+    'party',
+    `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Recent runs</h2>${runsHtml(save.runs)}</div>`,
+    { back },
+    back,
+  )
+}
+function relics(back) {
+  const depth = save.depth ?? 0
+  const terrace = save.at?.[0] ?? 0
+  const ware = (key) => {
+    const cost = shopCost(key, { depth, terrace })
+    const poor = (save.coins ?? 0) < cost
+    return `<button data-do="buyrelic" data-ware="${key}" ${poor ? 'disabled' : ''}>${SHOP[key].name} · ${cost} coins</button>`
+  }
+  show(
+    'party',
+    `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Relic shop</h2>
+    <p>${save.coins ?? 0} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
+    <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
+    <div class="choices">${ware('pouch')}${ware('token')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
+    ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}</div>`,
+    {
+      back,
+      buyrelic: (el) => {
+        const next = structuredClone(save)
+        const bought = buyShop(next, el.dataset.ware, { depth, terrace, seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0) })
+        relicNote = bought.ok ? bought.text : bought.reason
+        if (bought.ok) store(next)
+        relics(back)
+      },
+    },
+    back,
+  )
+}
+function defeat(back) {
+  show(
+    'party',
+    `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet"><h2>Defeat</h2>${breakdownHtml(save.runs?.[0])}</div>`,
+    { back },
+    back,
+  )
+}
 function bounties(back) {
   show(
     'party',
@@ -653,6 +725,7 @@ function party(back, id = met(save)[0]) {
         store(nameLoadout(save, id, +el.dataset.slot, name))
         party(back, id)
       },
+      codex: () => codex(() => party(back, id)),
       dummytime: (el) => {
         dummySec = +el.dataset.sec
         party(back, id)
@@ -782,6 +855,9 @@ function climbBuild(id) {
     <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'} · ${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'} · Ascension ${sheet.ascend ?? 0}</p>
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
     <h3>Loadouts</h3>${loadouts}
+    <h3>Recent runs</h3>
+    ${runsHtml(save.runs)}
+    <p class="fine"><button data-do="codex">Open Codex</button></p>
     <h3>Party matrix</h3>
     ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)))}
     <h3>Paradigm deck</h3>
@@ -824,6 +900,7 @@ function spoils(gains, opened, done, haul = null) {
       })
       .join('')}
     ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` · ${haul.loot.name}` : ''}</p>` : ''}
+    ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
     { next: done, party: () => party(() => spoils(gains, opened, done, haul)) },
     done,
@@ -1020,7 +1097,12 @@ function fight(s, n, ids) {
     make: gate ? null : () => setup(save, s, n, ids),
     onEdit: gate || alone ? null : () => prepare(s, n, ids),
     onLeave: (state) => {
-      if (state?.result === 'defeat') store(noteFight(structuredClone(save), { win: false }))
+      if (state?.result === 'defeat' || state?.result === 'timeout') {
+        const next = noteFight(structuredClone(save), { win: false })
+        recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: false }))
+        store(next)
+        return defeat(() => map(s))
+      }
       map(s)
     },
     onWin: (state) => {
@@ -1043,6 +1125,7 @@ function fight(s, n, ids) {
         boss: node.type === 'boss',
         roles: rolesOf(ids ?? field(save, s, n).ids, cast),
       })
+      recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: true }))
       store(next)
       spoils(won.gains, opened, () => {
         if (s === stops.length - 1 && first) return ACTED ? act('finale', ending, ending) : ending()

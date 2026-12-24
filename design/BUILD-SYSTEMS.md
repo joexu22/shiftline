@@ -59,6 +59,9 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - The Party sheet and Saltfoot Plans edit a custom paradigm deck: named formations, learned roles only, and a starting paradigm. The deck saves with the RPG save and with loadout slots, and the Target Dummy uses it.
 - The Party matrix shows level, Ascension, HP, ATK, MAG, DEF, speed, crit rating, set progress, resonance, Virtue/Sin lean, capstones, and synergy alerts.
 - Combat and forge cues are synthesized with the Web Audio API. Mute and volume persist in settings. Headless runs stay silent.
+- Victory and defeat screens show a fight breakdown. The last 10 runs stay on the RPG save, and Playtest keeps them off the main save.
+- The Codex reads uniques, sets, resonance, Depth affixes, and spec capstones from the live data tables.
+- The Relic shop on Saltfoot and the climb map sells shard pouches, set tokens, and mystery relics for coins, with rarity odds shown before purchase.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

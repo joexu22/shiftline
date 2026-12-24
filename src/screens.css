@@ -1196,6 +1196,21 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
+.campfire-glow {
+  height: 10px;
+  margin: 0 0 8px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #ffb15a 0%, #c45c26 42%, transparent 72%);
+  animation: ember-glow 2.4s ease-in-out infinite;
+}
+.reduce-motion .campfire-glow {
+  animation: none;
+  opacity: 0.85;
+}
+@keyframes ember-glow {
+  0%, 100% { opacity: 0.55; transform: scaleX(0.96); }
+  50% { opacity: 1; transform: scaleX(1); }
+}
 .camp-banter {
   display: grid;
   gap: 6px;

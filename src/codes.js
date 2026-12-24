@@ -21,6 +21,22 @@ export function exportBuildCode(save) {
   })
 }
 
+export function parseBuildQuery(search = '') {
+  const q = new URLSearchParams(String(search).startsWith('?') ? String(search).slice(1) : String(search))
+  const code = q.get('build')
+  if (!code) return null
+  const raw = parseBuildCode(code)
+  return raw ? { code, raw } : { code, raw: null, invalid: true }
+}
+
+export function buildShareUrl(code, base = 'https://shiftline.local/') {
+  const url = new URL(base, 'https://shiftline.local/')
+  url.search = ''
+  url.hash = ''
+  url.searchParams.set('build', code)
+  return url.toString()
+}
+
 export function parseBuildCode(code) {
   if (typeof code !== 'string' || !code.startsWith(PREFIX) || code.length > 20000) return null
   try {

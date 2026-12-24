@@ -106,6 +106,15 @@ const sounds = {
   sgrade: () => (run([659, 784, 988, 1319], 0.07, 0.22, 0.08, 'triangle'), run([1319, 1568, 1976], 0.09, 0.4, 0.07, 'sine')),
   defeat: () => run([392, 349, 311, 233], 0.2, 0.42, 0.09, 'triangle'),
 }
+export function victoryCue(grade) {
+  return grade === 'S' ? 'sgrade' : 'victory'
+}
+
+export function fanfareFor(grade, { mute = false, sound = 60 } = {}) {
+  if (mute || !sound) return null
+  return victoryCue(grade)
+}
+
 export function play(name, gap = 0.045) {
   if (settings.mute || !settings.sound || !sounds[name]) return
   try {

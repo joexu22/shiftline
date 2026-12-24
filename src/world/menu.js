@@ -22,7 +22,7 @@ import { codexCounts, codexSearchBox, codexSearchHtml, codexTabs } from '../code
 import { claimRequest, requestsHtml } from '../requests.js'
 import { stashControls, stashView } from '../stash.js'
 import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from '../shop.js'
-import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from '../codes.js'
+import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson, buildShareUrl } from '../codes.js'
 import { restoreRpg } from '../rpg.js'
 import { maps } from './maps.js'
 import { applyOptimize, optimizeHtml, previewOptimize } from '../optimize.js'
@@ -92,7 +92,7 @@ const loadoutHtml = (save, who) =>
       ${pack ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
       <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ''}</div>`
   }).join('') +
-  `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Export build code</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
+  `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Export build code</button> <button data-do="copybuildurl" data-k="copy-build-url">Copy Build URL</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
    <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>${buildNote ? `<p class="fine">${buildNote}</p>` : ''}`
 
 // Draws, listens, and draws again, putting the highlight back where it was.
@@ -140,7 +140,7 @@ export function menu(el, ctx) {
   const { save, names, faces } = ctx
   let tab = ctx.tab ?? lastTab
   if (tab === 'formations' && save.party.length < 2) tab = 'party'
-  let who = save.party[0]
+  let who = ctx.who && (save.met ?? save.party).includes(ctx.who) ? ctx.who : save.party[0]
   let slot = null
   let note = ''
   let inspect = null
@@ -550,6 +550,12 @@ export function menu(el, ctx) {
       exportbuild: () => {
         buildDraft = exportBuildCode(save)
         buildNote = 'Build code ready to copy.'
+      },
+      copybuildurl: () => {
+        buildDraft = exportBuildCode(save)
+        const link = buildShareUrl(buildDraft, location.href)
+        navigator.clipboard?.writeText(link)?.catch?.(() => {})
+        buildNote = 'Build URL ready to copy.'
       },
       previewbuild: () => {
         buildDraft = el.querySelector('[data-build-code]')?.value ?? buildDraft

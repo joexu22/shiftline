@@ -2705,6 +2705,21 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
+.campfire-glow {
+  height: 10px;
+  margin: 0 0 8px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #ffb15a 0%, #c45c26 42%, transparent 72%);
+  animation: ember-glow 2.4s ease-in-out infinite;
+}
+.reduce-motion .campfire-glow {
+  animation: none;
+  opacity: 0.85;
+}
+@keyframes ember-glow {
+  0%, 100% { opacity: 0.55; transform: scaleX(0.96); }
+  50% { opacity: 1; transform: scaleX(1); }
+}
 .camp-banter {
   display: grid;
   gap: 6px;
@@ -3492,6 +3507,49 @@ body:has(#screen.party .bounty-sheet) {
 }
 .world .veil.on {
   opacity: 1;
+}
+.world .party-bar-host {
+  position: absolute;
+  left: calc(var(--u) * 5);
+  top: calc(var(--u) * 46);
+  z-index: 3;
+  max-width: calc(100% - 24px);
+}
+.world .party-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#screen.world .party-bar button,
+#screen.world .party-bar button:hover:enabled,
+#screen.world .party-bar button b,
+#screen.world .party-bar button span {
+  pointer-events: auto;
+  font: 400 12px/1.2 system-ui, sans-serif;
+}
+#screen.world .party-bar button,
+#screen.world .party-bar button:hover:enabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-width: max-content;
+  padding: 4px 8px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2e;
+  color: #fff8ea;
+  white-space: nowrap;
+}
+.world .party-face {
+  width: 22px;
+  height: 22px;
+  background-size: cover;
+  background-position: 50% 8%;
+  image-rendering: pixelated;
+}
+.world .party-bar span {
+  display: block;
 }
 .world .station-bar {
   position: absolute;
@@ -10589,6 +10647,9 @@ main.retro #tip {
     sgrade: () => (run([659, 784, 988, 1319], 0.07, 0.22, 0.08, "triangle"), run([1319, 1568, 1976], 0.09, 0.4, 0.07, "sine")),
     defeat: () => run([392, 349, 311, 233], 0.2, 0.42, 0.09, "triangle")
   };
+  function victoryCue(grade) {
+    return grade === "S" ? "sgrade" : "victory";
+  }
   function play(name, gap = 0.045) {
     if (settings.mute || !settings.sound || !sounds[name]) return;
     try {
@@ -11510,6 +11571,20 @@ main.retro #tip {
       deckStart: save2.deckStart ?? {},
       loot: (save2.loot ?? []).filter(validItem)
     });
+  }
+  function parseBuildQuery(search = "") {
+    const q = new URLSearchParams(String(search).startsWith("?") ? String(search).slice(1) : String(search));
+    const code = q.get("build");
+    if (!code) return null;
+    const raw = parseBuildCode(code);
+    return raw ? { code, raw } : { code, raw: null, invalid: true };
+  }
+  function buildShareUrl(code, base = "https://shiftline.local/") {
+    const url = new URL(base, "https://shiftline.local/");
+    url.search = "";
+    url.hash = "";
+    url.searchParams.set("build", code);
+    return url.toString();
   }
   function parseBuildCode(code) {
     if (typeof code !== "string" || !code.startsWith(PREFIX) || code.length > 2e4) return null;
@@ -16999,7 +17074,7 @@ main.retro #tip {
     const current = nextBanter(save2);
     const unseen = ready2.filter((row) => !(save2.banterSeen ?? []).includes(row.id)).length;
     const banter = current ? `<div class="camp-banter"><b>Campfire${unseen ? ` \xB7 ${unseen} new` : ""}</b><span>${current.line}</span><button data-do="banter" data-k="banter">Next Banter</button></div>` : '<p class="fine">Campfire banter waits until both people in a pair are in the party.</p>';
-    return lines + banter;
+    return `<div class="campfire-glow" aria-hidden="true"></div>` + lines + banter;
   }
 
   // src/world/menu.js
@@ -17041,7 +17116,7 @@ main.retro #tip {
       <button data-do="saveloadout" data-slot="${i}" data-k="save-loadout-${i}">Save</button>
       ${pack2 ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
       <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ""}</div>`;
-  }).join("") + `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Export build code</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
+  }).join("") + `<h3>Build code</h3><p class="fine"><button data-do="exportbuild" data-k="export-build">Export build code</button> <button data-do="copybuildurl" data-k="copy-build-url">Copy Build URL</button> <button data-do="previewbuild" data-k="preview-build">Preview import</button> <button data-do="importbuild" data-k="import-build">Import build code</button></p>
    <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>${buildNote ? `<p class="fine">${buildNote}</p>` : ""}`;
   function live(el, render2, on, keep2 = null) {
     let resetScroll = false;
@@ -17087,7 +17162,7 @@ main.retro #tip {
     const { save: save2, names: names3, faces } = ctx2;
     let tab = ctx2.tab ?? lastTab;
     if (tab === "formations" && save2.party.length < 2) tab = "party";
-    let who = save2.party[0];
+    let who = ctx2.who && (save2.met ?? save2.party).includes(ctx2.who) ? ctx2.who : save2.party[0];
     let slot = null;
     let note = "";
     let inspect = null;
@@ -17455,6 +17530,13 @@ main.retro #tip {
         exportbuild: () => {
           buildDraft = exportBuildCode(save2);
           buildNote = "Build code ready to copy.";
+        },
+        copybuildurl: () => {
+          buildDraft = exportBuildCode(save2);
+          const link = buildShareUrl(buildDraft, location.href);
+          navigator.clipboard?.writeText(link)?.catch?.(() => {
+          });
+          buildNote = "Build URL ready to copy.";
         },
         previewbuild: () => {
           buildDraft = el.querySelector("[data-build-code]")?.value ?? buildDraft;
@@ -17837,6 +17919,25 @@ main.retro #tip {
     return `<nav class="stations" aria-label="Town Stations">${TOWN_STATIONS.map((row) => `<button type="button" data-station="${row.id}">${row.label}</button>`).join("")}<button type="button" data-jump-open>Jump</button></nav>`;
   }
 
+  // src/partybar.js
+  function partyBarState(save2, levelOf2 = () => 1) {
+    return (save2.party ?? []).slice(0, 3).map((id) => ({
+      id,
+      name: cast[id]?.name ?? id,
+      level: levelOf2(id),
+      roles: [cast[id]?.home, cast[id]?.second, cast[id]?.third].filter(Boolean),
+      ascend: save2.ascend?.[id] ?? 0
+    }));
+  }
+  function partyBarHtml(save2, levelOf2, art2 = null) {
+    const rows2 = partyBarState(save2, levelOf2);
+    if (!rows2.length) return "";
+    return `<nav class="party-bar" aria-label="Active party">${rows2.map((row) => {
+      const face = art2 ? `<i class="party-face" style="background-image:url(${art2(row.id + "-dark")})"></i>` : "";
+      return `<button type="button" data-party-build="${row.id}">${face}<b>${row.name}</b><span>Lv ${row.level} \xB7 ${row.roles.join(" ")}${row.ascend ? " \xB7 " + "\u2605".repeat(row.ascend) : ""}</span></button>`;
+    }).join("")}</nav>`;
+  }
+
   // src/world/world.js
   var masteryBanner = "";
   var STEP_TIME = 0.17;
@@ -17867,6 +17968,7 @@ main.retro #tip {
     <div class="powers" role="toolbar" aria-label="Powers"></div>
     <button class="open" aria-label="Menu">Menu <kbd>Esc</kbd></button>
     <div class="station-bar" hidden></div>
+    <div class="party-bar-host" hidden></div>
     <div class="hint" hidden></div>
     <div class="place" aria-live="polite"></div>
     <div class="toast" aria-live="polite"></div>
@@ -18070,6 +18172,11 @@ main.retro #tip {
       if (bar3) {
         bar3.hidden = room?.id !== "town";
         bar3.innerHTML = room?.id === "town" ? stationsHtml() : "";
+      }
+      const partyBar = $2(".party-bar-host");
+      if (partyBar) {
+        partyBar.hidden = room?.id !== "town";
+        partyBar.innerHTML = room?.id === "town" ? partyBarHtml(save2, (id) => levelIn(save2, id), art2) : "";
       }
     }
     async function dark2(on, time = 260) {
@@ -18571,7 +18678,7 @@ main.retro #tip {
         slide(t, was, 0.3);
       }
     }
-    async function panel(make2, tab) {
+    async function panel(make2, tab, who = null) {
       if (!alive) return;
       busy++;
       play("page");
@@ -18584,6 +18691,7 @@ main.retro #tip {
           goal: goal(f()),
           errands: errands(f()),
           tab,
+          who,
           faces,
           close: () => done(),
           options: () => {
@@ -18770,6 +18878,8 @@ main.retro #tip {
       const p = ev.target.closest("[data-power]");
       if (p) return cast2(p.dataset.power), p.blur();
       if (ev.target.closest(".open")) return ev.target.closest(".open").blur(), !busy && panel(menu);
+      const partyBuild = ev.target.closest("[data-party-build]");
+      if (partyBuild && !busy) return panel(menu, "sheet", partyBuild.dataset.partyBuild);
       const station = ev.target.closest("[data-station]");
       if (station && !busy) {
         const target = stationTarget(station.dataset.station, save2);
@@ -18943,6 +19053,7 @@ main.retro #tip {
       hum2(room.map.song);
       hud();
     } else go(save2.map, save2.at, save2.face);
+    if (host.openTab) setTimeout(() => panel(menu, host.openTab), 0);
     last3 = performance.now();
     requestAnimationFrame(frame2);
     if (!f().arrived) {
@@ -19093,6 +19204,8 @@ main.retro #tip {
           started = true;
           const jump = parsePlaytestQuery(location.search);
           if (jump) return startPlaytest(jump);
+          const shared = parseBuildQuery(location.search);
+          if (shared?.raw) return startBuildSandbox(shared.code);
           title();
         },
         walk: () => continueRpg(walked),
@@ -19111,6 +19224,7 @@ main.retro #tip {
     if (!started) screen.querySelector(".scan").onclick = () => screen.querySelector(".press").click();
   }
   var walking = null;
+  var openSheetOnBoot = false;
   function stopWalk() {
     walking?.leave?.();
     walking = null;
@@ -19122,6 +19236,8 @@ main.retro #tip {
     acting = null;
     escape2 = null;
     document.title = "Shiftline";
+    const sheetBoot = openSheetOnBoot;
+    openSheetOnBoot = false;
     walking = journey({
       screen,
       save: from,
@@ -19138,6 +19254,7 @@ main.retro #tip {
           map(stop);
         }
       },
+      openTab: sheetBoot ? "sheet" : null,
       farmBoss: (stop) => {
         farmStop = stop;
         if (from.flags?.stair) {
@@ -19202,6 +19319,22 @@ main.retro #tip {
     playtestBar(false);
     reloadRealClimb();
     title();
+  }
+  function startBuildSandbox(code) {
+    stopWalk();
+    beginPlaytest();
+    playtestBar(true);
+    const point = checkpointOf("journey:endgame");
+    const made = makeSave(point, { preset: "mythic", level: 20, depth: 0, ascend: 1 });
+    const result = importBuildCode(made, code, {
+      playtest: true,
+      levelOf: (who) => 20,
+      stacksOf: (who) => made.ascend?.[who] ?? 0
+    });
+    if (result.ok && Array.isArray(made.party) && result.preview?.party?.length === 3) made.party = result.preview.party.filter((id) => order.includes(id)).slice(0, 3);
+    writeStore(localStorage, rpgSaveKey(), JSON.stringify(made));
+    openSheetOnBoot = true;
+    return travel(made);
   }
   function startPlaytest(opts) {
     const point = checkpointOf(opts.id);
@@ -19597,7 +19730,7 @@ main.retro #tip {
         const unlocked = noteMastery(next, { win: true, depth: gauntletRun.depth, staggers: state.stats?.staggers ?? 0, boss: true, ids: save.party });
         if (unlocked.length) masteryBanner2 = masteryToast(unlocked);
         store(next);
-        play(grade.grade === "S" ? "sgrade" : "victory");
+        play(victoryCue(grade.grade));
         gauntletWave(reward, drop, last3);
       }
     });
@@ -20003,6 +20136,14 @@ main.retro #tip {
           buildNote2 = "Build code ready to copy.";
           party2(back, id);
         },
+        copybuildurl: () => {
+          buildDraft2 = exportBuildCode(save);
+          const link = buildShareUrl(buildDraft2, location.href);
+          navigator.clipboard?.writeText(link)?.catch?.(() => {
+          });
+          buildNote2 = "Build URL ready to copy.";
+          party2(back, id);
+        },
         previewbuild: () => {
           buildDraft2 = screen.querySelector("[data-build-code]")?.value ?? buildDraft2;
           const preview = previewBuildCode(buildDraft2.trim());
@@ -20211,7 +20352,7 @@ main.retro #tip {
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ""}
     <h3>Loadouts</h3>${loadouts}
     <h3>Build code</h3>
-    <p class="fine"><button data-do="exportbuild">Export build code</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
+    <p class="fine"><button data-do="exportbuild">Export build code</button> <button data-do="copybuildurl">Copy Build URL</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
     <textarea data-build-code rows="3" aria-label="Build code">${buildDraft2}</textarea>
     ${buildNote2 ? `<p class="fine">${buildNote2}</p>` : ""}
     <h3>Recent runs</h3>
@@ -20307,7 +20448,7 @@ main.retro #tip {
       },
       done
     );
-    play(haul?.grade?.grade === "S" ? "sgrade" : "victory");
+    play(victoryCue(haul?.grade?.grade));
   }
   function enter(s2, n) {
     const node = stops[s2].nodes[n];

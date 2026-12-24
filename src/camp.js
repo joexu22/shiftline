@@ -106,5 +106,5 @@ export function campHtml(save, ids) {
   const banter = current
     ? `<div class="camp-banter"><b>Campfire${unseen ? ` · ${unseen} new` : ''}</b><span>${current.line}</span><button data-do="banter" data-k="banter">Next Banter</button></div>`
     : '<p class="fine">Campfire banter waits until both people in a pair are in the party.</p>'
-  return lines + banter
+  return `<div class="campfire-glow" aria-hidden="true"></div>` + lines + banter
 }

@@ -8,6 +8,7 @@ import { bake, paint, T } from './draw.js'
 import { figure, looks } from './people.js'
 import { menu, shopMenu } from './menu.js'
 import { stationTarget, stationsHtml } from '../stations.js'
+import { partyBarHtml } from '../partybar.js'
 import { play, unlockAudio } from '../sfx.js'
 import { settings, toggleMute } from '../settings.js'
 import { applyAutoSalvage } from '../farm.js'
@@ -70,6 +71,7 @@ export function journey(host) {
     <div class="powers" role="toolbar" aria-label="Powers"></div>
     <button class="open" aria-label="Menu">Menu <kbd>Esc</kbd></button>
     <div class="station-bar" hidden></div>
+    <div class="party-bar-host" hidden></div>
     <div class="hint" hidden></div>
     <div class="place" aria-live="polite"></div>
     <div class="toast" aria-live="polite"></div>
@@ -293,6 +295,11 @@ export function journey(host) {
     if (bar) {
       bar.hidden = room?.id !== 'town'
       bar.innerHTML = room?.id === 'town' ? stationsHtml() : ''
+    }
+    const partyBar = $('.party-bar-host')
+    if (partyBar) {
+      partyBar.hidden = room?.id !== 'town'
+      partyBar.innerHTML = room?.id === 'town' ? partyBarHtml(save, (id) => S.levelIn(save, id), art) : ''
     }
   }
   async function dark(on, time = 260) {
@@ -813,7 +820,7 @@ export function journey(host) {
     }
   }
   // --- Panels
-  async function panel(make, tab) {
+  async function panel(make, tab, who = null) {
     if (!alive) return
     busy++
     play('page')
@@ -821,7 +828,7 @@ export function journey(host) {
     sheet.hidden = false
     await new Promise((done) =>
       make(sheet, {
-        save, names, goal: goal(f()), errands: errands(f()), tab, faces,
+        save, names, goal: goal(f()), errands: errands(f()), tab, who, faces,
         close: () => done(),
         options: () => {
           sheet.hidden = true
@@ -1013,6 +1020,8 @@ export function journey(host) {
     const p = ev.target.closest('[data-power]')
     if (p) return cast(p.dataset.power), p.blur()
     if (ev.target.closest('.open')) return ev.target.closest('.open').blur(), !busy && panel(menu)
+    const partyBuild = ev.target.closest('[data-party-build]')
+    if (partyBuild && !busy) return panel(menu, 'sheet', partyBuild.dataset.partyBuild)
     const station = ev.target.closest('[data-station]')
     if (station && !busy) {
       const target = stationTarget(station.dataset.station, save)
@@ -1196,6 +1205,7 @@ export function journey(host) {
     hum(room.map.song)
     hud()
   } else go(save.map, save.at, save.face)
+  if (host.openTab) setTimeout(() => panel(menu, host.openTab), 0)
   last = performance.now()
   requestAnimationFrame(frame)
   if (!f().arrived) {

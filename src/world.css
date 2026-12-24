@@ -72,6 +72,49 @@
 .world .veil.on {
   opacity: 1;
 }
+.world .party-bar-host {
+  position: absolute;
+  left: calc(var(--u) * 5);
+  top: calc(var(--u) * 46);
+  z-index: 3;
+  max-width: calc(100% - 24px);
+}
+.world .party-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#screen.world .party-bar button,
+#screen.world .party-bar button:hover:enabled,
+#screen.world .party-bar button b,
+#screen.world .party-bar button span {
+  pointer-events: auto;
+  font: 400 12px/1.2 system-ui, sans-serif;
+}
+#screen.world .party-bar button,
+#screen.world .party-bar button:hover:enabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-width: max-content;
+  padding: 4px 8px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2e;
+  color: #fff8ea;
+  white-space: nowrap;
+}
+.world .party-face {
+  width: 22px;
+  height: 22px;
+  background-size: cover;
+  background-position: 50% 8%;
+  image-rendering: pixelated;
+}
+.world .party-bar span {
+  display: block;
+}
 .world .station-bar {
   position: absolute;
   left: calc(var(--u) * 5);

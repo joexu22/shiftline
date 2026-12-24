@@ -90,7 +90,8 @@ import { noteSession, resetSession, sessionHtml } from './session.js'
 import { lootCardHtml } from './quickloot.js'
 import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from './shop.js'
 import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
-import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from './codes.js'
+import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson, parseBuildQuery, buildShareUrl } from './codes.js'
+import { victoryCue } from './sfx.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -257,6 +258,8 @@ function title() {
         started = true
         const jump = parsePlaytestQuery(location.search)
         if (jump) return startPlaytest(jump)
+        const shared = parseBuildQuery(location.search)
+        if (shared?.raw) return startBuildSandbox(shared.code)
         title()
       },
       walk: () => continueRpg(walked),
@@ -276,6 +279,7 @@ function title() {
 }
 // The walking game: towns, roads and what is under them.
 let walking = null
+let openSheetOnBoot = false
 function stopWalk() {
   walking?.leave?.()
   walking = null
@@ -287,6 +291,8 @@ function travel(from) {
   acting = null
   escape = null
   document.title = 'Shiftline'
+  const sheetBoot = openSheetOnBoot
+  openSheetOnBoot = false
   walking = journey({
     screen,
     save: from,
@@ -303,6 +309,7 @@ function travel(from) {
         map(stop)
       }
     },
+    openTab: sheetBoot ? 'sheet' : null,
     farmBoss: (stop) => {
       farmStop = stop
       if (from.flags?.stair) {
@@ -367,6 +374,22 @@ function leavePlaytest() {
   playtestBar(false)
   reloadRealClimb()
   title()
+}
+function startBuildSandbox(code) {
+  stopWalk()
+  beginPlaytest()
+  playtestBar(true)
+  const point = checkpointOf('journey:endgame')
+  const made = makeSave(point, { preset: 'mythic', level: 20, depth: 0, ascend: 1 })
+  const result = importBuildCode(made, code, {
+    playtest: true,
+    levelOf: (who) => 20,
+    stacksOf: (who) => made.ascend?.[who] ?? 0,
+  })
+  if (result.ok && Array.isArray(made.party) && result.preview?.party?.length === 3) made.party = result.preview.party.filter((id) => order.includes(id)).slice(0, 3)
+  writeStore(localStorage, rpgSaveKey(), JSON.stringify(made))
+  openSheetOnBoot = true
+  return travel(made)
 }
 function startPlaytest(opts) {
   const point = checkpointOf(opts.id)
@@ -782,7 +805,7 @@ function gauntletFight() {
       const unlocked = noteMastery(next, { win: true, depth: gauntletRun.depth, staggers: state.stats?.staggers ?? 0, boss: true, ids: save.party })
       if (unlocked.length) masteryBanner = masteryToast(unlocked)
       store(next)
-      play(grade.grade === 'S' ? 'sgrade' : 'victory')
+      play(victoryCue(grade.grade))
       gauntletWave(reward, drop, last)
     },
   })
@@ -1195,6 +1218,13 @@ function party(back, id = met(save)[0]) {
         buildNote = 'Build code ready to copy.'
         party(back, id)
       },
+      copybuildurl: () => {
+        buildDraft = exportBuildCode(save)
+        const link = buildShareUrl(buildDraft, location.href)
+        navigator.clipboard?.writeText(link)?.catch?.(() => {})
+        buildNote = 'Build URL ready to copy.'
+        party(back, id)
+      },
       previewbuild: () => {
         buildDraft = screen.querySelector('[data-build-code]')?.value ?? buildDraft
         const preview = previewBuildCode(buildDraft.trim())
@@ -1409,7 +1439,7 @@ function climbBuild(id) {
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
     <h3>Loadouts</h3>${loadouts}
     <h3>Build code</h3>
-    <p class="fine"><button data-do="exportbuild">Export build code</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
+    <p class="fine"><button data-do="exportbuild">Export build code</button> <button data-do="copybuildurl">Copy Build URL</button> <button data-do="previewbuild">Preview import</button> <button data-do="importbuild">Import build code</button></p>
     <textarea data-build-code rows="3" aria-label="Build code">${buildDraft}</textarea>
     ${buildNote ? `<p class="fine">${buildNote}</p>` : ''}
     <h3>Recent runs</h3>
@@ -1507,7 +1537,7 @@ function spoils(gains, opened, done, haul = null) {
     },
     done,
   )
-  play(haul?.grade?.grade === 'S' ? 'sgrade' : 'victory')
+  play(victoryCue(haul?.grade?.grade))
 }
 function enter(s, n) {
   const node = stops[s].nodes[n]

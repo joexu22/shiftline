@@ -1,5 +1,20 @@
 # Shiftline build systems
 
+## Executive Summary (What's Built & How to Test)
+
+The overnight sprint turned Shiftline into a spreadsheet RPG on one save. Specs, rolled gear, sets, Ember Runes, Depth, Ascension, the Forge, Bounties, the Target Dummy, Gauntlet, and Playtest all feed the same deterministic combat engine. Depth 0 with empty gear and empty specs still matches the original fights.
+
+How to test, from the title screen Playtest launcher or these jumps:
+
+- Journey: `?playtest=journey:shore`, `?playtest=journey:saltfoot`, `?playtest=journey:mouth`, `?playtest=journey:pillars`, `?playtest=journey:sluice`, `?playtest=journey:cell`, `?playtest=journey:breath`, `?playtest=journey:garden`, `?playtest=journey:matron`, `?playtest=journey:stairwell`, `?playtest=journey:ram`, `?playtest=journey:hermit`, `?playtest=journey:stair`
+- Climb: `?playtest=climb:gate`, `?playtest=climb:pride:1`, `?playtest=climb:wrath:1`, `?playtest=climb:trial`, `?playtest=climb:gauntlet`
+- Showcases: `?playtest=climb:trial&preset=virtue`, `preset=sin`, `preset=debuff`, `preset=shift`, `preset=ascended`
+- Builds: add `&preset=baseline`, `&preset=matched`, or `&preset=mythic`. Depth and level can be set with `&depth=2&level=8`
+- Forge: open Forge, fuse with Fuse All Ready when three matching Runes are loose, and use Temper Max to spend shards up to +5 or the highest affordable tier
+- Badges: Saltfoot tabs and the climb map mark Bounties ready to claim, unspent spec points or a ready Ascension, and Runes ready to fuse
+
+Milestones 1–15 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, and this Forge and QA pass.
+
 Recorded 2026-12-24. These are design decisions for the systems-first direction of the game. Story work remains paused in `PICK-UP-HERE.md`. This note is about how a fight is earned: items, specs, and the grind that feeds them.
 
 ## Unified RPG, reusable combat engine
@@ -83,6 +98,7 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Verified Target Dummy, Depth 0, 15s, Crows on the hall party: bare 599.9 DPS, Level-Matched 869.3, Decked Out Mythic with sets, Radiant Runes, and specs 3419. A Rare ilvl 8 weapon on Cal moves 599.9 to 765.3. A Mythic ilvl 12 weapon moves it to 917.5. Finishing Ember Court on Cal moves 907.4 to 1174.1. On a 30s dummy, Radiant Ashfire moves 981 to 1087.2, and Radiant Fracture moves 1087.2 to 1234.4 and pulls first stagger from 11.35s to 11.00s.
 - Depth HP rises by 28% per tier and enemy power by 18%. Bare parties still clear early Depth and stall by Depth 5. Level-Matched clears Depth 5. Decked Out clears Depth 10.
 - The Victory loot card compares the drop with the party member who gains the most and can Equip it in one click.
+- The Forge can fuse every ready Rune stack in one click and temper a piece to +5 or the highest affordable tier, with the shard cost shown first. Saltfoot tabs and the climb map show quiet count badges for claimable Bounties, unspent spec points or a ready Ascension, and Runes ready to fuse.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

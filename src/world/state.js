@@ -351,6 +351,11 @@ export function temperLoot(save, itemId) {
   save.loot[i] = next
   return true
 }
+export function temperLootMax(save, itemId) {
+  let stepped = 0
+  while (temperLoot(save, itemId)) stepped++
+  return stepped
+}
 export function convertLoot(save, itemId, slot) {
   const i = save.loot.findIndex((x) => x.id === itemId)
   if (i < 0 || wornLootIds(save).has(itemId)) return false

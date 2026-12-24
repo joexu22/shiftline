@@ -43,6 +43,7 @@ import {
   nameLoadout,
   lockAffix,
   temperLoot,
+  temperLootMax,
   convertLoot,
   claimContract,
 } from './campaign.js'
@@ -64,6 +65,7 @@ import { applyOptimize, optimizeHtml, previewOptimize } from './optimize.js'
 import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.js'
 import { templateDeck } from './paradigm.js'
 import { addRune, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
+import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from './forge.js'
 import { guideHtml } from './guide.js'
 import { deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
 import { noteSession, resetSession, sessionHtml } from './session.js'
@@ -498,7 +500,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
   show(
     'map',
     `${masteryBanner}<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button><button data-do="guide">Guide</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).specs + hudBadges(save, { party: save.party, openSpecs, canAscend }).fuse)}</button><button data-do="guide">Guide</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -883,6 +885,16 @@ function party(back, id = met(save)[0]) {
         if (fuseRunes(next, el.dataset.rune)) store(next)
         party(back, id)
       },
+      fuseall: () => {
+        const next = structuredClone(save)
+        if (fuseAllReady(next)) store(next)
+        party(back, id)
+      },
+      tempermax: (el) => {
+        store(temperLootMax(save, el.dataset.item))
+        play('clink')
+        party(back, id)
+      },
       temper: (el) => {
         store(temperLoot(save, el.dataset.item))
         const unlocked = noteMastery(save, {})
@@ -1037,7 +1049,9 @@ function runeForgeHtml(save, item) {
   return `<div class="fine">Runes ${runes.map((id, slot) => id ? `<button data-do="unsocket" data-item="${item.id}" data-slot="${slot}">Unsocket ${runeName(id)}</button>` : `<span>Empty ${slot + 1}</span> ${bag.map(([rune]) => `<button data-do="socket" data-item="${item.id}" data-slot="${slot}" data-rune="${rune}">Socket ${runeName(rune)}</button>`).join('')}`).join(' · ')}</div>`
 }
 function fuseHtml(save) {
-  return Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}">Fuse 3 ${runeName(id)}</button>`).join('')
+  const ready = fuseReadyCount(save)
+  const each = Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}">Fuse 3 ${runeName(id)}</button>`).join('')
+  return `${each}${ready ? `<button data-do="fuseall">Fuse All Ready · ${ready}</button>` : ''}`
 }
 function guidePanel(back) {
   show('party', `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet">${guideHtml()}</div>`, { back }, back)
@@ -1089,6 +1103,7 @@ function climbBuild(id) {
         <button data-do="reroll" data-item="${item.id}">${Number.isInteger(item.affixLock) ? 'Reroll unlocked' : 'Reroll'} ${reroll.coins}c${reroll.shards ? ' +' + reroll.shards + 's' : ''}</button>
         <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
         <button data-do="temper" data-item="${item.id}" ${(item.temper | 0) >= 5 ? 'disabled' : ''}>Temper +${(item.temper | 0) + 1} · ${temper.shards}s</button>
+        ${(() => { const plan = temperPlan(item, save.shards ?? 0); return plan.steps ? `<button data-do="tempermax" data-item="${item.id}">Temper Max · +${plan.to} · ${plan.cost}s</button>` : '' })()}
         ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
         <button data-do="salvage" data-item="${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button>
         ${runeForgeHtml(save, item)}</div>`

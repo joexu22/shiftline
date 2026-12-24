@@ -1148,6 +1148,15 @@ export function temperLoot(save, itemId) {
   loot[i] = nextItem
   return { ...paid, loot }
 }
+export function temperLootMax(save, itemId) {
+  let next = save
+  for (let n = 0; n < 5; n++) {
+    const stepped = temperLoot(next, itemId)
+    if (stepped === next) break
+    next = stepped
+  }
+  return next
+}
 export function convertLoot(save, itemId, slot) {
   if (wornLootIds(save).has(itemId)) return save
   const item = (save.loot ?? []).find((x) => x.id === itemId)

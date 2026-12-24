@@ -345,6 +345,7 @@
 }
 .loot-card, .shootout { margin: 8px 0; }
 .loot-compare { display: block; margin: 4px 0; }
+.hud-badge { display: inline-block; min-width: 1em; margin-left: 4px; padding: 0 4px; border-radius: 8px; background: #d9c7a2; color: #1c2a48; font: 600 11px/1.4 sans-serif; font-style: normal; }
 .shootout { width: 100%; border-collapse: collapse; }
 .shootout th, .shootout td { text-align: left; padding: 4px 6px; }
 .dummy-delta em.up { color: #1d7a45; }

@@ -26,6 +26,7 @@ import { masteryHtml, noteMastery } from '../mastery.js'
 import { campHtml } from '../camp.js'
 import { templateDeck } from '../paradigm.js'
 import { fuseRunes, runeName, socketCount, socketRune, unsocketRune } from '../runes.js'
+import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from '../forge.js'
 import { guideHtml } from '../guide.js'
 import { settings, keep } from '../settings.js'
 import { SALVAGE_FILTERS } from '../farm.js'
@@ -217,7 +218,7 @@ export function menu(el, ctx) {
       }).join('')
       return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards · ${save.setTokens ?? 0} set tokens. Compare against ${names[who]}’s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}</div>
-        <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join('')}</p>
+        <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join('')}${fuseReadyCount(save) ? `<button data-do="fuseall" data-k="fuse-all">Fuse All Ready · ${fuseReadyCount(save)}</button>` : ''}</p>
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -240,6 +241,7 @@ export function menu(el, ctx) {
                   <button data-do="reroll" data-item="${item.id}" data-k="reroll-${item.id}">${Number.isInteger(item.affixLock) ? 'Reroll unlocked' : 'Reroll'} ${reroll.coins}c${reroll.shards ? ' +' + reroll.shards + 's' : ''}</button>
                   <button data-do="upgrade" data-item="${item.id}" data-k="upgrade-${item.id}">Upgrade ${up.coins}c +${up.shards}s</button>
                   <button data-do="temper" data-item="${item.id}" data-k="temper-${item.id}" ${(item.temper | 0) >= 5 ? 'disabled' : ''}>Temper +${(item.temper | 0) + 1} · ${temper.shards}s</button>
+                  ${(() => { const plan = temperPlan(item, save.shards ?? 0); return plan.steps ? `<button data-do="tempermax" data-item="${item.id}" data-k="tempermax-${item.id}">Temper Max · +${plan.to} · ${plan.cost}s</button>` : '' })()}
                   ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" data-k="convert-${item.id}-${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
                   <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button>
                   ${socketCount(item) ? (item.runes ?? []).map((rune, slot) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot}" data-k="pull-${item.id}-${slot}">Unsocket ${runeName(rune)}</button>` : Object.keys(save.runes ?? {}).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot}" data-rune="${id}" data-k="set-${item.id}-${slot}-${id}">Socket ${runeName(id)}</button>`).join('')).join('') : ''}
@@ -398,7 +400,11 @@ export function menu(el, ctx) {
     el,
     () => `<div class="panel wide"><header><nav class="tabs">${Object.entries(tabs)
       .filter(([k]) => k !== 'formations' || save.party.length > 1)
-      .map(([k, v]) => `<button data-do="tab" data-tab="${k}" data-k="tab-${k}" aria-current="${tab === k}">${v}</button>`)
+      .map(([k, v]) => {
+        const marks = hudBadges(save, { party: save.party, openSpecs: S.openSpecs, canAscend: S.canAscend })
+        const count = k === 'bounties' ? marks.bounties : k === 'specs' || k === 'party' ? marks.specs : k === 'forge' ? marks.fuse : 0
+        return `<button data-do="tab" data-tab="${k}" data-k="tab-${k}" aria-current="${tab === k}">${v}${badgeHtml(count)}</button>`
+      })
       .join('')}</nav><button data-do="close" data-close data-k="close" aria-label="Close">×</button></header><div class="body tab-${tab}">${pages[tab]()}${note ? `<p class="note">${note}</p>` : ''}</div></div>`,
     {
       tab: (b) => {
@@ -566,6 +572,18 @@ export function menu(el, ctx) {
         const ok = fuseRunes(save, b.dataset.rune)
         ctx.changed()
         return ok ? 'effect' : false
+      },
+      fuseall: () => {
+        const n = fuseAllReady(save)
+        ctx.changed()
+        return n ? 'effect' : false
+      },
+      tempermax: (b) => {
+        const n = S.temperLootMax(save, b.dataset.item)
+        note = n ? '' : 'Not enough shards, or this piece is already +5.'
+        if (n) play('clink')
+        ctx.changed()
+        return n ? 'coin' : false
       },
       salvage: (b) => {
         const ok = S.salvageLoot(save, b.dataset.item)

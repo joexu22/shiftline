@@ -137,20 +137,31 @@ export function climbMet(rpg) {
   return order.filter((id) => known.has(id))
 }
 
-export function loadCampaign(storage, mapTable = maps) {
-  const read = (key) => {
+export function loadCampaign(storage, mapTable = maps, key = RPG_KEY) {
+  const read = (name) => {
     try {
-      return storage.getItem(key)
+      return storage.getItem(name)
     } catch {
       return null
     }
   }
-  const current = restoreRpg(read(RPG_KEY), mapTable)
+  const current = restoreRpg(read(key), mapTable)
   if (current) return current
+  if (key !== RPG_KEY) return null
   const world = read(LEGACY_WORLD_KEY)
   const climb = read(LEGACY_CLIMB_KEY)
   if (!world && !climb) return null
   return migrateLegacy({ world, climb }, mapTable)
+}
+
+export function migrateSlot1(storage) {
+  try {
+    if (storage.getItem(RPG_KEY)) return false
+    const legacy = storage.getItem(LEGACY_WORLD_KEY) || storage.getItem(LEGACY_CLIMB_KEY)
+    return !!legacy
+  } catch {
+    return false
+  }
 }
 
 export { freshClimb }

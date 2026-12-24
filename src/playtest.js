@@ -103,7 +103,24 @@ export function endPlaytest() {
 }
 export const climbSaveKey = () => (playtestOn ? PLAYTEST_CLIMB_KEY : REAL_CLIMB_KEY)
 export const worldSaveKey = () => (playtestOn ? PLAYTEST_WORLD_KEY : REAL_WORLD_KEY)
-export const rpgSaveKey = () => (playtestOn ? PLAYTEST_RPG_KEY : REAL_RPG_KEY)
+export const SLOT_KEY = 'shiftline-rpg-slot'
+export const slotSaveKey = (slot = 1) => (slot === 1 ? REAL_RPG_KEY : `shiftline-rpg-v1-${slot}`)
+export function activeSlot(storage = globalThis.localStorage) {
+  try {
+    const n = Number(storage?.getItem(SLOT_KEY))
+    return n === 2 || n === 3 ? n : 1
+  } catch {
+    return 1
+  }
+}
+export function setActiveSlot(slot, storage = globalThis.localStorage) {
+  const n = slot === 2 || slot === 3 ? slot : 1
+  try {
+    storage?.setItem(SLOT_KEY, String(n))
+  } catch {}
+  return n
+}
+export const rpgSaveKey = () => (playtestOn ? PLAYTEST_RPG_KEY : slotSaveKey(activeSlot()))
 export const deckSaveKey = () => (playtestOn ? PLAYTEST_DECK_KEY : REAL_DECK_KEY)
 
 const clampLevel = (n) => Math.max(1, Math.min(CAP, Math.round(Number(n) || 1)))
@@ -472,12 +489,14 @@ export function realSaves(storage) {
     climb: readStore(storage, REAL_CLIMB_KEY),
     world: readStore(storage, REAL_WORLD_KEY),
     rpg: readStore(storage, REAL_RPG_KEY),
+    rpg2: readStore(storage, slotSaveKey(2)),
+    rpg3: readStore(storage, slotSaveKey(3)),
     deck: readStore(storage, REAL_DECK_KEY),
   }
 }
 export function realSavesUntouched(storage, before) {
   const now = realSaves(storage)
-  return now.climb === before.climb && now.world === before.world && now.rpg === before.rpg && now.deck === before.deck
+  return now.climb === before.climb && now.world === before.world && now.rpg === before.rpg && now.rpg2 === before.rpg2 && now.rpg3 === before.rpg3 && now.deck === before.deck
 }
 
 export const expectedClimbLevel = (s, n) => (stops[s]?.nodes[n]?.type === 'gate' ? 1 : levelAt(s, n))

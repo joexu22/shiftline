@@ -472,6 +472,10 @@ kbd {
     transition: none;
   }
 }
+html.reduce-motion .unit .bar i,
+html.reduce-motion .unit .atb i {
+  transition: none;
+}
 .face {
   width: 46px;
   height: 46px;
@@ -1690,9 +1694,12 @@ main.danger-cast #cast.danger {
 .title .menu {
   position: absolute;
   left: 5%;
-  top: 34%;
+  top: 26%;
   display: grid;
   justify-items: start;
+  max-height: 72%;
+  overflow: auto;
+  padding-right: 8px;
 }
 .title .save-summary {
   display: grid;
@@ -1706,6 +1713,30 @@ main.danger-cast #cast.danger {
 .title .save-summary em {
   color: #ffcf65;
   font-style: normal;
+}
+.title .save-slots {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+  width: min(34em, 92vw);
+}
+#screen.title .save-slots button {
+  text-align: left;
+  background: #1a132ef2;
+  padding: 0.28em 0.5em;
+  font-size: clamp(8px, 1.15vw, 13px);
+}
+#screen.title .save-slots button small {
+  display: block;
+  margin: 0.12em 0 0 1.5em;
+  color: #fff8ea;
+  font-size: 0.92em;
+}
+#screen.title .save-slots button[aria-pressed='true'] {
+  outline: 2px solid #ffcf65;
+}
+#screen.title .menu > button {
+  padding: 0.32em 0.5em;
 }
 #screen.title button {
   padding: 0.55em 0.5em;
@@ -10142,7 +10173,7 @@ main.retro #tip {
 
   // src/settings.js
   var key = "shiftline-settings-v1";
-  var settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSurge: 0, autoSalvage: "off" };
+  var settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSurge: 0, autoSalvage: "off", reducedMotion: 0, compactNumbers: 0, confirmSalvage: 0 };
   try {
     const kept = JSON.parse(localStorage.getItem(key));
     for (const k of ["music", "sound", "voice"])
@@ -10152,10 +10183,12 @@ main.retro #tip {
     settings.autoShift = kept?.autoShift === true || kept?.autoShift === 1 ? 1 : 0;
     settings.autoSurge = kept?.autoSurge === true || kept?.autoSurge === 1 ? 1 : 0;
     settings.autoSalvage = validSalvageFilter(kept?.autoSalvage);
+    for (const k of ["reducedMotion", "compactNumbers", "confirmSalvage"])
+      if (kept?.[k] === true || kept?.[k] === 1) settings[k] = 1;
   } catch {
   }
   function keep(k, v) {
-    if (k === "mute" || k === "autoShift" || k === "autoSurge") settings[k] = v ? 1 : 0;
+    if (k === "mute" || k === "autoShift" || k === "autoSurge" || k === "reducedMotion" || k === "compactNumbers" || k === "confirmSalvage") settings[k] = v ? 1 : 0;
     else if (k === "speed") settings.speed = validSpeed(v);
     else if (k === "autoSalvage") settings.autoSalvage = validSalvageFilter(v);
     else settings[k] = v;
@@ -10163,10 +10196,40 @@ main.retro #tip {
       localStorage.setItem(key, JSON.stringify(settings));
     } catch {
     }
+    syncMotion();
   }
+  function syncMotion() {
+    try {
+      document.documentElement.classList.toggle("reduce-motion", !!settings.reducedMotion);
+    } catch {
+    }
+  }
+  syncMotion();
   function toggleMute() {
     keep("mute", settings.mute ? 0 : 1);
     return !!settings.mute;
+  }
+  function motionReduced() {
+    if (settings.reducedMotion) return true;
+    try {
+      return matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch {
+      return false;
+    }
+  }
+  function rareSalvage(item) {
+    return item?.rarity === "rare" || item?.rarity === "mythic";
+  }
+  function allowSalvage(item, ask2 = (text) => globalThis.confirm?.(text) ?? true) {
+    if (!settings.confirmSalvage || !rareSalvage(item)) return true;
+    return !!ask2(`Salvage this ${item.rarity} piece?`);
+  }
+  function compactNumber(n) {
+    const value = Math.round(Number(n) || 0);
+    if (!settings.compactNumbers || Math.abs(value) < 1e3) return String(value);
+    const scaled = value / 1e3;
+    const text = Math.abs(scaled) >= 10 ? String(Math.round(scaled)) : scaled.toFixed(1).replace(/\.0$/, "");
+    return text + "k";
   }
 
   // src/sfx.js
@@ -10827,12 +10890,6 @@ main.retro #tip {
       mythicTotal: total2,
       sovereign: !!(save2.sovereignClear || save2.mastery?.sovereign)
     };
-  }
-  function saveSummaryHtml(save2, nameOf2) {
-    const summary = saveSummary(save2, nameOf2);
-    if (!summary) return "";
-    const names3 = summary.party.join(", ") || "No party";
-    return `<div class="save-summary"><b>Continue</b><span>${names3}</span><span>Depth ${summary.depth} \xB7 Ascension \u2605${summary.stars} \xB7 Mythics ${summary.mythics}/${summary.mythicTotal}</span>${summary.sovereign ? "<em>Sovereign Cleared</em>" : ""}</div>`;
   }
 
   // src/session.js
@@ -12049,7 +12106,9 @@ main.retro #tip {
     glow.addColorStop(1, "#ff542000");
     box(-38, -36, 65, 65, glow);
   }
-  var still = matchMedia("(prefers-reduced-motion: reduce)");
+  var still = { get matches() {
+    return motionReduced();
+  } };
   function arena(canvas) {
     const bg = document.createElement("canvas");
     bg.width = canvas.width = W;
@@ -12231,7 +12290,7 @@ main.retro #tip {
           c.font = (e.big ? "bold 16px" : staggered ? "bold 13px" : "bold 11px") + " monospace";
           c.textAlign = "center";
           c.lineWidth = 3;
-          const value = e.overflow && !e.heal ? "OVER +" + e.overflow : e.heal ? "+" + e.heal : e.parried ? "parry " + e.damage : out2 ? e.damage + (staggered ? "!" : e.big ? "!" : "") : e.intercepted ? "shield " + e.damage : "\u2212" + e.damage;
+          const value = e.overflow && !e.heal ? "OVER +" + compactNumber(e.overflow) : e.heal ? "+" + compactNumber(e.heal) : e.parried ? "parry " + compactNumber(e.damage) : out2 ? compactNumber(e.damage) + (staggered ? "!" : e.big ? "!" : "") : e.intercepted ? "shield " + compactNumber(e.damage) : "\u2212" + compactNumber(e.damage);
           c.strokeStyle = ink;
           c.strokeText(value, x0, y0);
           c.fillStyle = color2;
@@ -13296,7 +13355,25 @@ main.retro #tip {
     playtestOn = false;
   }
   var climbSaveKey = () => playtestOn ? PLAYTEST_CLIMB_KEY : REAL_CLIMB_KEY;
-  var rpgSaveKey = () => playtestOn ? PLAYTEST_RPG_KEY : REAL_RPG_KEY;
+  var SLOT_KEY = "shiftline-rpg-slot";
+  var slotSaveKey = (slot = 1) => slot === 1 ? REAL_RPG_KEY : `shiftline-rpg-v1-${slot}`;
+  function activeSlot(storage = globalThis.localStorage) {
+    try {
+      const n = Number(storage?.getItem(SLOT_KEY));
+      return n === 2 || n === 3 ? n : 1;
+    } catch {
+      return 1;
+    }
+  }
+  function setActiveSlot(slot, storage = globalThis.localStorage) {
+    const n = slot === 2 || slot === 3 ? slot : 1;
+    try {
+      storage?.setItem(SLOT_KEY, String(n));
+    } catch {
+    }
+    return n;
+  }
+  var rpgSaveKey = () => playtestOn ? PLAYTEST_RPG_KEY : slotSaveKey(activeSlot());
   var deckSaveKey = () => playtestOn ? PLAYTEST_DECK_KEY : REAL_DECK_KEY;
   var clampLevel = (n) => Math.max(1, Math.min(CAP, Math.round(Number(n) || 1)));
   var clampDepth = (n) => DEPTHS.includes(+n) ? +n : 0;
@@ -13700,7 +13777,9 @@ main.retro #tip {
   var resume = false;
   var freeze = 0;
   var banner = 0;
-  var still2 = matchMedia("(prefers-reduced-motion: reduce)");
+  var still2 = { get matches() {
+    return motionReduced();
+  } };
   var CAPSTONE = {
     "Shift strike": "Shift Strike",
     "Full spend": "Full-ATB",
@@ -16303,16 +16382,17 @@ main.retro #tip {
     if (!next.climbAt) next.climbAt = [0, 0];
     return next;
   }
-  function loadCampaign(storage, mapTable = maps) {
-    const read2 = (key2) => {
+  function loadCampaign(storage, mapTable = maps, key2 = RPG_KEY) {
+    const read2 = (name) => {
       try {
-        return storage.getItem(key2);
+        return storage.getItem(name);
       } catch {
         return null;
       }
     };
-    const current = restoreRpg(read2(RPG_KEY), mapTable);
+    const current = restoreRpg(read2(key2), mapTable);
     if (current) return current;
+    if (key2 !== RPG_KEY) return null;
     const world = read2(LEGACY_WORLD_KEY);
     const climb = read2(LEGACY_CLIMB_KEY);
     if (!world && !climb) return null;
@@ -16940,6 +17020,8 @@ main.retro #tip {
           return n ? "coin" : false;
         },
         salvage: (b2) => {
+          const item = (save2.loot ?? []).find((piece) => piece.id === b2.dataset.item);
+          if (!allowSalvage(item)) return false;
           const ok = salvageLoot2(save2, b2.dataset.item);
           note = ok ? "" : "Take it off or unlock it before salvaging.";
           ctx2.changed();
@@ -18291,7 +18373,7 @@ main.retro #tip {
   } catch {
   }
   try {
-    rpg = loadCampaign(localStorage, maps);
+    rpg = loadCampaign(localStorage, maps, rpgSaveKey());
   } catch {
   }
   function store(next) {
@@ -18318,7 +18400,7 @@ main.retro #tip {
       save = null;
     }
     try {
-      rpg = loadCampaign(localStorage, maps);
+      rpg = loadCampaign(localStorage, maps, rpgSaveKey());
     } catch {
       rpg = null;
     }
@@ -18369,7 +18451,13 @@ main.retro #tip {
     <div class="scan"></div>
     <div class="logo"><h1>SHIFT<span>LINE</span></h1><p>The Climb Out</p></div>
     ${started ? `<div class="menu">
-      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === "climb" ? "The climb" : maps[walked.map]?.name ?? "Journey"}</small></button>${saveSummaryHtml(walked, (id) => cast[id]?.name ?? id)}` : ""}
+      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === "climb" ? "The climb" : maps[walked.map]?.name ?? "Journey"}</small></button>` : ""}
+      <div class="save-slots">${[1, 2, 3].map((slot) => {
+        const kept = loadCampaign(localStorage, maps, slotSaveKey(slot));
+        const summary = kept ? saveSummary(kept, (id) => cast[id]?.name ?? id) : null;
+        const line = summary ? `${summary.party.join(", ") || "No party"} \xB7 Depth ${summary.depth} \xB7 \u2605${summary.stars} \xB7 Mythics ${summary.mythics}${summary.sovereign ? " \xB7 Sovereign" : ""}` : "Empty Slot";
+        return `<button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>Slot ${slot}</b><small>${line}</small></button>`;
+      }).join("")}</div>
       <button data-do="arrive" ${walked ? "" : "data-first"}>New journey</button>
       <button data-do="arena">Quick climb${save ? `<small>${place}</small>` : "<small>Sandbox</small>"}</button>
       <button data-do="playtest">Playtest</button>
@@ -18382,6 +18470,11 @@ main.retro #tip {
           title();
         },
         walk: () => continueRpg(walked),
+        slot: (el) => {
+          setActiveSlot(+el.dataset.slot);
+          reloadRealClimb();
+          title();
+        },
         arrive: () => walked ? confirmArrive() : startRpg(),
         arena: climbMenu,
         playtest: () => playtestMenu(),
@@ -18549,7 +18642,7 @@ main.retro #tip {
     show(
       "plain bit",
       `<div class="sheet"><h2>Start over?</h2>
-    <p>Your journey and climb progress will be erased. Quick climb stays as it is.</p>
+    <p>This slot\u2019s journey and climb progress will be erased. The other slots and Quick climb stay as they are.</p>
     <div class="row"><button data-do="no" data-first>Keep my journey</button><button class="warn" data-do="yes">Erase and start over</button></div></div>`,
       { no: title, yes: startRpg },
       title
@@ -18956,12 +19049,20 @@ main.retro #tip {
       back
     );
   }
+  function rematchRow() {
+    if (!lastFight) return "";
+    return `<div class="row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button></div>`;
+  }
   function defeat(back) {
     show(
       "party",
       `<header><h2></h2><button data-do="back">Back</button></header>
-    <div class="sheet bounty-sheet"><h2>Defeat</h2>${breakdownHtml(save.runs?.[0])}</div>`,
-      { back },
+    <div class="sheet bounty-sheet"><h2>Defeat</h2>${breakdownHtml(save.runs?.[0])}${rematchRow()}</div>`,
+      {
+        back,
+        again: () => lastFight && fight3(lastFight.s, lastFight.n, lastFight.ids),
+        adjust: () => lastFight && party2(() => fight3(lastFight.s, lastFight.n, lastFight.ids), lastFight.ids?.[0])
+      },
       back
     );
   }
@@ -19016,7 +19117,7 @@ main.retro #tip {
     ];
     show(
       "party",
-      `<header><h2>${letter("The Party")}</h2><button data-do="back">Back</button></header>
+      `<header><h2>${letter("The Party")}</h2>${lastFight && back ? '<button data-do="again">Fight Again</button>' : ""}<button data-do="back">Back</button></header>
     <div class="pages"><nav aria-label="Party">${order.map((k) => {
         const seen2 = known.includes(k);
         return `<button data-do="who" data-id="${k}" class="${k === id ? "on" : ""}" ${seen2 ? "" : "disabled"} ${k === id ? 'data-first aria-current="true"' : ""}>
@@ -19036,6 +19137,7 @@ main.retro #tip {
     </section></div>`,
       {
         back,
+        again: () => lastFight && fight3(lastFight.s, lastFight.n, lastFight.ids),
         stashfilter: (el) => {
           stashFilter = el.dataset.filter;
           party2(back, id);
@@ -19093,6 +19195,8 @@ main.retro #tip {
           party2(back, id);
         },
         salvage: (el) => {
+          const item = save.loot.find((piece) => piece.id === el.dataset.item);
+          if (!allowSalvage(item)) return;
           store(salvageLoot(save, el.dataset.item));
           party2(back, id);
         },
@@ -19466,10 +19570,13 @@ main.retro #tip {
     ${gains.some((g) => !g.fought) ? `<p class="fine">Bench XP \xB7 ${gains.filter((g) => !g.fought).map((g) => `${cast[g.id].name} +${g.after - g.before}`).join(" \xB7 ")}</p>` : ""}
     ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` \xB7 ${runeName(haul.rune)}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ""}
     ${breakdownHtml(save.runs?.[0])}
+    ${rematchRow()}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
       {
         next: done,
         party: () => party2(() => spoils2(gains, opened, done, haul)),
+        again: () => lastFight && fight3(lastFight.s, lastFight.n, lastFight.ids),
+        adjust: () => lastFight && party2(() => fight3(lastFight.s, lastFight.n, lastFight.ids), lastFight.ids?.[0]),
         victoryequip: (el) => {
           const item = save.loot.find((piece) => piece.id === el.dataset.item);
           if (item && el.dataset.who) store(wearLoot(save, el.dataset.who, item.slot, item.id));
@@ -19482,6 +19589,8 @@ main.retro #tip {
           spoils2(gains, opened, done, haul);
         },
         victorysalvage: (el) => {
+          const item = save.loot.find((piece) => piece.id === el.dataset.item);
+          if (!allowSalvage(item)) return;
           const before2 = save.shards ?? 0;
           const next = salvageLoot(save, el.dataset.item);
           if (next !== save) {
@@ -19656,7 +19765,9 @@ main.retro #tip {
       };
     });
   }
+  var lastFight = null;
   function fight3(s2, n, ids) {
+    lastFight = { s: s2, n, ids };
     const t = stops[s2], node = t.nodes[n];
     const gate = node.type === "gate";
     const alone = !gate && field(save, s2, n).ids.length === 1;
@@ -19778,6 +19889,12 @@ main.retro #tip {
     ${walking2 || save ? `<section><h3>Difficulty</h3><div class="choices">${Object.entries(levels).map(([k, v]) => `<button data-do="level" data-k="${k}" aria-pressed="${k === level}"><b>${v.name}</b><small>${v.tip}</small></button>`).join("")}</div></section>` : ""}
     ${document.fullscreenEnabled ? `<section><h3>Screen</h3><div class="choices two"><button data-do="window" aria-pressed="${!full}"><b>Window</b></button><button data-do="full" aria-pressed="${full}"><b>Full screen</b></button></div></section>` : ""}
     <section class="controls">${walking2 ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}<h3>${walking2 ? "Fighting" : "Controls"}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>
+    <section><h3>Display</h3>
+      <div class="choices">
+        <button data-do="reduced" aria-pressed="${!!settings.reducedMotion}"><b>Reduced Motion</b></button>
+        <button data-do="compact" aria-pressed="${!!settings.compactNumbers}"><b>Compact Numbers</b></button>
+        <button data-do="confirmsalvage" aria-pressed="${!!settings.confirmSalvage}"><b>Confirm Rare+ Salvage</b></button>
+      </div></section>
     <section><h3>Auto-salvage</h3>
       <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
       <p class="fine">Mythics, set pieces, and S-grade rolls stay in the bag.</p></section>
@@ -19802,6 +19919,18 @@ main.retro #tip {
         autosalvage: (el) => {
           keep("autoSalvage", el.dataset.filter);
           options(back, `[data-filter="${el.dataset.filter}"]`, walking2);
+        },
+        reduced: () => {
+          keep("reducedMotion", settings.reducedMotion ? 0 : 1);
+          options(back, "[data-do=reduced]", walking2);
+        },
+        compact: () => {
+          keep("compactNumbers", settings.compactNumbers ? 0 : 1);
+          options(back, "[data-do=compact]", walking2);
+        },
+        confirmsalvage: () => {
+          keep("confirmSalvage", settings.confirmSalvage ? 0 : 1);
+          options(back, "[data-do=confirmsalvage]", walking2);
         },
         exportsave: () => {
           const box2 = screen.querySelector("[data-save-json]");

@@ -60,7 +60,7 @@ import { applyComp, compsHtml, snapshotComp, validComps, COMP_NAMES } from './co
 import { cleanDeckName, deckEditorHtml, paradigmName } from './paradigm.js'
 import { matrixHtml, partyMatrix } from './matrix.js'
 import { badgesFor, itemMarks } from './identity.js'
-import { settings, keep as keepSetting, toggleMute } from './settings.js'
+import { settings, keep as keepSetting, toggleMute, allowSalvage } from './settings.js'
 import { applyAutoSalvage, SALVAGE_FILTERS } from './farm.js'
 import { unlockAudio } from './sfx.js'
 import { breakdownHtml, recordRun, runsHtml, summarizeFight } from './analytics.js'
@@ -77,7 +77,7 @@ import { applyTrialMod, cleanSeed, noteTrial, rollTrial, trialScore } from './tr
 import { IMPRINTS, imprintCost } from './loot.js'
 import { guideHtml } from './guide.js'
 import { compShootoutHtml, compShootoutRows, deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
-import { saveSummaryHtml } from './summary.js'
+import { saveSummary } from './summary.js'
 import { noteSession, resetSession, sessionHtml } from './session.js'
 import { lootCardHtml } from './quickloot.js'
 import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from './shop.js'
@@ -108,6 +108,9 @@ import {
   worldSaveKey,
   rpgSaveKey,
   writeStore,
+  activeSlot,
+  setActiveSlot,
+  slotSaveKey,
 } from './playtest.js'
 import { asClimb, fromClimb, loadCampaign, openStair, restoreRpg, RPG_KEY } from './rpg.js'
 
@@ -147,7 +150,7 @@ try {
   save = restore(localStorage.getItem(climbSaveKey()))
 } catch {}
 try {
-  rpg = loadCampaign(localStorage, maps)
+  rpg = loadCampaign(localStorage, maps, rpgSaveKey())
 } catch {}
 function store(next) {
   save = next
@@ -171,7 +174,7 @@ function reloadRealClimb() {
     save = null
   }
   try {
-    rpg = loadCampaign(localStorage, maps)
+    rpg = loadCampaign(localStorage, maps, rpgSaveKey())
   } catch {
     rpg = null
   }
@@ -228,7 +231,13 @@ function title() {
     ${
       started
         ? `<div class="menu">
-      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === 'climb' ? 'The climb' : maps[walked.map]?.name ?? 'Journey'}</small></button>${saveSummaryHtml(walked, (id) => cast[id]?.name ?? id)}` : ''}
+      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === 'climb' ? 'The climb' : maps[walked.map]?.name ?? 'Journey'}</small></button>` : ''}
+      <div class="save-slots">${[1, 2, 3].map((slot) => {
+        const kept = loadCampaign(localStorage, maps, slotSaveKey(slot))
+        const summary = kept ? saveSummary(kept, (id) => cast[id]?.name ?? id) : null
+        const line = summary ? `${summary.party.join(', ') || 'No party'} · Depth ${summary.depth} · ★${summary.stars} · Mythics ${summary.mythics}${summary.sovereign ? ' · Sovereign' : ''}` : 'Empty Slot'
+        return `<button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>Slot ${slot}</b><small>${line}</small></button>`
+      }).join('')}</div>
       <button data-do="arrive" ${walked ? '' : 'data-first'}>New journey</button>
       <button data-do="arena">Quick climb${save ? `<small>${place}</small>` : '<small>Sandbox</small>'}</button>
       <button data-do="playtest">Playtest</button>
@@ -243,6 +252,11 @@ function title() {
         title()
       },
       walk: () => continueRpg(walked),
+      slot: (el) => {
+        setActiveSlot(+el.dataset.slot)
+        reloadRealClimb()
+        title()
+      },
       arrive: () => (walked ? confirmArrive() : startRpg()),
       arena: climbMenu,
       playtest: () => playtestMenu(),
@@ -411,7 +425,7 @@ function confirmArrive() {
   show(
     'plain bit',
     `<div class="sheet"><h2>Start over?</h2>
-    <p>Your journey and climb progress will be erased. Quick climb stays as it is.</p>
+    <p>This slot’s journey and climb progress will be erased. The other slots and Quick climb stay as they are.</p>
     <div class="row"><button data-do="no" data-first>Keep my journey</button><button class="warn" data-do="yes">Erase and start over</button></div></div>`,
     { no: title, yes: startRpg },
     title,
@@ -835,12 +849,20 @@ function relics(back) {
     back,
   )
 }
+function rematchRow() {
+  if (!lastFight) return ''
+  return `<div class="row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button></div>`
+}
 function defeat(back) {
   show(
     'party',
     `<header><h2></h2><button data-do="back">Back</button></header>
-    <div class="sheet bounty-sheet"><h2>Defeat</h2>${breakdownHtml(save.runs?.[0])}</div>`,
-    { back },
+    <div class="sheet bounty-sheet"><h2>Defeat</h2>${breakdownHtml(save.runs?.[0])}${rematchRow()}</div>`,
+    {
+      back,
+      again: () => lastFight && fight(lastFight.s, lastFight.n, lastFight.ids),
+      adjust: () => lastFight && party(() => fight(lastFight.s, lastFight.n, lastFight.ids), lastFight.ids?.[0]),
+    },
     back,
   )
 }
@@ -903,7 +925,7 @@ function party(back, id = met(save)[0]) {
   ]
   show(
     'party',
-    `<header><h2>${letter('The Party')}</h2><button data-do="back">Back</button></header>
+    `<header><h2>${letter('The Party')}</h2>${lastFight && back ? '<button data-do="again">Fight Again</button>' : ''}<button data-do="back">Back</button></header>
     <div class="pages"><nav aria-label="Party">${order
       .map((k) => {
         const seen = known.includes(k)
@@ -925,6 +947,7 @@ function party(back, id = met(save)[0]) {
     </section></div>`,
     {
       back,
+      again: () => lastFight && fight(lastFight.s, lastFight.n, lastFight.ids),
       stashfilter: (el) => {
         stashFilter = el.dataset.filter
         party(back, id)
@@ -982,6 +1005,8 @@ function party(back, id = met(save)[0]) {
         party(back, id)
       },
       salvage: (el) => {
+        const item = save.loot.find((piece) => piece.id === el.dataset.item)
+        if (!allowSalvage(item)) return
         store(salvageLoot(save, el.dataset.item))
         party(back, id)
       },
@@ -1365,8 +1390,11 @@ function spoils(gains, opened, done, haul = null) {
     ${gains.some((g) => !g.fought) ? `<p class="fine">Bench XP · ${gains.filter((g) => !g.fought).map((g) => `${cast[g.id].name} +${g.after - g.before}`).join(' · ')}</p>` : ''}
     ${haul ? `<p class="fine">+${haul.coins} coins${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ''}
     ${breakdownHtml(save.runs?.[0])}
+    ${rematchRow()}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
     { next: done, party: () => party(() => spoils(gains, opened, done, haul)),
+      again: () => lastFight && fight(lastFight.s, lastFight.n, lastFight.ids),
+      adjust: () => lastFight && party(() => fight(lastFight.s, lastFight.n, lastFight.ids), lastFight.ids?.[0]),
       victoryequip: (el) => {
         const item = save.loot.find((piece) => piece.id === el.dataset.item)
         if (item && el.dataset.who) store(wearLoot(save, el.dataset.who, item.slot, item.id))
@@ -1379,6 +1407,8 @@ function spoils(gains, opened, done, haul = null) {
         spoils(gains, opened, done, haul)
       },
       victorysalvage: (el) => {
+        const item = save.loot.find((piece) => piece.id === el.dataset.item)
+        if (!allowSalvage(item)) return
         const before = save.shards ?? 0
         const next = salvageLoot(save, el.dataset.item)
         if (next !== save) {
@@ -1570,7 +1600,9 @@ function prepare(s, n, ids = field(save, s, n).ids) {
   })
 }
 
+let lastFight = null
 function fight(s, n, ids) {
+  lastFight = { s, n, ids }
   const t = stops[s],
     node = t.nodes[n]
   const gate = node.type === 'gate'
@@ -1697,6 +1729,12 @@ function options(back, focusOn = null, walking = null) {
       .join('')}</div></section>` : ''}
     ${document.fullscreenEnabled ? `<section><h3>Screen</h3><div class="choices two"><button data-do="window" aria-pressed="${!full}"><b>Window</b></button><button data-do="full" aria-pressed="${full}"><b>Full screen</b></button></div></section>` : ''}
     <section class="controls">${walking ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}<h3>${walking ? 'Fighting' : 'Controls'}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl></section>
+    <section><h3>Display</h3>
+      <div class="choices">
+        <button data-do="reduced" aria-pressed="${!!settings.reducedMotion}"><b>Reduced Motion</b></button>
+        <button data-do="compact" aria-pressed="${!!settings.compactNumbers}"><b>Compact Numbers</b></button>
+        <button data-do="confirmsalvage" aria-pressed="${!!settings.confirmSalvage}"><b>Confirm Rare+ Salvage</b></button>
+      </div></section>
     <section><h3>Auto-salvage</h3>
       <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
       <p class="fine">Mythics, set pieces, and S-grade rolls stay in the bag.</p></section>
@@ -1720,6 +1758,18 @@ function options(back, focusOn = null, walking = null) {
       autosalvage: (el) => {
         keepSetting('autoSalvage', el.dataset.filter)
         options(back, `[data-filter="${el.dataset.filter}"]`, walking)
+      },
+      reduced: () => {
+        keepSetting('reducedMotion', settings.reducedMotion ? 0 : 1)
+        options(back, '[data-do=reduced]', walking)
+      },
+      compact: () => {
+        keepSetting('compactNumbers', settings.compactNumbers ? 0 : 1)
+        options(back, '[data-do=compact]', walking)
+      },
+      confirmsalvage: () => {
+        keepSetting('confirmSalvage', settings.confirmSalvage ? 0 : 1)
+        options(back, '[data-do=confirmsalvage]', walking)
       },
       exportsave: () => {
         const box = screen.querySelector('[data-save-json]')

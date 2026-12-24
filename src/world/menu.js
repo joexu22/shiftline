@@ -33,7 +33,7 @@ import { fuseRunes, runeName, socketCount, socketRune, unsocketRune } from '../r
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from '../forge.js'
 import { IMPRINTS, imprintCost } from '../loot.js'
 import { guideHtml } from '../guide.js'
-import { settings, keep } from '../settings.js'
+import { settings, keep, allowSalvage } from '../settings.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
@@ -648,6 +648,8 @@ export function menu(el, ctx) {
         return n ? 'coin' : false
       },
       salvage: (b) => {
+        const item = (save.loot ?? []).find((piece) => piece.id === b.dataset.item)
+        if (!allowSalvage(item)) return false
         const ok = S.salvageLoot(save, b.dataset.item)
         note = ok ? '' : 'Take it off or unlock it before salvaging.'
         ctx.changed()

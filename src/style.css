@@ -466,6 +466,10 @@ kbd {
     transition: none;
   }
 }
+html.reduce-motion .unit .bar i,
+html.reduce-motion .unit .atb i {
+  transition: none;
+}
 .face {
   width: 46px;
   height: 46px;

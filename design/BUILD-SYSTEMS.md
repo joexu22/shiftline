@@ -20,9 +20,12 @@ How to test, from the title screen Playtest launcher or these jumps:
 - Cinder Sovereign: after the Cinder Warden falls, the climb map opens an optional pinnacle fight. Playtest jumps there with `climb:sovereign`
 - Comp shootout: the Target Dummy can Compare Party Comps and rank saved comps by DPS, staggers, time-to-stagger, and survival
 - Mythic pity: the Relic Shop shows pity toward a guaranteed Mythic on the fifth Mystery Relic roll, and can forge an undiscovered Mythic for shards and a set token
-- Title summary: Continue shows the active party, highest Depth, Ascension stars, Mythics discovered, and a Sovereign Cleared badge when earned
+- Title summary: each save slot shows the active party, highest Depth, Ascension stars, Mythics discovered, and a Sovereign Cleared badge when earned
+- Rematch: Climb victory and defeat offer Fight Again for the same encounter and Depth, and Adjust Build opens the party sheet with a jump back into that fight
+- Save slots: the title screen lists Slot 1, Slot 2, and Slot 3. The old unified save is Slot 1. Playtest never writes any campaign slot
+- Display: Settings can turn on Reduced Motion, Compact Numbers, and Confirm Rare+ Salvage
 
-Milestones 1–23 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, party Surge with a stagger countdown, visual identity with optional dummy Surge and Auto-Surge, stash filters, climb briefings, and Saltfoot village requests, full-party comps, the Cinder Sovereign, and a compact touch pass, and party-comp shootouts, Mythic pity, and the title save summary.
+Milestones 1–24 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, party Surge with a stagger countdown, visual identity with optional dummy Surge and Auto-Surge, stash filters, climb briefings, and Saltfoot village requests, full-party comps, the Cinder Sovereign, and a compact touch pass, party-comp shootouts, Mythic pity, and the title save summary, and instant rematch, three save slots, and display settings.
 
 Recorded 2026-12-24. These are design decisions for the systems-first direction of the game. Story work remains paused in `PICK-UP-HERE.md`. This note is about how a fight is earned: items, specs, and the grind that feeds them.
 
@@ -129,6 +132,9 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - The Target Dummy can Compare Party Comps. Saved comps run at the selected duration, Depth, and Surge setting, then rank by team DPS, staggers, time-to-stagger, and survival. The live party is left unchanged.
 - Mystery Relic rolls keep a Mythic pity count. The fifth roll without a Mythic is guaranteed to be one, and a Mythic resets the count. Forge Undiscovered Mythic spends 16 shards and 1 set token and prefers a Mythic unique the save does not own yet. Pity stays on the unified RPG save and stays isolated in Playtest.
 - When a unified RPG save exists, the title screen Continue button shows the active party, highest Depth cleared, total Ascension stars, Mythics discovered, and a Sovereign Cleared badge when that fight has been won.
+- Climb victory and defeat offer Fight Again, which restarts the same encounter at the same Depth, and Adjust Build, which opens the party sheet and can jump straight back into that fight.
+- The title screen lists Slot 1, Slot 2, and Slot 3. Each slot shows its party, highest Depth, Ascension stars, Mythics, and Sovereign badge, or Empty Slot. The existing unified save is Slot 1. Playtest writes stay off all three slots.
+- Settings can turn on Reduced Motion, Compact Numbers such as 1.4k, and Confirm Rare+ Salvage. The choices persist with the other settings.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

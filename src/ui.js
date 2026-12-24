@@ -29,7 +29,7 @@ import { beats, closing, setupBeat, beatStatus, coach } from './intro.js'
 import { soundtrack } from './music.js'
 import { arena, portrait, enemyX } from './arena.js'
 import { hear, play as sound, unlockAudio } from './sfx.js'
-import { settings, keep, toggleMute } from './settings.js'
+import { settings, keep, toggleMute, motionReduced } from './settings.js'
 import { inspectHtml } from './codex.js'
 import { guideHtml } from './guide.js'
 import { advanceBattleClock, assistIndex, nextSpeed, validSpeed } from './farm.js'
@@ -122,7 +122,7 @@ let s,
   resume = false,
   freeze = 0,
   banner = 0
-const still = matchMedia('(prefers-reduced-motion: reduce)')
+const still = { get matches() { return motionReduced() } }
 const CAPSTONE = {
   'Shift strike': 'Shift Strike',
   'Full spend': 'Full-ATB',

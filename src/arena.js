@@ -2,6 +2,7 @@ import { roles, party } from './content.js'
 import { ink, c, use, box, poly, disc, ray } from './pixel.js'
 import { foes } from './foes.js'
 import { W, H, scenery } from './scenes.js'
+import { motionReduced, compactNumber } from './settings.js'
 const spots = [
   [170, 165],
   [75, 159],
@@ -257,7 +258,7 @@ function warden(t, hurt, charge, stagger) {
   glow.addColorStop(1, '#ff542000')
   box(-38, -36, 65, 65, glow)
 }
-const still = matchMedia('(prefers-reduced-motion: reduce)')
+const still = { get matches() { return motionReduced() } }
 export function arena(canvas) {
   const bg = document.createElement('canvas')
   bg.width = canvas.width = W
@@ -455,16 +456,16 @@ export function arena(canvas) {
         c.textAlign = 'center'
         c.lineWidth = 3
         const value = e.overflow && !e.heal
-          ? 'OVER +' + e.overflow
+          ? 'OVER +' + compactNumber(e.overflow)
           : e.heal
-            ? '+' + e.heal
+            ? '+' + compactNumber(e.heal)
             : e.parried
-              ? 'parry ' + e.damage
+              ? 'parry ' + compactNumber(e.damage)
               : out
-                ? e.damage + (staggered ? '!' : e.big ? '!' : '')
+                ? compactNumber(e.damage) + (staggered ? '!' : e.big ? '!' : '')
                 : e.intercepted
-                  ? 'shield ' + e.damage
-                  : '−' + e.damage
+                  ? 'shield ' + compactNumber(e.damage)
+                  : '−' + compactNumber(e.damage)
         c.strokeStyle = ink
         c.strokeText(value, x0, y0)
         c.fillStyle = color

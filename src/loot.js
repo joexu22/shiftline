@@ -158,13 +158,61 @@ export function affixTip(affix) {
   if (affix.key === 'begin') return spec.tip(affix.value, affix.buff[0].toUpperCase() + affix.buff.slice(1))
   return spec.tip(affix.value)
 }
+const RARE_N = { common: 0, uncommon: 1, rare: 2, mythic: 3 }
+const AFFIX_LABEL = { hp: 'HP', atk: 'ATK', chg: 'SPD', fit: 'FIT', chain: 'CHAIN', hold: 'HOLD', stagger: 'STAGGER', regen: 'REGEN', calm: 'CALM', begin: 'OPEN' }
+export function affixBounds(key, ilvl, rarity) {
+  const rare = RARE_N[rarity] ?? 0
+  if (key === 'hp') return [18 + ilvl * 6, 18 + ilvl * 6 + 8 + rare * 6]
+  if (key === 'atk') return [3 + Math.floor(ilvl / 2), 3 + Math.floor(ilvl / 2) + 2 + rare]
+  if (key === 'chg') return [2 + Math.floor(ilvl / 3), 2 + Math.floor(ilvl / 3) + 2 + rare]
+  if (key === 'fit') return [Math.round((0.06 + ilvl * 0.004 + rare * 0.02) * 100) / 100, Math.round((0.06 + ilvl * 0.004 + rare * 0.02 + 0.04) * 100) / 100]
+  if (key === 'chain') return [Math.round((0.04 + ilvl * 0.003 + rare * 0.02) * 100) / 100, Math.round((0.04 + ilvl * 0.003 + rare * 0.02 + 0.03) * 100) / 100]
+  if (key === 'hold') return [Math.round((0.15 + ilvl * 0.02 + rare * 0.08) * 100) / 100, Math.round((0.15 + ilvl * 0.02 + rare * 0.08 + 0.1) * 100) / 100]
+  if (key === 'stagger') return [Math.round((0.3 + ilvl * 0.04 + rare * 0.15) * 10) / 10, Math.round((0.3 + ilvl * 0.04 + rare * 0.15 + 0.2) * 10) / 10]
+  if (key === 'regen') return [2 + Math.floor(ilvl / 3), 2 + Math.floor(ilvl / 3) + 2 + rare]
+  if (key === 'begin') return [8 + Math.floor(ilvl / 2), 8 + Math.floor(ilvl / 2) + 3 + rare]
+  return [1, 1]
+}
+export function rollGrade(affix, item) {
+  const [min, max] = affixBounds(affix.key, item.ilvl, item.rarity)
+  const span = max - min
+  const pct = span <= 0 ? 100 : Math.max(0, Math.min(100, Math.round(((affix.value - min) / span) * 100)))
+  const grade = pct >= 90 ? 'S' : pct >= 75 ? 'A' : pct >= 50 ? 'B' : 'C'
+  return { min, max, pct, grade }
+}
+export function temperScale(item) {
+  return 1 + 0.06 * Math.max(0, Math.min(5, item?.temper | 0))
+}
+export function temperedValue(affix, item) {
+  if (affix.key === 'calm') return affix.value
+  const scaled = affix.value * temperScale(item)
+  return ['fit', 'chain', 'hold'].includes(affix.key) ? Math.round(scaled * 100) / 100 : affix.key === 'stagger' ? Math.round(scaled * 10) / 10 : Math.round(scaled)
+}
+export function describeAffix(affix, item) {
+  const grade = rollGrade(affix, item)
+  const shown = temperedValue(affix, item)
+  const tip = affixTip({ ...affix, value: shown })
+  const range = affix.key === 'calm' ? 'fixed' : `${grade.min}–${grade.max}`
+  return `${AFFIX_LABEL[affix.key] ?? affix.key} ${tip} (${range} · ${grade.pct}% · ${grade.grade})`
+}
+export const temperCost = (item) => ({ coins: 0, shards: 2 + Math.max(0, item.temper | 0) })
+export const unlockRerollCost = (item) => ({ coins: 12 + item.ilvl * 3, shards: 1 + (item.rarity === 'mythic' ? 2 : 0) })
+export const convertCost = (item) => ({ coins: 30 + item.ilvl * 4, shards: 3 })
+export const rerollPrice = (item) => (Number.isInteger(item.affixLock) ? unlockRerollCost(item) : rerollCost(item))
+export function spareSetPiece(save, item) {
+  const worn = wornLootIds(save)
+  return (save.loot ?? []).find((other) => other.id !== item.id && other.set && other.set === item.set && !other.locked && !worn.has(other.id)) ?? null
+}
+export const MYTHIC_TEMPER = { tip: 'Mythic Tempered: +8% power and chain +6%.', atk: 8, chain: 0.06 }
 
 export function itemMods(item) {
   const mods = emptyMods()
   if (!item) return mods
-  for (const affix of item.affixes ?? []) addMods(mods, affixMods(affix))
+  for (const affix of item.affixes ?? []) addMods(mods, affixMods({ ...affix, value: temperedValue(affix, item) }))
   if (item.unique && UNIQUES[item.unique]) addMods(mods, { ...UNIQUES[item.unique], unique: true })
+  if (item.rarity === 'mythic' && (item.temper | 0) >= 5) addMods(mods, MYTHIC_TEMPER)
   if (item.set) mods.traits.push(item.set)
+  if (item.temper) mods.traits.push('Tempered +' + item.temper)
   return mods
 }
 
@@ -193,7 +241,9 @@ export function validItem(item) {
     ) &&
     (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) &&
     (item.set == null || typeof item.set === 'string') &&
-    (item.locked == null || item.locked === true || item.locked === false)
+    (item.locked == null || item.locked === true || item.locked === false) &&
+    (item.temper == null || (Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5)) &&
+    (item.affixLock == null || (Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4))
   )
 }
 
@@ -269,9 +319,34 @@ export function bulkSalvagePlan(save, rarity) {
 
 export function rerollItem(item, seed = 1) {
   if (!validItem(item)) return null
-  const next = rollItem({ seed, id: item.id, slot: item.slot, rarity: item.rarity, ilvl: item.ilvl })
+  const next = rollItem({ seed, id: item.id, slot: item.slot, rarity: item.rarity, ilvl: item.ilvl, unique: item.unique ?? undefined, set: item.set ?? undefined })
   next.ilvl = item.ilvl
   if (item.locked) next.locked = true
+  if (item.temper) next.temper = item.temper
+  if (Number.isInteger(item.affixLock) && item.affixes[item.affixLock]) {
+    const kept = structuredClone(item.affixes[item.affixLock])
+    const used = new Set([kept.key])
+    next.affixes = item.affixes.map((affix, i) => {
+      if (i === item.affixLock) return kept
+      const rolled = next.affixes.find((a) => !used.has(a.key)) ?? next.affixes[i] ?? affix
+      used.add(rolled.key)
+      return rolled
+    })
+    next.affixLock = item.affixLock
+  }
+  return next
+}
+export function temperItem(item) {
+  if (!validItem(item) || (item.temper | 0) >= 5) return null
+  const next = structuredClone(item)
+  next.temper = (item.temper | 0) + 1
+  return next
+}
+export function convertSetItem(item, slot) {
+  if (!validItem(item) || !item.set || !Object.hasOwn(SLOTS, slot) || slot === item.slot) return null
+  const next = structuredClone(item)
+  next.slot = slot
+  if (!next.unique) next.name = NAMES[slot][next.rarity]
   return next
 }
 export function upgradeItem(item, seed = 1) {
@@ -332,8 +407,10 @@ export function depthRewardTip(depth = 0) {
 
 export function describeItem(item) {
   if (!validItem(item)) return ''
-  const bits = item.affixes.map(affixTip)
+  const bits = item.affixes.map((affix, i) => (item.affixLock === i ? 'Locked ' : '') + describeAffix(affix, item))
+  if (item.temper) bits.push('Temper +' + item.temper)
   if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip)
+  if (item.rarity === 'mythic' && (item.temper | 0) >= 5) bits.push(MYTHIC_TEMPER.tip)
   if (item.set) bits.push('Set: ' + item.set)
   return bits.join(' · ')
 }

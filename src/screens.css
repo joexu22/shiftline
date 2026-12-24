@@ -90,6 +90,14 @@
   border-radius: 10px;
   padding: 26px 30px;
 }
+.bounty-sheet .loot-slot {
+  display: block;
+  padding: 8px 0;
+  border-bottom: 1px solid #e0d3b4;
+}
+.bounty-sheet .loot-slot button {
+  margin-top: 6px;
+}
 #screen.plain {
   max-width: 560px;
 }

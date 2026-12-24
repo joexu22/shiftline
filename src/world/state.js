@@ -4,7 +4,8 @@ import { createBattle } from '../combat.js'
 import { vigor, force, total, levelOf, need, has, CAP } from '../growth.js'
 import { items, gear, embers, vows, vowLevels, foes } from './data.js'
 import { applyBuild, buildMods } from '../build.js'
-import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollCost, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds } from '../loot.js'
+import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollPrice, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds, temperCost, temperItem, convertCost, convertSetItem, spareSetPiece } from '../loot.js'
+import { claimBounty, emptyBounties, validBounties } from '../bounties.js'
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from '../loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from '../sets.js'
@@ -48,6 +49,8 @@ export const fresh = () => ({
   sockets: emptySockets(people),
   ascend: emptyAscend(people),
   loadouts: emptyLoadouts(people),
+  bounties: emptyBounties(),
+  setTokens: 0,
   grace: 12,
   lamp: null,
   level: 'standard',
@@ -311,10 +314,44 @@ function pay(save, cost) {
 export function rerollLoot(save, itemId, seed = Date.now()) {
   const i = save.loot.findIndex((x) => x.id === itemId)
   if (i < 0) return false
-  const cost = rerollCost(save.loot[i])
+  const cost = rerollPrice(save.loot[i])
   if (!pay(save, cost)) return false
   save.loot[i] = rerollItem(save.loot[i], seed)
   return true
+}
+export function lockAffix(save, itemId, index) {
+  const item = save.loot.find((x) => x.id === itemId)
+  if (!item || !item.affixes[index]) return false
+  item.affixLock = item.affixLock === index ? null : index
+  return true
+}
+export function temperLoot(save, itemId) {
+  const i = save.loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return false
+  const next = temperItem(save.loot[i])
+  if (!next) return false
+  if (!pay(save, temperCost(save.loot[i]))) return false
+  save.loot[i] = next
+  return true
+}
+export function convertLoot(save, itemId, slot) {
+  const i = save.loot.findIndex((x) => x.id === itemId)
+  if (i < 0 || wornLootIds(save).has(itemId)) return false
+  const item = save.loot[i]
+  const next = convertSetItem(item, slot)
+  if (!next) return false
+  if ((save.setTokens ?? 0) >= 1) save.setTokens -= 1
+  else {
+    const spare = spareSetPiece(save, item)
+    if (!spare || !pay(save, convertCost(item))) return false
+    save.loot = save.loot.filter((x) => x.id !== spare.id)
+  }
+  const at = save.loot.findIndex((x) => x.id === itemId)
+  save.loot[at] = next
+  return true
+}
+export function claimContract(save, id, seed = 1) {
+  return !!claimBounty(save, id, seed)
 }
 export function upgradeLoot(save, itemId, seed = Date.now()) {
   const i = save.loot.findIndex((x) => x.id === itemId)
@@ -425,6 +462,8 @@ export function restore(text, maps = null) {
     save.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0
   }
   save.loadouts = validLoadouts(raw.loadouts, people)
+  save.bounties = validBounties(raw.bounties)
+  save.setTokens = Math.round(num(raw.setTokens, 0, 999) ?? 0)
   for (const id of people) {
     for (const pack of save.loadouts[id]) {
       if (!pack) continue

@@ -12,8 +12,13 @@ import {
   depthXp,
   depthShards,
   emptyWornLoot,
-  rerollCost,
+  rerollPrice,
   rerollItem,
+  temperCost,
+  temperItem,
+  convertCost,
+  convertSetItem,
+  spareSetPiece,
   rollDrop,
   salvageValue,
   scaleEnemy,
@@ -26,6 +31,7 @@ import {
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from './loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from './specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
+import { claimBounty, emptyBounties, validBounties } from './bounties.js'
 
 const person = (name, home, second, third, max, attack, charge, color, cloth, hair, shadow, look) => ({
   name,
@@ -745,6 +751,8 @@ export const fresh = () => ({
   embers: {},
   ascend: emptyAscend(order),
   loadouts: emptyLoadouts(order),
+  bounties: emptyBounties(),
+  setTokens: 0,
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
 export const cleared = (save, s, n) => save.done || before([s, n], save.at)
@@ -990,6 +998,8 @@ export function restore(text) {
     }
   }
   save.loadouts = validLoadouts(raw.loadouts, order)
+  save.bounties = validBounties(raw.bounties)
+  save.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0
   for (const id of order) {
     for (const pack of save.loadouts[id]) {
       if (!pack) continue
@@ -1082,10 +1092,48 @@ export function rerollLoot(save, itemId, seed = 1) {
   const loot = [...(save.loot ?? [])]
   const i = loot.findIndex((x) => x.id === itemId)
   if (i < 0) return save
-  const paid = payClimb(save, rerollCost(loot[i]))
+  const paid = payClimb(save, rerollPrice(loot[i]))
   if (!paid) return save
   loot[i] = rerollItem(loot[i], seed)
   return { ...paid, loot }
+}
+export function lockAffix(save, itemId, index) {
+  const loot = (save.loot ?? []).map((item) => {
+    if (item.id !== itemId || !item.affixes[index]) return item
+    return { ...item, affixLock: item.affixLock === index ? null : index }
+  })
+  return { ...save, loot }
+}
+export function temperLoot(save, itemId) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return save
+  const nextItem = temperItem(loot[i])
+  if (!nextItem) return save
+  const paid = payClimb(save, temperCost(loot[i]))
+  if (!paid) return save
+  loot[i] = nextItem
+  return { ...paid, loot }
+}
+export function convertLoot(save, itemId, slot) {
+  if (wornLootIds(save).has(itemId)) return save
+  const item = (save.loot ?? []).find((x) => x.id === itemId)
+  const nextItem = item && convertSetItem(item, slot)
+  if (!nextItem) return save
+  let next = { ...save, loot: [...save.loot] }
+  if ((save.setTokens ?? 0) >= 1) next.setTokens = save.setTokens - 1
+  else {
+    const spare = spareSetPiece(save, item)
+    const paid = spare && payClimb(save, convertCost(item))
+    if (!paid) return save
+    next = { ...paid, loot: save.loot.filter((x) => x.id !== spare.id), setTokens: save.setTokens ?? 0 }
+  }
+  next.loot = next.loot.map((x) => (x.id === itemId ? nextItem : x))
+  return next
+}
+export function claimContract(save, id, seed = 1) {
+  const next = structuredClone(save)
+  return claimBounty(next, id, seed) ? next : save
 }
 export function upgradeLoot(save, itemId, seed = 1) {
   const loot = [...(save.loot ?? [])]

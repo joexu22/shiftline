@@ -54,6 +54,8 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Build Sheet Target Dummy: deterministic 15/30/60s headless fights using `src/combat.js` and `src/bot.js`.
 - Depth 0 stays vanilla. Depth 2–10 adds seeded enemy affixes, shown on the map, in combat, and on the Target Dummy.
 - Playtest jump harness, including synergy showcases: Virtue Bastion, Sin Crit-Burst, Debuff-Stagger Engine, Shift-Strike Chain, and Ascended Depth 10 Mythic. Any of the seven can be fielded.
+- Forge shows each affix roll range, percentile, and grade (`S` / `A` / `B` / `C`). One affix can be locked while the rest reroll. Gear tempers from +0 to +5, and a Mythic at +5 shows a Mythic Tempered line. A spare set piece, or a set token, converts that piece to another slot of the same set.
+- Bounty contracts sit on the Saltfoot menu and the climb map. Wins, staggers, bosses, dummy runs, and climb streaks fill them. Claims pay shards, coins, set tokens, or a guaranteed drop. Playtest writes only the playtest save.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`).
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

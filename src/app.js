@@ -41,8 +41,13 @@ import {
   saveLoadout,
   loadLoadout,
   nameLoadout,
+  lockAffix,
+  temperLoot,
+  convertLoot,
+  claimContract,
 } from './campaign.js'
-import { bulkSalvagePlan, BULK_RARITIES, describeItem, DEPTHS, depthRewardTip, RARITY, rerollCost, scaleEnemy, SLOTS, upgradeCost } from './loot.js'
+import { bulkSalvagePlan, BULK_RARITIES, convertCost, describeItem, DEPTHS, depthRewardTip, RARITY, rerollPrice, scaleEnemy, SLOTS, spareSetPiece, temperCost, upgradeCost } from './loot.js'
+import { BOUNTIES, bountyReady, noteDummy, noteFight, rolesOf } from './bounties.js'
 import { affixBadges } from './foeaffix.js'
 import { TREES } from './specs.js'
 import { compareLoot, deltaHtml, sheetOf } from './build.js'
@@ -464,7 +469,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
   show(
     'map',
     `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="bounties">Bounties</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -483,6 +488,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       tale: (el) => act(el.dataset.id, () => map(at), () => map(at)),
       settings: () => options(() => map(at)),
       party: () => party(() => map(at)),
+      bounties: () => bounties(() => map(at)),
       town: () => leaveClimbToTown(),
       depth: (el) => {
         store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
@@ -498,6 +504,31 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
 // How far into the current level someone is, from 0 to 1.
 const part = (xp, level) =>
   level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level))
+function bounties(back) {
+  show(
+    'party',
+    `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet">
+    <h2>Bounties</h2>
+    <p class="fine">${save.coins ?? 0} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them.</p>
+    ${BOUNTIES.map((bounty) => {
+      const have = save.bounties?.progress?.[bounty.id] ?? 0
+      const ready = bountyReady(save, bounty.id)
+      const pay = [bounty.reward.shards ? bounty.reward.shards + ' shards' : '', bounty.reward.coins ? bounty.reward.coins + ' coins' : '', bounty.reward.token ? bounty.reward.token + ' set token' : '', bounty.reward.drop ? 'a ' + bounty.reward.drop + ' drop' : ''].filter(Boolean).join(' · ')
+      return `<div class="loot-slot"><b>${bounty.name}</b> ${bounty.tip} ${have}/${bounty.need}. Reward: ${pay}.
+        <button data-do="claim" data-bounty="${bounty.id}" ${ready ? '' : 'disabled'}>${ready ? 'Claim' : 'In progress'}</button></div>`
+    }).join('')}
+    </div>`,
+    {
+      back,
+      claim: (el) => {
+        store(claimContract(save, el.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0)))
+        bounties(back)
+      },
+    },
+    back,
+  )
+}
 // Everyone met so far, one page each.
 function party(back, id = met(save)[0]) {
   if (!dummyReport) dummyDepth = save.depth ?? dummyDepth
@@ -575,6 +606,18 @@ function party(back, id = met(save)[0]) {
         store(lockLoot(save, el.dataset.item))
         party(back, id)
       },
+      lockaffix: (el) => {
+        store(lockAffix(save, el.dataset.item, +el.dataset.affix))
+        party(back, id)
+      },
+      temper: (el) => {
+        store(temperLoot(save, el.dataset.item))
+        party(back, id)
+      },
+      convert: (el) => {
+        store(convertLoot(save, el.dataset.item, el.dataset.slot))
+        party(back, id)
+      },
       bulk: (el) => {
         store(bulkSalvage(save, el.dataset.rarity))
         party(back, id)
@@ -607,6 +650,7 @@ function party(back, id = met(save)[0]) {
       },
       dummyrun: () => {
         dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth })
+        store(noteDummy(structuredClone(save)))
         party(back, id)
       },
       depth: (el) => {
@@ -657,14 +701,21 @@ function climbBuild(id) {
     .join('')
   const forge = (save.loot ?? [])
     .map((item) => {
-      const reroll = rerollCost(item)
+      const reroll = rerollPrice(item)
       const up = upgradeCost(item)
-      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}</b> ${describeItem(item)}
+      const temper = temperCost(item)
+      const convert = convertCost(item)
+      const worn = Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id))
+      const convertible = !worn && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item))
+      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}
         ${deltaHtml(compareLoot(save, id, item.slot, item.id, fighter))}
         <button data-do="lock" data-item="${item.id}">${item.locked ? 'Unlock' : 'Lock'}</button>
-        <button data-do="reroll" data-item="${item.id}">Reroll ${reroll.coins}c</button>
+        ${item.affixes.map((_, i) => `<button data-do="lockaffix" data-item="${item.id}" data-affix="${i}">${item.affixLock === i ? 'Unlock affix ' : 'Lock affix '}${i + 1}</button>`).join('')}
+        <button data-do="reroll" data-item="${item.id}">${Number.isInteger(item.affixLock) ? 'Reroll unlocked' : 'Reroll'} ${reroll.coins}c${reroll.shards ? ' +' + reroll.shards + 's' : ''}</button>
         <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
-        <button data-do="salvage" data-item="${item.id}" ${item.locked || Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id)) ? 'disabled' : ''}>Salvage</button></div>`
+        <button data-do="temper" data-item="${item.id}" ${(item.temper | 0) >= 5 ? 'disabled' : ''}>Temper +${(item.temper | 0) + 1} · ${temper.shards}s</button>
+        ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
+        <button data-do="salvage" data-item="${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button></div>`
     })
     .join('')
   const bulk = BULK_RARITIES.map((rarity) => {
@@ -917,7 +968,10 @@ function fight(s, n, ids) {
     fixedDeck: gate || alone,
     make: gate ? null : () => setup(save, s, n, ids),
     onEdit: gate || alone ? null : () => prepare(s, n, ids),
-    onLeave: () => map(s),
+    onLeave: (state) => {
+      if (state?.result === 'defeat') store(noteFight(structuredClone(save), { win: false }))
+      map(s)
+    },
     onWin: (state) => {
       const first = !cleared(save, s, n)
       let next = advance(save, s, n)
@@ -930,7 +984,14 @@ function fight(s, n, ids) {
       const won = award(save, s, n, ids ?? field(save, s, n).ids)
       next = record({ ...next, xp: won.save.xp }, s, n, state.time)
       const haul = harvest(next, s, n, ids ?? field(save, s, n).ids)
-      next = haul.save
+      next = noteFight(structuredClone(haul.save), {
+        win: true,
+        climb: true,
+        depth: save.depth ?? 0,
+        staggers: state.stats?.staggers ?? 0,
+        boss: node.type === 'boss',
+        roles: rolesOf(ids ?? field(save, s, n).ids, cast),
+      })
       store(next)
       spoils(won.gains, opened, () => {
         if (s === stops.length - 1 && first) return ACTED ? act('finale', ending, ending) : ending()

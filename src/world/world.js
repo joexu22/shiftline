@@ -10,6 +10,8 @@ import { menu, shopMenu } from './menu.js'
 import { play } from '../sfx.js'
 import { rpgSaveKey } from '../playtest.js'
 import { restoreRpg } from '../rpg.js'
+import { noteFight, rolesOf } from '../bounties.js'
+import { cast } from '../campaign.js'
 
 const STEP_TIME = 0.17
 const RUN_TIME = 0.115
@@ -413,10 +415,20 @@ export function journey(host) {
                 },
           onLeave: (s) => {
             if (s) S.keepHp(save, s.team)
-            if (s?.result === 'defeat') return back('lost')
+            if (s?.result === 'defeat') {
+              noteFight(save, { win: false })
+              return back('lost')
+            }
             back('left')
           },
           onWin: async (s) => {
+            noteFight(save, {
+              win: true,
+              depth: save.depth ?? 0,
+              staggers: s.stats?.staggers ?? 0,
+              boss: !!foes[kind]?.boss,
+              roles: rolesOf(save.party, cast),
+            })
             const levels = Object.fromEntries(save.party.map((id) => [id, S.levelIn(save, id)]))
             const won = S.spoils(save, kind, s.team)
             back('won')

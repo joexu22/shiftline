@@ -1462,6 +1462,14 @@ main.danger-cast #cast.danger {
   border-radius: 10px;
   padding: 26px 30px;
 }
+.bounty-sheet .loot-slot {
+  display: block;
+  padding: 8px 0;
+  border-bottom: 1px solid #e0d3b4;
+}
+.bounty-sheet .loot-slot button {
+  margin-top: 6px;
+}
 #screen.plain {
   max-width: 560px;
 }
@@ -5658,18 +5666,66 @@ main.retro #tip {
     if (affix.key === "begin") return spec.tip(affix.value, affix.buff[0].toUpperCase() + affix.buff.slice(1));
     return spec.tip(affix.value);
   }
+  var RARE_N = { common: 0, uncommon: 1, rare: 2, mythic: 3 };
+  var AFFIX_LABEL = { hp: "HP", atk: "ATK", chg: "SPD", fit: "FIT", chain: "CHAIN", hold: "HOLD", stagger: "STAGGER", regen: "REGEN", calm: "CALM", begin: "OPEN" };
+  function affixBounds(key2, ilvl, rarity) {
+    const rare = RARE_N[rarity] ?? 0;
+    if (key2 === "hp") return [18 + ilvl * 6, 18 + ilvl * 6 + 8 + rare * 6];
+    if (key2 === "atk") return [3 + Math.floor(ilvl / 2), 3 + Math.floor(ilvl / 2) + 2 + rare];
+    if (key2 === "chg") return [2 + Math.floor(ilvl / 3), 2 + Math.floor(ilvl / 3) + 2 + rare];
+    if (key2 === "fit") return [Math.round((0.06 + ilvl * 4e-3 + rare * 0.02) * 100) / 100, Math.round((0.06 + ilvl * 4e-3 + rare * 0.02 + 0.04) * 100) / 100];
+    if (key2 === "chain") return [Math.round((0.04 + ilvl * 3e-3 + rare * 0.02) * 100) / 100, Math.round((0.04 + ilvl * 3e-3 + rare * 0.02 + 0.03) * 100) / 100];
+    if (key2 === "hold") return [Math.round((0.15 + ilvl * 0.02 + rare * 0.08) * 100) / 100, Math.round((0.15 + ilvl * 0.02 + rare * 0.08 + 0.1) * 100) / 100];
+    if (key2 === "stagger") return [Math.round((0.3 + ilvl * 0.04 + rare * 0.15) * 10) / 10, Math.round((0.3 + ilvl * 0.04 + rare * 0.15 + 0.2) * 10) / 10];
+    if (key2 === "regen") return [2 + Math.floor(ilvl / 3), 2 + Math.floor(ilvl / 3) + 2 + rare];
+    if (key2 === "begin") return [8 + Math.floor(ilvl / 2), 8 + Math.floor(ilvl / 2) + 3 + rare];
+    return [1, 1];
+  }
+  function rollGrade(affix, item) {
+    const [min, max] = affixBounds(affix.key, item.ilvl, item.rarity);
+    const span = max - min;
+    const pct2 = span <= 0 ? 100 : Math.max(0, Math.min(100, Math.round((affix.value - min) / span * 100)));
+    const grade = pct2 >= 90 ? "S" : pct2 >= 75 ? "A" : pct2 >= 50 ? "B" : "C";
+    return { min, max, pct: pct2, grade };
+  }
+  function temperScale(item) {
+    return 1 + 0.06 * Math.max(0, Math.min(5, item?.temper | 0));
+  }
+  function temperedValue(affix, item) {
+    if (affix.key === "calm") return affix.value;
+    const scaled = affix.value * temperScale(item);
+    return ["fit", "chain", "hold"].includes(affix.key) ? Math.round(scaled * 100) / 100 : affix.key === "stagger" ? Math.round(scaled * 10) / 10 : Math.round(scaled);
+  }
+  function describeAffix(affix, item) {
+    const grade = rollGrade(affix, item);
+    const shown = temperedValue(affix, item);
+    const tip = affixTip({ ...affix, value: shown });
+    const range = affix.key === "calm" ? "fixed" : `${grade.min}\u2013${grade.max}`;
+    return `${AFFIX_LABEL[affix.key] ?? affix.key} ${tip} (${range} \xB7 ${grade.pct}% \xB7 ${grade.grade})`;
+  }
+  var temperCost = (item) => ({ coins: 0, shards: 2 + Math.max(0, item.temper | 0) });
+  var unlockRerollCost = (item) => ({ coins: 12 + item.ilvl * 3, shards: 1 + (item.rarity === "mythic" ? 2 : 0) });
+  var convertCost = (item) => ({ coins: 30 + item.ilvl * 4, shards: 3 });
+  var rerollPrice = (item) => Number.isInteger(item.affixLock) ? unlockRerollCost(item) : rerollCost(item);
+  function spareSetPiece(save2, item) {
+    const worn = wornLootIds(save2);
+    return (save2.loot ?? []).find((other) => other.id !== item.id && other.set && other.set === item.set && !other.locked && !worn.has(other.id)) ?? null;
+  }
+  var MYTHIC_TEMPER = { tip: "Mythic Tempered: +8% power and chain +6%.", atk: 8, chain: 0.06 };
   function itemMods(item) {
     const mods = emptyMods();
     if (!item) return mods;
-    for (const affix of item.affixes ?? []) addMods(mods, affixMods(affix));
+    for (const affix of item.affixes ?? []) addMods(mods, affixMods({ ...affix, value: temperedValue(affix, item) }));
     if (item.unique && UNIQUES[item.unique]) addMods(mods, { ...UNIQUES[item.unique], unique: true });
+    if (item.rarity === "mythic" && (item.temper | 0) >= 5) addMods(mods, MYTHIC_TEMPER);
     if (item.set) mods.traits.push(item.set);
+    if (item.temper) mods.traits.push("Tempered +" + item.temper);
     return mods;
   }
   function validItem(item) {
     return item && typeof item === "object" && typeof item.id === "string" && item.id.length > 0 && item.id.length < 40 && Object.hasOwn(SLOTS, item.slot) && Object.hasOwn(RARITY, item.rarity) && Number.isInteger(item.ilvl) && item.ilvl >= 1 && item.ilvl <= MAX_ILVL && typeof item.name === "string" && Array.isArray(item.affixes) && item.affixes.length <= 4 && item.affixes.every(
       (a) => a && Object.hasOwn(AFFIXES, a.key) && Number.isFinite(a.value) && (a.key !== "fit" || ROLES.includes(a.role)) && (a.key !== "begin" || BUFFS.includes(a.buff))
-    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string") && (item.locked == null || item.locked === true || item.locked === false);
+    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string") && (item.locked == null || item.locked === true || item.locked === false) && (item.temper == null || Number.isInteger(item.temper) && item.temper >= 0 && item.temper <= 5) && (item.affixLock == null || Number.isInteger(item.affixLock) && item.affixLock >= 0 && item.affixLock < 4);
   }
   function rarityFor(rand, depth, boss2) {
     const d = Math.max(0, Math.min(10, depth | 0));
@@ -5738,9 +5794,34 @@ main.retro #tip {
   }
   function rerollItem(item, seed = 1) {
     if (!validItem(item)) return null;
-    const next = rollItem({ seed, id: item.id, slot: item.slot, rarity: item.rarity, ilvl: item.ilvl });
+    const next = rollItem({ seed, id: item.id, slot: item.slot, rarity: item.rarity, ilvl: item.ilvl, unique: item.unique ?? void 0, set: item.set ?? void 0 });
     next.ilvl = item.ilvl;
     if (item.locked) next.locked = true;
+    if (item.temper) next.temper = item.temper;
+    if (Number.isInteger(item.affixLock) && item.affixes[item.affixLock]) {
+      const kept = structuredClone(item.affixes[item.affixLock]);
+      const used = /* @__PURE__ */ new Set([kept.key]);
+      next.affixes = item.affixes.map((affix, i) => {
+        if (i === item.affixLock) return kept;
+        const rolled = next.affixes.find((a) => !used.has(a.key)) ?? next.affixes[i] ?? affix;
+        used.add(rolled.key);
+        return rolled;
+      });
+      next.affixLock = item.affixLock;
+    }
+    return next;
+  }
+  function temperItem(item) {
+    if (!validItem(item) || (item.temper | 0) >= 5) return null;
+    const next = structuredClone(item);
+    next.temper = (item.temper | 0) + 1;
+    return next;
+  }
+  function convertSetItem(item, slot) {
+    if (!validItem(item) || !item.set || !Object.hasOwn(SLOTS, slot) || slot === item.slot) return null;
+    const next = structuredClone(item);
+    next.slot = slot;
+    if (!next.unique) next.name = NAMES[slot][next.rarity];
     return next;
   }
   function upgradeItem(item, seed = 1) {
@@ -5797,8 +5878,10 @@ main.retro #tip {
   }
   function describeItem(item) {
     if (!validItem(item)) return "";
-    const bits = item.affixes.map(affixTip);
+    const bits = item.affixes.map((affix, i) => (item.affixLock === i ? "Locked " : "") + describeAffix(affix, item));
+    if (item.temper) bits.push("Temper +" + item.temper);
     if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip);
+    if (item.rarity === "mythic" && (item.temper | 0) >= 5) bits.push(MYTHIC_TEMPER.tip);
     if (item.set) bits.push("Set: " + item.set);
     return bits.join(" \xB7 ");
   }
@@ -6590,6 +6673,91 @@ main.retro #tip {
     return true;
   }
 
+  // src/bounties.js
+  var BOUNTIES = [
+    { id: "depth2", name: "Depth 2 contract", tip: "Win a fight at Depth 2 or higher.", need: 1, reward: { shards: 4, coins: 40 } },
+    { id: "depth5", name: "Depth 5 contract", tip: "Win a fight at Depth 5 or higher.", need: 1, reward: { shards: 8, coins: 80, drop: "rare" } },
+    { id: "stagger3", name: "Three breaks", tip: "Land 3 staggers in one winning fight.", need: 1, reward: { shards: 5, coins: 30 } },
+    { id: "boss-roles", name: "Full line", tip: "Defeat a boss with Commando, Ravager, and Sentinel in the party.", need: 1, reward: { shards: 6, coins: 50, token: 1 } },
+    { id: "dummy", name: "Dummy hour", tip: "Run the Target Dummy.", need: 1, reward: { shards: 3, coins: 20 } },
+    { id: "streak3", name: "Climb streak", tip: "Win 3 climb fights in a row.", need: 3, reward: { shards: 7, coins: 60, drop: "rare" } },
+    { id: "terrace", name: "Terrace sweep", tip: "Win a fight on any terrace at Depth 2 or higher.", need: 1, reward: { shards: 5, coins: 45, token: 1 } }
+  ];
+  var emptyBounties = () => ({ progress: {}, claimed: {}, streak: 0 });
+  function rolesOf(ids, cast2) {
+    const set = /* @__PURE__ */ new Set();
+    for (const id of ids ?? []) {
+      const person4 = cast2?.[id];
+      if (!person4) continue;
+      for (const role3 of [person4.home, person4.second, person4.third]) if (role3) set.add(role3);
+    }
+    return [...set];
+  }
+  function validBounties(raw) {
+    const out2 = emptyBounties();
+    if (!raw || typeof raw !== "object") return out2;
+    for (const bounty of BOUNTIES) {
+      const n = raw.progress?.[bounty.id];
+      if (Number.isFinite(n) && n > 0) out2.progress[bounty.id] = Math.min(bounty.need, Math.round(n));
+      if (raw.claimed?.[bounty.id] === true) out2.claimed[bounty.id] = true;
+    }
+    if (Number.isFinite(raw.streak) && raw.streak > 0) out2.streak = Math.min(99, Math.round(raw.streak));
+    return out2;
+  }
+  function bump(save2, id, n = 1) {
+    save2.bounties ??= emptyBounties();
+    const bounty = BOUNTIES.find((b2) => b2.id === id);
+    if (!bounty) return;
+    save2.bounties.progress[id] = Math.min(bounty.need, (save2.bounties.progress[id] ?? 0) + n);
+  }
+  function noteFight(save2, event = {}) {
+    save2.bounties ??= emptyBounties();
+    if (!event.win) {
+      save2.bounties.streak = 0;
+      save2.bounties.progress.streak3 = 0;
+      return save2;
+    }
+    const depth = event.depth ?? save2.depth ?? 0;
+    if (depth >= 2) bump(save2, "depth2");
+    if (depth >= 5) bump(save2, "depth5");
+    if ((event.staggers ?? 0) >= 3) bump(save2, "stagger3");
+    const roles2 = new Set(event.roles ?? []);
+    if (event.boss && roles2.has("COM") && roles2.has("RAV") && roles2.has("SEN")) bump(save2, "boss-roles");
+    if (event.climb) {
+      save2.bounties.streak = (save2.bounties.streak ?? 0) + 1;
+      save2.bounties.progress.streak3 = Math.min(3, save2.bounties.streak);
+      if (depth >= 2) bump(save2, "terrace");
+    }
+    return save2;
+  }
+  function noteDummy(save2) {
+    save2.bounties ??= emptyBounties();
+    bump(save2, "dummy");
+    return save2;
+  }
+  function bountyReady(save2, id) {
+    const bounty = BOUNTIES.find((b2) => b2.id === id);
+    return !!bounty && (save2.bounties?.progress?.[id] ?? 0) >= bounty.need;
+  }
+  function claimBounty(save2, id, seed = 1) {
+    const bounty = BOUNTIES.find((b2) => b2.id === id);
+    if (!bounty || !bountyReady(save2, id)) return null;
+    save2.bounties ??= emptyBounties();
+    save2.coins = (save2.coins ?? 0) + (bounty.reward.coins ?? 0);
+    save2.shards = (save2.shards ?? 0) + (bounty.reward.shards ?? 0);
+    save2.setTokens = (save2.setTokens ?? 0) + (bounty.reward.token ?? 0);
+    let drop = null;
+    if (bounty.reward.drop && (save2.loot?.length ?? 0) < BAG) {
+      const seq = save2.lootSeq ?? 1;
+      save2.lootSeq = seq + 1;
+      drop = rollItem({ seed, id: `loot-${seq}`, rarity: bounty.reward.drop, ilvl: 8, depth: save2.depth ?? 0 });
+      save2.loot = [...save2.loot ?? [], drop];
+    }
+    save2.bounties.progress[id] = 0;
+    if (id === "streak3") save2.bounties.streak = 0;
+    return { save: save2, drop, reward: bounty.reward };
+  }
+
   // src/campaign.js
   var person = (name, home, second, third, max, attack, charge, color2, cloth, hair, shadow, look) => ({
     name,
@@ -7302,7 +7470,9 @@ main.retro #tip {
     sockets: emptySockets(order),
     embers: {},
     ascend: emptyAscend(order),
-    loadouts: emptyLoadouts(order)
+    loadouts: emptyLoadouts(order),
+    bounties: emptyBounties(),
+    setTokens: 0
   });
   var before = (a, b2) => a[0] < b2[0] || a[0] === b2[0] && a[1] < b2[1];
   var cleared = (save2, s2, n) => save2.done || before([s2, n], save2.at);
@@ -7528,6 +7698,8 @@ main.retro #tip {
       }
     }
     save2.loadouts = validLoadouts(raw.loadouts, order);
+    save2.bounties = validBounties(raw.bounties);
+    save2.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0;
     for (const id of order) {
       for (const pack of save2.loadouts[id]) {
         if (!pack) continue;
@@ -7619,10 +7791,48 @@ main.retro #tip {
     const loot = [...save2.loot ?? []];
     const i = loot.findIndex((x) => x.id === itemId);
     if (i < 0) return save2;
-    const paid = payClimb(save2, rerollCost(loot[i]));
+    const paid = payClimb(save2, rerollPrice(loot[i]));
     if (!paid) return save2;
     loot[i] = rerollItem(loot[i], seed);
     return { ...paid, loot };
+  }
+  function lockAffix(save2, itemId, index) {
+    const loot = (save2.loot ?? []).map((item) => {
+      if (item.id !== itemId || !item.affixes[index]) return item;
+      return { ...item, affixLock: item.affixLock === index ? null : index };
+    });
+    return { ...save2, loot };
+  }
+  function temperLoot(save2, itemId) {
+    const loot = [...save2.loot ?? []];
+    const i = loot.findIndex((x) => x.id === itemId);
+    if (i < 0) return save2;
+    const nextItem = temperItem(loot[i]);
+    if (!nextItem) return save2;
+    const paid = payClimb(save2, temperCost(loot[i]));
+    if (!paid) return save2;
+    loot[i] = nextItem;
+    return { ...paid, loot };
+  }
+  function convertLoot(save2, itemId, slot) {
+    if (wornLootIds(save2).has(itemId)) return save2;
+    const item = (save2.loot ?? []).find((x) => x.id === itemId);
+    const nextItem = item && convertSetItem(item, slot);
+    if (!nextItem) return save2;
+    let next = { ...save2, loot: [...save2.loot] };
+    if ((save2.setTokens ?? 0) >= 1) next.setTokens = save2.setTokens - 1;
+    else {
+      const spare = spareSetPiece(save2, item);
+      const paid = spare && payClimb(save2, convertCost(item));
+      if (!paid) return save2;
+      next = { ...paid, loot: save2.loot.filter((x) => x.id !== spare.id), setTokens: save2.setTokens ?? 0 };
+    }
+    next.loot = next.loot.map((x) => x.id === itemId ? nextItem : x);
+    return next;
+  }
+  function claimContract(save2, id, seed = 1) {
+    const next = structuredClone(save2);
+    return claimBounty(next, id, seed) ? next : save2;
   }
   function upgradeLoot(save2, itemId, seed = 1) {
     const loot = [...save2.loot ?? []];
@@ -7737,6 +7947,8 @@ main.retro #tip {
     sockets: emptySockets(people),
     ascend: emptyAscend(people),
     loadouts: emptyLoadouts(people),
+    bounties: emptyBounties(),
+    setTokens: 0,
     grace: 12,
     lamp: null,
     level: "standard",
@@ -7991,10 +8203,44 @@ main.retro #tip {
   function rerollLoot2(save2, itemId, seed = Date.now()) {
     const i = save2.loot.findIndex((x) => x.id === itemId);
     if (i < 0) return false;
-    const cost = rerollCost(save2.loot[i]);
+    const cost = rerollPrice(save2.loot[i]);
     if (!pay(save2, cost)) return false;
     save2.loot[i] = rerollItem(save2.loot[i], seed);
     return true;
+  }
+  function lockAffix2(save2, itemId, index) {
+    const item = save2.loot.find((x) => x.id === itemId);
+    if (!item || !item.affixes[index]) return false;
+    item.affixLock = item.affixLock === index ? null : index;
+    return true;
+  }
+  function temperLoot2(save2, itemId) {
+    const i = save2.loot.findIndex((x) => x.id === itemId);
+    if (i < 0) return false;
+    const next = temperItem(save2.loot[i]);
+    if (!next) return false;
+    if (!pay(save2, temperCost(save2.loot[i]))) return false;
+    save2.loot[i] = next;
+    return true;
+  }
+  function convertLoot2(save2, itemId, slot) {
+    const i = save2.loot.findIndex((x) => x.id === itemId);
+    if (i < 0 || wornLootIds(save2).has(itemId)) return false;
+    const item = save2.loot[i];
+    const next = convertSetItem(item, slot);
+    if (!next) return false;
+    if ((save2.setTokens ?? 0) >= 1) save2.setTokens -= 1;
+    else {
+      const spare = spareSetPiece(save2, item);
+      if (!spare || !pay(save2, convertCost(item))) return false;
+      save2.loot = save2.loot.filter((x) => x.id !== spare.id);
+    }
+    const at2 = save2.loot.findIndex((x) => x.id === itemId);
+    save2.loot[at2] = next;
+    return true;
+  }
+  function claimContract2(save2, id, seed = 1) {
+    return !!claimBounty(save2, id, seed);
   }
   function upgradeLoot2(save2, itemId, seed = Date.now()) {
     const i = save2.loot.findIndex((x) => x.id === itemId);
@@ -8103,6 +8349,8 @@ main.retro #tip {
       save2.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0;
     }
     save2.loadouts = validLoadouts(raw.loadouts, people);
+    save2.bounties = validBounties(raw.bounties);
+    save2.setTokens = Math.round(num2(raw.setTokens, 0, 999) ?? 0);
     for (const id of people) {
       for (const pack of save2.loadouts[id]) {
         if (!pack) continue;
@@ -13356,7 +13604,7 @@ main.retro #tip {
     g.purse && "+50% coins",
     ...Object.entries(g.begin ?? {}).map(([k, v]) => `opens with ${k[0].toUpperCase() + k.slice(1)}, ${v}s`)
   ].filter(Boolean).join(" \xB7 ");
-  var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", sheet: "Sheet", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
+  var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", bounties: "Bounties", sheet: "Sheet", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
   var pct = (n) => Math.round(n * 100) + "%";
   var lootLine = (item) => item ? `<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
   var esc2 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
@@ -13475,22 +13723,39 @@ main.retro #tip {
           const plan = bulkSalvagePlan(save2, rarity);
           return `<button data-do="bulk" data-rarity="${rarity}" data-k="bulk-${rarity}" ${plan.count ? "" : "disabled"}>Salvage ${RARITY[rarity].name} \xB7 ${plan.count} \xB7 +${plan.shards} shards</button>`;
         }).join("");
-        return `${people2()}<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} salvage shards. Compare against ${names3[who]}\u2019s worn piece. Lock protects a piece. Bulk salvage skips worn, locked, and Mythic gear.</p>
+        return `${people2()}<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} salvage shards \xB7 ${save2.setTokens ?? 0} set tokens. Compare against ${names3[who]}\u2019s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}</div>
         ${looking2 ? `<p class="fine">If ${names3[who]} wears ${looking2.name}: ${deltaHtml(compareLoot(save2, who, looking2.slot, looking2.id, fighter2)) || "no change"}</p>` : ""}
         ${bag.map((item) => {
-          const reroll = rerollCost(item);
+          const reroll = rerollPrice(item);
           const up = upgradeCost(item);
-          return `<div class="row loot ${item.rarity} ${inspect === item.id ? "on" : ""}"><b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>
+          const temper = temperCost(item);
+          const convert = convertCost(item);
+          const worn = Object.values(save2.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id));
+          const convertible = !worn && ((save2.setTokens ?? 0) >= 1 || !!spareSetPiece(save2, item));
+          return `<div class="row loot ${item.rarity} ${inspect === item.id ? "on" : ""}"><b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>
                 ${deltaHtml(compareLoot(save2, who, item.slot, item.id, fighter2))}
                 <div class="who">
                   <button data-do="inspect" data-item="${item.id}" data-k="inspect-${item.id}">Compare</button>
                   <button data-do="lock" data-item="${item.id}" data-k="lock-${item.id}">${item.locked ? "Unlock" : "Lock"}</button>
-                  <button data-do="reroll" data-item="${item.id}" data-k="reroll-${item.id}">Reroll ${reroll.coins}c${reroll.shards ? " +" + reroll.shards + "s" : ""}</button>
+                  ${item.affixes.map((_, i) => `<button data-do="lockaffix" data-item="${item.id}" data-affix="${i}" data-k="affix-${item.id}-${i}">${item.affixLock === i ? "Unlock affix " : "Lock affix "}${i + 1}</button>`).join("")}
+                  <button data-do="reroll" data-item="${item.id}" data-k="reroll-${item.id}">${Number.isInteger(item.affixLock) ? "Reroll unlocked" : "Reroll"} ${reroll.coins}c${reroll.shards ? " +" + reroll.shards + "s" : ""}</button>
                   <button data-do="upgrade" data-item="${item.id}" data-k="upgrade-${item.id}">Upgrade ${up.coins}c +${up.shards}s</button>
-                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || Object.values(save2.wornLoot ?? {}).some((worn) => Object.values(worn ?? {}).includes(item.id)) ? "disabled" : ""}>Salvage</button>
+                  <button data-do="temper" data-item="${item.id}" data-k="temper-${item.id}" ${(item.temper | 0) >= 5 ? "disabled" : ""}>Temper +${(item.temper | 0) + 1} \xB7 ${temper.shards}s</button>
+                  ${item.set ? Object.keys(SLOTS).filter((slot2) => slot2 !== item.slot).map((slot2) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot2}" data-k="convert-${item.id}-${slot2}" ${convertible ? "" : "disabled"}>To ${SLOTS[slot2]} \xB7 ${(save2.setTokens ?? 0) >= 1 ? "1 token" : convert.coins + "c +" + convert.shards + "s"}${convertible ? "" : " \xB7 needs spare or token"}</button>`).join("") : ""}
+                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? "disabled" : ""}>Salvage</button>
                 </div></div>`;
         }).join("") || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'}`;
+      },
+      bounties() {
+        return `<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} shards \xB7 ${save2.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
+        ${BOUNTIES.map((bounty) => {
+          const have = save2.bounties?.progress?.[bounty.id] ?? 0;
+          const ready2 = bountyReady(save2, bounty.id);
+          const pay2 = [bounty.reward.shards ? bounty.reward.shards + " shards" : "", bounty.reward.coins ? bounty.reward.coins + " coins" : "", bounty.reward.token ? bounty.reward.token + " set token" : "", bounty.reward.drop ? "a " + bounty.reward.drop + " drop" : ""].filter(Boolean).join(" \xB7 ");
+          return `<div class="row"><b>${bounty.name}</b><span>${bounty.tip} ${have}/${bounty.need}. Reward: ${pay2}.</span>
+            <button data-do="claim" data-bounty="${bounty.id}" data-k="claim-${bounty.id}" ${ready2 ? "" : "disabled"}>${ready2 ? "Claim" : "In progress"}</button></div>`;
+        }).join("")}`;
       },
       sheet() {
         const p = fighter2(save2, who);
@@ -13636,6 +13901,29 @@ main.retro #tip {
           ctx2.changed();
           return ok ? "coin" : false;
         },
+        lockaffix: (b2) => {
+          const ok = lockAffix2(save2, b2.dataset.item, +b2.dataset.affix);
+          ctx2.changed();
+          return ok ? "ui" : false;
+        },
+        temper: (b2) => {
+          const ok = temperLoot2(save2, b2.dataset.item);
+          note = ok ? "" : "Not enough shards, or this piece is already +5.";
+          ctx2.changed();
+          return ok ? "coin" : false;
+        },
+        convert: (b2) => {
+          const ok = convertLoot2(save2, b2.dataset.item, b2.dataset.slot);
+          note = ok ? "" : "Need a set token, or a spare unlocked piece of the same set plus coins and shards. Take the piece off first.";
+          ctx2.changed();
+          return ok ? "coin" : false;
+        },
+        claim: (b2) => {
+          const ok = claimContract2(save2, b2.dataset.bounty, (save2.lootSeq ?? 1) * 13 + (save2.coins ?? 0));
+          note = ok ? "Contract paid." : "That contract is not finished.";
+          ctx2.changed();
+          return ok ? "coin" : false;
+        },
         upgrade: (b2) => {
           const ok = upgradeLoot2(save2, b2.dataset.item, (save2.lootSeq ?? 1) * 31 + save2.shards);
           note = ok ? "" : "Not enough coins or shards, or the piece is already at the top.";
@@ -13692,6 +13980,8 @@ main.retro #tip {
         },
         dummyrun: () => {
           dummyReport2 = dummyFromWorld(save2, { seconds: dummySec2, depth: dummyDepth2 });
+          noteDummy(save2);
+          ctx2.changed();
           return "effect";
         },
         depth: (b2) => {
@@ -13863,6 +14153,8 @@ main.retro #tip {
       shards: climb.shards ?? rpg2.shards,
       depth: climb.depth ?? rpg2.depth,
       loadouts: climb.loadouts ?? rpg2.loadouts,
+      bounties: climb.bounties ?? rpg2.bounties,
+      setTokens: climb.setTokens ?? rpg2.setTokens,
       level: climb.level ?? rpg2.level,
       decks: { ...rpg2.decks, ...climb.decks },
       climbAt: climb.at ?? rpg2.climbAt,
@@ -14255,10 +14547,20 @@ main.retro #tip {
             },
             onLeave: (s2) => {
               if (s2) keepHp(save2, s2.team);
-              if (s2?.result === "defeat") return back("lost");
+              if (s2?.result === "defeat") {
+                noteFight(save2, { win: false });
+                return back("lost");
+              }
               back("left");
             },
             onWin: async (s2) => {
+              noteFight(save2, {
+                win: true,
+                depth: save2.depth ?? 0,
+                staggers: s2.stats?.staggers ?? 0,
+                boss: !!foes[kind]?.boss,
+                roles: rolesOf(save2.party, cast2)
+              });
               const levels2 = Object.fromEntries(save2.party.map((id) => [id, levelIn(save2, id)]));
               const won = spoils(save2, kind, s2.team);
               back("won");
@@ -15289,7 +15591,7 @@ main.retro #tip {
     show(
       "map",
       `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <button data-do="party">Party</button><button data-do="bounties">Bounties</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="settings">Settings</button><button data-do="title">Title</button></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -15308,6 +15610,7 @@ main.retro #tip {
         tale: (el) => act(el.dataset.id, () => map(at2), () => map(at2)),
         settings: () => options(() => map(at2)),
         party: () => party2(() => map(at2)),
+        bounties: () => bounties(() => map(at2)),
         town: () => leaveClimbToTown(),
         depth: (el) => {
           store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
@@ -15321,6 +15624,31 @@ main.retro #tip {
     if (!first) screen.querySelector(".stop.on")?.focus({ preventScroll: true });
   }
   var part2 = (xp, level) => level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level));
+  function bounties(back) {
+    show(
+      "party",
+      `<header><h2></h2><button data-do="back">Back</button></header>
+    <div class="sheet bounty-sheet">
+    <h2>Bounties</h2>
+    <p class="fine">${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards \xB7 ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them.</p>
+    ${BOUNTIES.map((bounty) => {
+        const have = save.bounties?.progress?.[bounty.id] ?? 0;
+        const ready2 = bountyReady(save, bounty.id);
+        const pay2 = [bounty.reward.shards ? bounty.reward.shards + " shards" : "", bounty.reward.coins ? bounty.reward.coins + " coins" : "", bounty.reward.token ? bounty.reward.token + " set token" : "", bounty.reward.drop ? "a " + bounty.reward.drop + " drop" : ""].filter(Boolean).join(" \xB7 ");
+        return `<div class="loot-slot"><b>${bounty.name}</b> ${bounty.tip} ${have}/${bounty.need}. Reward: ${pay2}.
+        <button data-do="claim" data-bounty="${bounty.id}" ${ready2 ? "" : "disabled"}>${ready2 ? "Claim" : "In progress"}</button></div>`;
+      }).join("")}
+    </div>`,
+      {
+        back,
+        claim: (el) => {
+          store(claimContract(save, el.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0)));
+          bounties(back);
+        }
+      },
+      back
+    );
+  }
   function party2(back, id = met(save)[0]) {
     if (!dummyReport) dummyDepth = save.depth ?? dummyDepth;
     const keep2 = screen.querySelector(".pages section")?.scrollTop ?? 0;
@@ -15388,6 +15716,18 @@ main.retro #tip {
           store(lockLoot(save, el.dataset.item));
           party2(back, id);
         },
+        lockaffix: (el) => {
+          store(lockAffix(save, el.dataset.item, +el.dataset.affix));
+          party2(back, id);
+        },
+        temper: (el) => {
+          store(temperLoot(save, el.dataset.item));
+          party2(back, id);
+        },
+        convert: (el) => {
+          store(convertLoot(save, el.dataset.item, el.dataset.slot));
+          party2(back, id);
+        },
         bulk: (el) => {
           store(bulkSalvage(save, el.dataset.rarity));
           party2(back, id);
@@ -15420,6 +15760,7 @@ main.retro #tip {
         },
         dummyrun: () => {
           dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth });
+          store(noteDummy(structuredClone(save)));
           party2(back, id);
         },
         depth: (el) => {
@@ -15462,14 +15803,21 @@ main.retro #tip {
         ${item ? `<button data-do="wearloot" data-slot="${slot}">Take off</button>` : ""}</div>`;
     }).join("");
     const forge = (save.loot ?? []).map((item) => {
-      const reroll = rerollCost(item);
+      const reroll = rerollPrice(item);
       const up = upgradeCost(item);
-      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b> ${describeItem(item)}
+      const temper = temperCost(item);
+      const convert = convertCost(item);
+      const worn2 = Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id));
+      const convertible = !worn2 && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item));
+      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}${item.temper | 0 ? " +" + item.temper : ""}</b> ${RARITY[item.rarity].name} ${SLOTS[item.slot]} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}
         ${deltaHtml(compareLoot(save, id, item.slot, item.id, fighter))}
         <button data-do="lock" data-item="${item.id}">${item.locked ? "Unlock" : "Lock"}</button>
-        <button data-do="reroll" data-item="${item.id}">Reroll ${reroll.coins}c</button>
+        ${item.affixes.map((_, i) => `<button data-do="lockaffix" data-item="${item.id}" data-affix="${i}">${item.affixLock === i ? "Unlock affix " : "Lock affix "}${i + 1}</button>`).join("")}
+        <button data-do="reroll" data-item="${item.id}">${Number.isInteger(item.affixLock) ? "Reroll unlocked" : "Reroll"} ${reroll.coins}c${reroll.shards ? " +" + reroll.shards + "s" : ""}</button>
         <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
-        <button data-do="salvage" data-item="${item.id}" ${item.locked || Object.values(save.wornLoot ?? {}).some((w) => Object.values(w ?? {}).includes(item.id)) ? "disabled" : ""}>Salvage</button></div>`;
+        <button data-do="temper" data-item="${item.id}" ${(item.temper | 0) >= 5 ? "disabled" : ""}>Temper +${(item.temper | 0) + 1} \xB7 ${temper.shards}s</button>
+        ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" ${convertible ? "" : "disabled"}>To ${SLOTS[slot]} \xB7 ${(save.setTokens ?? 0) >= 1 ? "1 token" : convert.coins + "c +" + convert.shards + "s"}${convertible ? "" : " \xB7 needs spare or token"}</button>`).join("") : ""}
+        <button data-do="salvage" data-item="${item.id}" ${item.locked || worn2 ? "disabled" : ""}>Salvage</button></div>`;
     }).join("");
     const bulk = BULK_RARITIES.map((rarity) => {
       const plan = bulkSalvagePlan(save, rarity);
@@ -15699,7 +16047,10 @@ main.retro #tip {
       fixedDeck: gate || alone,
       make: gate ? null : () => setup(save, s2, n, ids),
       onEdit: gate || alone ? null : () => prepare(s2, n, ids),
-      onLeave: () => map(s2),
+      onLeave: (state) => {
+        if (state?.result === "defeat") store(noteFight(structuredClone(save), { win: false }));
+        map(s2);
+      },
       onWin: (state) => {
         const first = !cleared(save, s2, n);
         let next = advance(save, s2, n);
@@ -15712,7 +16063,14 @@ main.retro #tip {
         const won = award(save, s2, n, ids ?? field(save, s2, n).ids);
         next = record({ ...next, xp: won.save.xp }, s2, n, state.time);
         const haul = harvest(next, s2, n, ids ?? field(save, s2, n).ids);
-        next = haul.save;
+        next = noteFight(structuredClone(haul.save), {
+          win: true,
+          climb: true,
+          depth: save.depth ?? 0,
+          staggers: state.stats?.staggers ?? 0,
+          boss: node.type === "boss",
+          roles: rolesOf(ids ?? field(save, s2, n).ids, cast)
+        });
         store(next);
         spoils2(won.gains, opened, () => {
           if (s2 === stops.length - 1 && first) return ACTED ? act("finale", ending, ending) : ending();

@@ -5,7 +5,8 @@ import { cast, defaultDeck } from '../campaign.js'
 import * as S from './state.js'
 import { items, gear, slots, embers, vows, vowLevels, foes, shop } from './data.js'
 import { play } from '../sfx.js'
-import { bulkSalvagePlan, BULK_RARITIES, describeItem, DEPTHS, depthRewardTip, RARITY, rerollCost, SLOTS, upgradeCost } from '../loot.js'
+import { bulkSalvagePlan, BULK_RARITIES, convertCost, describeItem, DEPTHS, depthRewardTip, RARITY, rerollPrice, SLOTS, spareSetPiece, temperCost, upgradeCost } from '../loot.js'
+import { BOUNTIES, bountyReady, noteDummy } from '../bounties.js'
 import { affixBadges } from '../foeaffix.js'
 import { KEYSTONES, TREES } from '../specs.js'
 import { compareLoot, deltaHtml, sheetDelta, sheetOf } from '../build.js'
@@ -28,7 +29,7 @@ const boon = (g) =>
   ]
     .filter(Boolean)
     .join(' · ')
-const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
+const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', bounties: 'Bounties', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
 const pct = (n) => Math.round(n * 100) + '%'
 const lootLine = (item) =>
   item
@@ -183,26 +184,43 @@ export function menu(el, ctx) {
         const plan = bulkSalvagePlan(save, rarity)
         return `<button data-do="bulk" data-rarity="${rarity}" data-k="bulk-${rarity}" ${plan.count ? '' : 'disabled'}>Salvage ${RARITY[rarity].name} · ${plan.count} · +${plan.shards} shards</button>`
       }).join('')
-      return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards. Compare against ${names[who]}’s worn piece. Lock protects a piece. Bulk salvage skips worn, locked, and Mythic gear.</p>
+      return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards · ${save.setTokens ?? 0} set tokens. Compare against ${names[who]}’s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}</div>
         ${looking ? `<p class="fine">If ${names[who]} wears ${looking.name}: ${deltaHtml(compareLoot(save, who, looking.slot, looking.id, S.fighter)) || 'no change'}</p>` : ''}
         ${
           bag
             .map((item) => {
-              const reroll = rerollCost(item)
+              const reroll = rerollPrice(item)
               const up = upgradeCost(item)
-              return `<div class="row loot ${item.rarity} ${inspect === item.id ? 'on' : ''}"><b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
+              const temper = temperCost(item)
+              const convert = convertCost(item)
+              const worn = Object.values(save.wornLoot ?? {}).some((piece) => Object.values(piece ?? {}).includes(item.id))
+              const convertible = !worn && ((save.setTokens ?? 0) >= 1 || !!spareSetPiece(save, item))
+              return `<div class="row loot ${item.rarity} ${inspect === item.id ? 'on' : ''}"><b style="color:${RARITY[item.rarity].color}">${item.locked ? '★ ' : ''}${item.name}${(item.temper | 0) ? ' +' + item.temper : ''}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
                 ${deltaHtml(compareLoot(save, who, item.slot, item.id, S.fighter))}
                 <div class="who">
                   <button data-do="inspect" data-item="${item.id}" data-k="inspect-${item.id}">Compare</button>
                   <button data-do="lock" data-item="${item.id}" data-k="lock-${item.id}">${item.locked ? 'Unlock' : 'Lock'}</button>
-                  <button data-do="reroll" data-item="${item.id}" data-k="reroll-${item.id}">Reroll ${reroll.coins}c${reroll.shards ? ' +' + reroll.shards + 's' : ''}</button>
+                  ${item.affixes.map((_, i) => `<button data-do="lockaffix" data-item="${item.id}" data-affix="${i}" data-k="affix-${item.id}-${i}">${item.affixLock === i ? 'Unlock affix ' : 'Lock affix '}${i + 1}</button>`).join('')}
+                  <button data-do="reroll" data-item="${item.id}" data-k="reroll-${item.id}">${Number.isInteger(item.affixLock) ? 'Reroll unlocked' : 'Reroll'} ${reroll.coins}c${reroll.shards ? ' +' + reroll.shards + 's' : ''}</button>
                   <button data-do="upgrade" data-item="${item.id}" data-k="upgrade-${item.id}">Upgrade ${up.coins}c +${up.shards}s</button>
-                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || Object.values(save.wornLoot ?? {}).some((worn) => Object.values(worn ?? {}).includes(item.id)) ? 'disabled' : ''}>Salvage</button>
+                  <button data-do="temper" data-item="${item.id}" data-k="temper-${item.id}" ${(item.temper | 0) >= 5 ? 'disabled' : ''}>Temper +${(item.temper | 0) + 1} · ${temper.shards}s</button>
+                  ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" data-k="convert-${item.id}-${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
+                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button>
                 </div></div>`
             })
             .join('') || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'
         }`
+    },
+    bounties() {
+      return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Contracts repeat after you claim them. Playtest progress stays in the playtest save.</p>
+        ${BOUNTIES.map((bounty) => {
+          const have = save.bounties?.progress?.[bounty.id] ?? 0
+          const ready = bountyReady(save, bounty.id)
+          const pay = [bounty.reward.shards ? bounty.reward.shards + ' shards' : '', bounty.reward.coins ? bounty.reward.coins + ' coins' : '', bounty.reward.token ? bounty.reward.token + ' set token' : '', bounty.reward.drop ? 'a ' + bounty.reward.drop + ' drop' : ''].filter(Boolean).join(' · ')
+          return `<div class="row"><b>${bounty.name}</b><span>${bounty.tip} ${have}/${bounty.need}. Reward: ${pay}.</span>
+            <button data-do="claim" data-bounty="${bounty.id}" data-k="claim-${bounty.id}" ${ready ? '' : 'disabled'}>${ready ? 'Claim' : 'In progress'}</button></div>`
+        }).join('')}`
     },
     sheet() {
       const p = S.fighter(save, who)
@@ -367,6 +385,29 @@ export function menu(el, ctx) {
         ctx.changed()
         return ok ? 'coin' : false
       },
+      lockaffix: (b) => {
+        const ok = S.lockAffix(save, b.dataset.item, +b.dataset.affix)
+        ctx.changed()
+        return ok ? 'ui' : false
+      },
+      temper: (b) => {
+        const ok = S.temperLoot(save, b.dataset.item)
+        note = ok ? '' : 'Not enough shards, or this piece is already +5.'
+        ctx.changed()
+        return ok ? 'coin' : false
+      },
+      convert: (b) => {
+        const ok = S.convertLoot(save, b.dataset.item, b.dataset.slot)
+        note = ok ? '' : 'Need a set token, or a spare unlocked piece of the same set plus coins and shards. Take the piece off first.'
+        ctx.changed()
+        return ok ? 'coin' : false
+      },
+      claim: (b) => {
+        const ok = S.claimContract(save, b.dataset.bounty, (save.lootSeq ?? 1) * 13 + (save.coins ?? 0))
+        note = ok ? 'Contract paid.' : 'That contract is not finished.'
+        ctx.changed()
+        return ok ? 'coin' : false
+      },
       upgrade: (b) => {
         const ok = S.upgradeLoot(save, b.dataset.item, (save.lootSeq ?? 1) * 31 + save.shards)
         note = ok ? '' : 'Not enough coins or shards, or the piece is already at the top.'
@@ -423,6 +464,8 @@ export function menu(el, ctx) {
       },
       dummyrun: () => {
         dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth })
+        noteDummy(save)
+        ctx.changed()
         return 'effect'
       },
       depth: (b) => {

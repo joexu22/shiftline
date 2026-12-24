@@ -76,6 +76,7 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
     },
     sentry: null,
     schemaGauges: !!options.schemaGauges,
+    staggerBonus: roster.reduce((n, p) => n + (p.stagger ?? 0), 0),
     // Verbs learned on the climb. The Warden trial leaves both off.
     favorOn: !!options.favor,
     breakOn: !!options.break,
@@ -130,6 +131,7 @@ export function shift(s, index) {
       s.stats.refreshes++
     }
     emit(s, 'shift', { name: s.deck[index].name, refill })
+    for (const p of s.team) if (p.hp && p.shiftBonus) onShift(s, p)
   }
   s.team.forEach((p, i) => {
     const role = s.deck[index].roles[i]
@@ -299,7 +301,7 @@ function hit(s, p, name, power, gain, stability, kind = 'physical') {
   }
   wound(s, damage)
   emit(s, 'hit', { source: p.id, role: p.role, name, damage, kind, parried })
-  buildChain(s, gain * (p.fit ? fit(p) : 1), stability)
+  buildChain(s, gain * (p.fit ? fit(p) : 1) * (p.chain ?? 1), stability + (p.hold ?? 0))
 }
 function buildChain(s, gain, stability) {
   const f = s.foe
@@ -312,7 +314,7 @@ function buildChain(s, gain, stability) {
   if (!f.stagger) {
     f.stability = Math.min(rules.stabilityCap, f.stability + stability)
     if (f.chain >= s.enemy.threshold) {
-      f.stagger = s.enemy.stagger
+      f.stagger = s.enemy.stagger + (s.staggerBonus ?? 0)
       f.chain = Math.min(rules.chainCap, f.chain + 100)
       s.stats.staggers++
       emit(s, 'stagger')
@@ -339,11 +341,16 @@ function medic(s, p) {
       return
     }
   }
-  if (target.hp === target.max) return false
-  const heal = Math.min(
-    target.max - target.hp,
-    revive ? Math.round(target.max * rules.revive) : Math.round(245 * (p.mend ?? 1) * fit(p)),
-  )
+  const raw = revive ? Math.round(target.max * rules.revive) : Math.round(245 * (p.mend ?? 1) * fit(p))
+  if (target.hp === target.max) {
+    if (!p.overheal) return false
+    const gain = Math.max(2, Math.round(raw / 50))
+    buildChain(s, gain, 0.45)
+    emit(s, 'heal', { source: p.id, target: target.id, heal: 0, revive: false, name: 'Overflow', overflow: raw })
+    return
+  }
+  const heal = Math.min(target.max - target.hp, raw)
+  const overflow = p.overheal && !revive ? raw - heal : 0
   target.hp += heal
   emit(s, 'heal', {
     source: p.id,
@@ -352,6 +359,18 @@ function medic(s, p) {
     revive,
     name: revive ? 'Raise' : 'Cure',
   })
+  if (overflow) buildChain(s, Math.max(1, Math.round(overflow / 50)), 0.35)
+}
+function onShift(s, p) {
+  const bonus = p.shiftBonus
+  if (!bonus) return
+  if (bonus.haste) s.buffs.haste = Math.max(s.buffs.haste, bonus.haste)
+  if (bonus.protect) s.buffs.protect = Math.max(s.buffs.protect, bonus.protect)
+  if (bonus.shell) s.buffs.shell = Math.max(s.buffs.shell, bonus.shell)
+  if (bonus.bravery) s.buffs.bravery = Math.max(s.buffs.bravery, bonus.bravery)
+  if (bonus.faith) s.buffs.faith = Math.max(s.buffs.faith, bonus.faith)
+  if (bonus.chain) buildChain(s, bonus.chain, 1.2)
+  emit(s, 'effect', { source: p.id, name: 'Shift', enemy: false, duration: 6 })
 }
 const actions = {
   COM(s, p) {
@@ -546,7 +565,7 @@ export function step(s) {
     p.favor = down(p.favor)
     p.delay = down(p.delay)
     if (s.schemaGauges && p.gauges) {
-      const gain = STEP * p.charge * (s.buffs.haste ? rules.haste : 1) * (p.jam ? rules.jam : 1)
+      const gain = STEP * p.charge * (s.buffs.haste ? rules.haste : 1) * (p.jam ? rules.jam : 1) * (f.stagger ? (p.staggerCharge ?? 1) : 1)
       for (const role of Object.keys(p.gauges)) {
         if (role === p.role) continue
         p.gauges[role] = Math.min(p.slots, p.gauges[role] + gain * 3)
@@ -559,7 +578,7 @@ export function step(s) {
     if (!p.queued && !p.delay) {
       p.atb = Math.min(
         p.slots,
-        p.atb + STEP * p.charge * (s.buffs.haste ? rules.haste : 1) * (p.jam ? rules.jam : 1),
+        p.atb + STEP * p.charge * (s.buffs.haste ? rules.haste : 1) * (p.jam ? rules.jam : 1) * (f.stagger ? (p.staggerCharge ?? 1) : 1),
       )
       if (p.atb >= p.slots) {
         p.queued = p.slots

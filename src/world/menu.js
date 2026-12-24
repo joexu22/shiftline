@@ -5,6 +5,9 @@ import { defaultDeck } from '../campaign.js'
 import * as S from './state.js'
 import { items, gear, slots, embers, vows, vowLevels, foes, shop } from './data.js'
 import { play } from '../sfx.js'
+import { describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from '../loot.js'
+import { KEYSTONES, TREES } from '../specs.js'
+import { sheetOf } from '../build.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
 const part = (xp, level) => (level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level)))
@@ -21,7 +24,12 @@ const boon = (g) =>
   ]
     .filter(Boolean)
     .join(' · ')
-const tabs = { party: 'Party', gear: 'Gear', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
+const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
+const pct = (n) => Math.round(n * 100) + '%'
+const lootLine = (item) =>
+  item
+    ? `<b style="color:${RARITY[item.rarity].color}">${item.name}</b><span>${RARITY[item.rarity].name} · i${item.ilvl} · ${describeItem(item)}</span>`
+    : '<b>Nothing</b>'
 
 // Draws, listens, and draws again, putting the highlight back where it was.
 function live(el, render, on, keep = null) {
@@ -58,7 +66,7 @@ export function menu(el, ctx) {
   let slot = null
   let note = ''
   const person = (id, extra = '') => `<button data-do="who" data-id="${id}" data-k="who-${id}" class="face ${id === who ? 'on' : ''}"><canvas data-who="${id}" width="16" height="16"></canvas><span>${names[id]}</span>${extra}</button>`
-  const people = () => `<nav class="people">${save.party.map((id) => person(id, S.openVows(save, id) ? '<em>!</em>' : '')).join('')}</nav>`
+  const people = () => `<nav class="people">${save.party.map((id) => person(id, S.openVows(save, id) || S.openSpecs(save, id) ? '<em>!</em>' : '')).join('')}</nav>`
   const pages = {
     party() {
       const p = S.fighter(save, who),
@@ -71,6 +79,7 @@ export function menu(el, ctx) {
         <div class="stat"><b>Speed</b>${bar(p.charge / 1.6)}<span>${Math.round(p.charge * 100)}</span></div>
         <div class="stat"><b>ATB</b><span class="pips">${'<u></u>'.repeat(p.slots)}</span><span>${p.slots} slots</span></div>
         <p class="jobs">${[p.home, p.second, p.third].map((r) => `${role(r)} ${Math.round((p.fit[r] ?? 0.75) * 100)}%`).join(' &nbsp; ')}</p>
+        <p class="fine">${S.openSpecs(save, who)} spec points left.</p>
         </section><section><h3>Vows</h3>${vowLevels
           .map((n, i) => {
             const can = p.level >= n
@@ -86,21 +95,103 @@ export function menu(el, ctx) {
       const rows = Object.entries(slots)
         .map(([k, name]) => `<button data-do="slot" data-slot="${k}" data-k="slot-${k}" class="row ${slot === k ? 'on' : ''}"><small>${name}</small><b>${worn[k] ? gear[worn[k]].name : 'Nothing'}</b><span>${worn[k] ? boon(gear[worn[k]]) : ''}</span></button>`)
         .join('')
-      const can = slot ? Object.keys(save.trunk).filter((k) => gear[k].slot === slot && S.canWear(who, k)) : []
+      const lootRows = Object.entries(SLOTS)
+        .map(([k, name]) => {
+          const item = save.loot.find((x) => x.id === save.wornLoot[who]?.[k])
+          return `<button data-do="slot" data-slot="loot-${k}" data-k="loot-${k}" class="row ${slot === 'loot-' + k ? 'on' : ''}"><small>${name}</small>${lootLine(item)}</button>`
+        })
+        .join('')
+      const can = slot && !String(slot).startsWith('loot-') ? Object.keys(save.trunk).filter((k) => gear[k].slot === slot && S.canWear(who, k)) : []
+      const lootSlot = String(slot ?? '').startsWith('loot-') ? slot.slice(5) : null
+      const spare = lootSlot ? save.loot.filter((item) => item.slot === lootSlot) : []
       const diff = (k) => {
         const next = S.fighter(save, who, { ...worn, [slot]: k })
         const d = (name, a, b) => (a === b ? '' : `<em class="${b > a ? 'up' : 'down'}">${name} ${b > a ? '+' : ''}${b - a}</em>`)
         return d('HP', now.max, next.max) + d('Power', Math.round(now.attack * 100), Math.round(next.attack * 100)) + d('Speed', Math.round(now.charge * 100), Math.round(next.charge * 100))
       }
-      return `${people()}<div class="split"><section><h3>${names[who]}</h3>${rows}
+      return `${people()}<div class="split"><section><h3>${names[who]}</h3>${rows}${lootRows}
         <p class="fine">HP ${now.max} · Power ${Math.round(now.attack * 100)} · Speed ${Math.round(now.charge * 100)}</p></section>
         <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3>${
-          slot
-            ? can.map((k) => `<button data-do="wear" data-item="${k}" data-k="wear-${k}" class="row"><b>${gear[k].name}${save.trunk[k] > 1 ? ' ×' + save.trunk[k] : ''}</b><span>${boon(gear[k])}</span>${diff(k)}</button>`).join('') +
-              (worn[slot] && slot !== 'hand' ? '<button data-do="wear" data-k="off" class="row"><b>Take it off</b></button>' : '') +
-              (!can.length ? '<p class="fine">Nothing else that fits here.</p>' : '')
-            : ''
+          lootSlot
+            ? spare.map((item) => `<button data-do="wearloot" data-item="${item.id}" data-k="wearloot-${item.id}" class="row">${lootLine(item)}</button>`).join('') +
+              (save.wornLoot[who]?.[lootSlot] ? '<button data-do="wearloot" data-k="loot-off" class="row"><b>Take it off</b></button>' : '') +
+              (!spare.length ? '<p class="fine">No rolled gear for this slot yet. Win fights, then visit the Forge.</p>' : '')
+            : slot
+              ? can.map((k) => `<button data-do="wear" data-item="${k}" data-k="wear-${k}" class="row"><b>${gear[k].name}${save.trunk[k] > 1 ? ' ×' + save.trunk[k] : ''}</b><span>${boon(gear[k])}</span>${diff(k)}</button>`).join('') +
+                (worn[slot] && slot !== 'hand' ? '<button data-do="wear" data-k="off" class="row"><b>Take it off</b></button>' : '') +
+                (!can.length ? '<p class="fine">Nothing else that fits here.</p>' : '')
+              : ''
         }</section></div>`
+    },
+    specs() {
+      const tree = TREES[who]
+      const taken = save.specs[who] ?? []
+      const left = S.openSpecs(save, who)
+      const branch = (key, title) =>
+        `<h3>${title}</h3>` +
+        tree.nodes
+          .filter((n) => n.branch === key)
+          .map((n) => {
+            const on = taken.includes(n.id)
+            const ready = S.levelIn(save, who) >= 1 && (on || (n.req.every((r) => taken.includes(r)) && left >= n.cost))
+            return `<button data-do="spec" data-node="${n.id}" data-k="spec-${n.id}" class="row ${on ? 'on' : ''}" ${ready || on ? '' : 'disabled'}><b>${n.name}</b><span>${n.tip} · ${n.cost} pt${n.req.length ? ' · needs ' + n.req.map((id) => tree.nodes.find((x) => x.id === id).name).join(', ') : ''}</span></button>`
+          })
+          .join('')
+      const carried = S.carried(save, who)
+      return `${people()}<p class="lead">${names[who]} · ${tree.virtue} against ${tree.sin}. ${left} of ${S.specCap(save, who)} points left. Respec is free.</p>
+        <div class="split"><section>${branch('virtue', tree.virtue)}${branch('feat', 'Cross-role feats')}</section>
+        <section>${branch('sin', tree.sin)}
+          <h3>Ember keystone</h3>
+          ${carried
+            .map((k) => `<button data-do="socket" data-ember="${k}" data-k="socket-${k}" class="row ${save.sockets[who] === k ? 'on' : ''}"><b>${embers[k].name}</b><span>${KEYSTONES[k].tip}</span></button>`)
+            .join('') || '<p class="fine">Carry an ember to socket it as a keystone.</p>'}
+          ${save.sockets[who] ? '<button data-do="socket" data-k="unsocket" class="row"><b>Clear keystone</b></button>' : ''}
+          <button data-do="respec" data-k="respec" class="row"><b>Respec ${names[who]}</b><span>Refund every spec point.</span></button>
+        </section></div>`
+    },
+    forge() {
+      const bag = save.loot ?? []
+      return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards. Reroll keeps rarity and item level. Upgrade raises item level and can lift affixes. Salvage turns a piece into shards.</p>
+        ${
+          bag
+            .map((item) => {
+              const reroll = rerollCost(item)
+              const up = upgradeCost(item)
+              return `<div class="row loot ${item.rarity}"><b style="color:${RARITY[item.rarity].color}">${item.name}</b><span>${RARITY[item.rarity].name} ${SLOTS[item.slot]} · i${item.ilvl} · ${describeItem(item)}</span>
+                <div class="who">
+                  <button data-do="reroll" data-item="${item.id}" data-k="reroll-${item.id}">Reroll ${reroll.coins}c${reroll.shards ? ' +' + reroll.shards + 's' : ''}</button>
+                  <button data-do="upgrade" data-item="${item.id}" data-k="upgrade-${item.id}">Upgrade ${up.coins}c +${up.shards}s</button>
+                  <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}">Salvage</button>
+                </div></div>`
+            })
+            .join('') || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'
+        }`
+    },
+    sheet() {
+      const p = S.fighter(save, who)
+      const sheet = sheetOf(p)
+      const row = (k, v) => `<div class="stat"><b>${k}</b><span></span><span>${v}</span></div>`
+      return `${people()}<div class="split"><section>
+        <h3>${names[who]} build</h3>
+        ${row('HP', sheet.hp)}
+        ${row('ATK', sheet.atk.toFixed(3) + '×')}
+        ${row('ATB / sec', sheet.chargePerSec.toFixed(3))}
+        ${row('Chain gain', pct(sheet.chain))}
+        ${row('Chain hold', '+' + sheet.hold.toFixed(2) + 's')}
+        ${row('Stagger', '+' + sheet.stagger.toFixed(1) + 's')}
+        ${row('Stagger ATB', pct(sheet.staggerCharge))}
+        ${row('Regen', sheet.regen + ' / s')}
+        ${row('Jam', sheet.calm ? 'Immune' : 'Can be Jammed')}
+        ${row('Overheal', sheet.overheal ? 'Builds chain' : 'None')}
+        <p class="jobs">${Object.entries(sheet.fit).map(([r, v]) => `${role(r)} ${pct(v)}`).join(' &nbsp; ')}</p>
+        <p class="fine">Opens with ${Object.keys(sheet.begin).length ? Object.entries(sheet.begin).map(([k, v]) => `${k} ${v}s`).join(', ') : 'no buffs'}.</p>
+        <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec or unique traits yet.'}</p>
+        </section><section>
+        <h3>Depth</h3>
+        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot.</p>
+        <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join('')}</div>
+        <p class="fine">Current Depth ${save.depth ?? 0}. Higher Depth repeats fights harder, with better loot.</p>
+        </section></div>`
     },
     embers() {
       const have = S.found(save)
@@ -174,7 +265,7 @@ export function menu(el, ctx) {
     () => `<div class="panel wide"><header><nav class="tabs">${Object.entries(tabs)
       .filter(([k]) => k !== 'formations' || save.party.length > 1)
       .map(([k, v]) => `<button data-do="tab" data-tab="${k}" data-k="tab-${k}" aria-current="${tab === k}">${v}</button>`)
-      .join('')}</nav><button data-do="close" data-close data-k="close" aria-label="Close">×</button></header><div class="body ${tab}">${pages[tab]()}${note ? `<p class="note">${note}</p>` : ''}</div></div>`,
+      .join('')}</nav><button data-do="close" data-close data-k="close" aria-label="Close">×</button></header><div class="body tab-${tab}">${pages[tab]()}${note ? `<p class="note">${note}</p>` : ''}</div></div>`,
     {
       tab: (b) => {
         tab = lastTab = b.dataset.tab
@@ -197,6 +288,51 @@ export function menu(el, ctx) {
         const ok = S.wear(save, who, slot, b.dataset.item ?? null)
         ctx.changed()
         return ok ? 'effect' : false
+      },
+      wearloot: (b) => {
+        const lootSlot = String(slot ?? '').startsWith('loot-') ? slot.slice(5) : null
+        const ok = lootSlot && S.wearLoot(save, who, lootSlot, b.dataset.item ?? null)
+        ctx.changed()
+        return ok ? 'effect' : false
+      },
+      spec: (b) => {
+        const taken = save.specs[who] ?? []
+        if (taken.includes(b.dataset.node)) return false
+        const ok = S.spendSpec(save, who, b.dataset.node)
+        ctx.changed()
+        return ok ? 'effect' : false
+      },
+      respec: () => {
+        S.resetSpecs(save, who)
+        ctx.changed()
+        return 'effect'
+      },
+      socket: (b) => {
+        const ok = S.socketEmber(save, who, b.dataset.ember ?? null)
+        ctx.changed()
+        return ok ? 'ember' : false
+      },
+      reroll: (b) => {
+        const ok = S.rerollLoot(save, b.dataset.item, (save.lootSeq ?? 1) * 17 + save.coins)
+        note = ok ? '' : 'Not enough coins or shards.'
+        ctx.changed()
+        return ok ? 'coin' : false
+      },
+      upgrade: (b) => {
+        const ok = S.upgradeLoot(save, b.dataset.item, (save.lootSeq ?? 1) * 31 + save.shards)
+        note = ok ? '' : 'Not enough coins or shards, or the piece is already at the top.'
+        ctx.changed()
+        return ok ? 'coin' : false
+      },
+      salvage: (b) => {
+        const ok = S.salvageLoot(save, b.dataset.item)
+        ctx.changed()
+        return ok ? 'coin' : false
+      },
+      depth: (b) => {
+        const ok = S.setDepth(save, +b.dataset.depth)
+        ctx.changed()
+        return ok ? 'ui' : false
       },
       carry: (b) => {
         save.embers[b.dataset.ember] = b.dataset.id

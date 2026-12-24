@@ -3,6 +3,9 @@ import { cast, defaultDeck, fits, levels } from '../campaign.js'
 import { createBattle } from '../combat.js'
 import { vigor, force, total, levelOf, need, has, CAP } from '../growth.js'
 import { items, gear, embers, vows, vowLevels, foes } from './data.js'
+import { applyBuild, buildMods } from '../build.js'
+import { BAG, DEPTHS, emptyWornLoot, rerollCost, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins } from '../loot.js'
+import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
 
 export const key = 'shiftline-world-v1'
 export const people = ['ash', 'io', 'cal']
@@ -26,6 +29,13 @@ export const fresh = () => ({
   beaten: {},
   seen: {},
   coins: 20,
+  shards: 0,
+  depth: 0,
+  lootSeq: 1,
+  loot: [],
+  wornLoot: emptyWornLoot(people),
+  specs: emptySpecs(people),
+  sockets: emptySockets(people),
   grace: 12,
   lamp: null,
   level: 'standard',
@@ -58,26 +68,31 @@ export function fighter(save, id, worn = save.worn[id]) {
     if (part.fit) fit[part.fit[0]] = (fit[part.fit[0]] ?? 0.75) + part.fit[1]
   }
   const max = Math.round((p.max * vigor(level) + sum(parts, 'hp') + (save.flags.supper ? 60 : 0)) * (1 + sum(sworn, 'hp') / 100))
-  return {
-    ...p,
-    id,
-    level,
-    max,
-    now: Math.min(max, save.hp[id] ?? max),
-    attack: p.attack * force(level) * (1 + (sum(parts, 'atk') + sum(sworn, 'atk')) / 100),
-    charge: p.charge * (1 + (sum(parts, 'chg') + sum(sworn, 'chg')) / 100),
-    mend: vigor(level),
-    regen: sum(parts, 'mend'),
-    calm: parts.some((x) => x.calm),
-    purse: sum(parts, 'purse'),
-    slots: save.flags.shrine ? 3 : 2,
-    fit,
-    begin,
-  }
+  return applyBuild(
+    {
+      ...p,
+      id,
+      level,
+      max,
+      now: Math.min(max, save.hp[id] ?? max),
+      attack: p.attack * force(level) * (1 + (sum(parts, 'atk') + sum(sworn, 'atk')) / 100),
+      charge: p.charge * (1 + (sum(parts, 'chg') + sum(sworn, 'chg')) / 100),
+      mend: vigor(level),
+      regen: sum(parts, 'mend'),
+      calm: parts.some((x) => x.calm),
+      purse: sum(parts, 'purse'),
+      slots: save.flags.shrine ? 3 : 2,
+      fit,
+      begin,
+    },
+    buildMods(save, id),
+  )
 }
 export function openVows(save, id) {
   return vowLevels.filter((n, i) => levelIn(save, id) >= n && save.vows[id][i] == null).length
 }
+export const openSpecs = (save, id) => freePoints(id, levelIn(save, id), save.specs?.[id] ?? [])
+export const specCap = (save, id) => specPoints(levelIn(save, id))
 
 const deckKey = (ids) => ids.join('-')
 export function deckOf(save) {
@@ -90,14 +105,15 @@ export function keepDeck(save, d) {
 // Attack chain opens warm when the party got the first step in.
 export function battle(save, kind, { edge = false } = {}) {
   const base = foes[kind]
-  const enemy = { ...base, max: Math.round(base.max * force(base.level)), kind }
+  const depth = DEPTHS.includes(save.depth) ? save.depth : 0
+  const enemy = scaleEnemy({ ...base, max: Math.round(base.max * force(base.level)), kind }, depth)
   const roster = save.party.map((id) => fighter(save, id))
   const s = createBattle(deckOf(save), enemy, {
     roster,
     schemaGauges: roster.length === 1,
     favor: !!save.flags.shrine,
     break: save.party.includes('cal'),
-    power: levels[save.level].power * vigor(base.level),
+    power: levels[save.level].power * vigor(base.level) * depthPower(depth),
   })
   s.team.forEach((p, i) => {
     p.hp = Math.max(1, roster[i].now)
@@ -123,14 +139,26 @@ export function spoils(save, kind, team, luck = Math.random()) {
     return { id, before, after: save.xp[id], from, to: levelOf(save.xp[id]) }
   })
   const purse = Math.max(0, ...save.party.map((id) => fighter(save, id).purse))
-  const coins = Math.round(f.coins * (1 + purse))
+  const depth = DEPTHS.includes(save.depth) ? save.depth : 0
+  const coins = depthCoins(Math.round(f.coins * (1 + purse)), depth)
   save.coins += coins
   const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null
   if (drop) save.bag[drop] = (save.bag[drop] ?? 0) + 1
+  const loot = takeDrop(save, { foeLevel: f.level, depth, boss: !!f.boss, luck })
   save.seen[kind] = (save.seen[kind] ?? 0) + 1
   keepHp(save, team)
   for (const g of gains) if (g.to > g.from) save.hp[g.id] = Math.min(fighter(save, g.id).max, save.hp[g.id] + Math.round(fighter(save, g.id).max * 0.3))
-  return { gains, coins, drop }
+  return { gains, coins, drop, loot }
+}
+function takeDrop(save, { foeLevel, depth, boss, luck }) {
+  if ((save.loot?.length ?? 0) >= BAG) return null
+  const seq = save.lootSeq ?? 1
+  save.lootSeq = seq + 1
+  const seed = (seq * 997 + Math.floor((luck ?? Math.random()) * 1e6) + foeLevel * 13 + depth * 17) >>> 0
+  const item = rollDrop({ seed, id: `loot-${seq}`, foeLevel, depth, boss })
+  if (!item) return null
+  save.loot.push(item)
+  return item
 }
 export function keepHp(save, team) {
   for (const p of team) save.hp[nameToId(p.name)] = Math.max(Math.ceil(p.max * 0.1), p.hp)
@@ -193,6 +221,79 @@ export function sell(save, k) {
   save.coins += worthOf(k)
   return true
 }
+export function wearLoot(save, id, slot, itemId) {
+  if (!people.includes(id) || !Object.hasOwn({ weapon: 1, armor: 1, relic: 1 }, slot)) return false
+  save.wornLoot[id] ??= { weapon: null, armor: null, relic: null }
+  if (itemId) {
+    const item = save.loot.find((x) => x.id === itemId)
+    if (!item || item.slot !== slot) return false
+    for (const who of people) {
+      if (save.wornLoot[who]?.[slot] === itemId) save.wornLoot[who][slot] = null
+    }
+  }
+  save.wornLoot[id][slot] = itemId || null
+  const p = fighter(save, id)
+  if (save.hp[id] != null) save.hp[id] = Math.min(p.max, save.hp[id])
+  return true
+}
+export function salvageLoot(save, itemId) {
+  const i = save.loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return false
+  const item = save.loot[i]
+  for (const who of people) {
+    for (const slot of ['weapon', 'armor', 'relic']) if (save.wornLoot[who]?.[slot] === itemId) save.wornLoot[who][slot] = null
+  }
+  save.loot.splice(i, 1)
+  save.shards = (save.shards ?? 0) + salvageValue(item)
+  return true
+}
+function pay(save, cost) {
+  if ((save.coins ?? 0) < cost.coins || (save.shards ?? 0) < cost.shards) return false
+  save.coins -= cost.coins
+  save.shards -= cost.shards
+  return true
+}
+export function rerollLoot(save, itemId, seed = Date.now()) {
+  const i = save.loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return false
+  const cost = rerollCost(save.loot[i])
+  if (!pay(save, cost)) return false
+  save.loot[i] = rerollItem(save.loot[i], seed)
+  return true
+}
+export function upgradeLoot(save, itemId, seed = Date.now()) {
+  const i = save.loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return false
+  const next = upgradeItem(save.loot[i], seed)
+  if (!next) return false
+  const cost = upgradeCost(save.loot[i])
+  if (!pay(save, cost)) return false
+  save.loot[i] = next
+  return true
+}
+export function spendSpec(save, id, nodeId) {
+  if (!people.includes(id) && !save.specs?.[id]) return false
+  save.specs[id] = validTaken(id, save.specs[id] ?? [])
+  if (!canTake(id, nodeId, save.specs[id], levelIn(save, id))) return false
+  save.specs[id] = takeNode(id, nodeId, save.specs[id], levelIn(save, id))
+  return true
+}
+export function resetSpecs(save, id) {
+  if (!save.specs?.[id] && !people.includes(id)) return false
+  save.specs[id] = []
+  return true
+}
+export function socketEmber(save, id, key) {
+  if (!people.includes(id)) return false
+  if (key && save.embers[key] !== id) return false
+  save.sockets[id] = key || null
+  return true
+}
+export function setDepth(save, depth) {
+  if (!DEPTHS.includes(depth)) return false
+  save.depth = depth
+  return true
+}
 export function give(save, k, n = 1) {
   if (embers[k]) {
     // The lightest load carries it, until told otherwise.
@@ -239,6 +340,22 @@ export function restore(text, maps = null) {
   for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save.beaten[k] = true
   for (const [k, d] of Object.entries(obj(raw.decks))) if (k.split('-').every((id) => people.includes(id)) && fits(d, k.split('-'))) save.decks[k] = d
   save.coins = Math.round(num(raw.coins, 0, 99999) ?? 20)
+  save.shards = Math.round(num(raw.shards, 0, 9999) ?? 0)
+  save.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0
+  save.lootSeq = Math.round(num(raw.lootSeq, 1, 1e6) ?? 1)
+  save.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : []
+  const ids = new Set(save.loot.map((x) => x.id))
+  for (const id of people) {
+    save.specs[id] = validTaken(id, raw.specs?.[id])
+    const worn = obj(raw.wornLoot?.[id])
+    for (const slot of ['weapon', 'armor', 'relic']) {
+      const itemId = worn[slot]
+      const item = save.loot.find((x) => x.id === itemId)
+      save.wornLoot[id][slot] = item && item.slot === slot && ids.has(itemId) ? itemId : null
+    }
+    const socket = raw.sockets?.[id]
+    save.sockets[id] = typeof socket === 'string' && Object.hasOwn(embers, socket) && save.embers[socket] === id ? socket : null
+  }
   save.grace = Math.round(num(raw.grace, 0, graceMax(save)) ?? 12)
   save.time = num(raw.time, 0, 1e8) ?? 0
   if (Object.hasOwn(levels, raw.level ?? '')) save.level = raw.level

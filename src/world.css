@@ -481,6 +481,35 @@
 .world .vow.shut {
   opacity: 0.45;
 }
+.world .row.loot {
+  display: grid;
+}
+.world .panel .who button[aria-pressed='true'] {
+  color: #1a132e;
+  background: #ffcf65;
+}
+.world .tab-sheet .stat b {
+  color: #ffe9b8;
+}
+.world .tab-sheet .split {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+}
+.world .tab-sheet .split > section {
+  min-width: 0;
+}
+.world .tab-sheet .stat {
+  grid-template-columns: 8.6em 1fr 7.2em;
+}
+#screen.world .tab-sheet .jobs {
+  white-space: normal;
+}
+#screen.world .tab-sheet .who {
+  flex-wrap: wrap;
+}
+#screen.world .tab-sheet .who button[aria-pressed='true'] {
+  color: #1a132e;
+  background: #ffcf65;
+}
 #screen.world .panel .row {
   display: flex;
   flex-wrap: wrap;

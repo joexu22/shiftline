@@ -449,7 +449,7 @@ export function journey(host) {
     sheet.hidden = false
     sheet.className = 'sheet tally'
     sheet.innerHTML = `<div class="panel"><h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
-      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}</p>
+      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.loot ? ` · ${won.loot.name}` : ''}</p>
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}
       <button class="done">Continue</button></div>`
     faces(sheet)

@@ -947,6 +947,9 @@
 .party header .letter {
   height: 54px;
 }
+.map-depth {
+  margin: 0 0 12px;
+}
 .pages {
   display: grid;
   grid-template-columns: 170px minmax(0, 5fr) minmax(0, 7fr);
@@ -1015,6 +1018,43 @@
 }
 .pages section {
   padding: 22px 26px;
+  overflow-y: auto;
+  max-height: min(78vh, 820px);
+}
+.spec-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+#screen .spec-grid button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  height: auto;
+  padding: 8px 10px;
+}
+#screen .spec-grid button.on {
+  border-color: var(--gold);
+  background: #fff3d6;
+}
+.loot-slot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+#screen .choices button[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: #7e3412;
+  color: #fff8ea;
 }
 .pages h3 {
   margin: 18px 0 6px;

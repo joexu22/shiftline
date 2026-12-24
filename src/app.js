@@ -23,7 +23,20 @@ import {
   levelAt,
   xpOf,
   award,
+  harvest,
+  wearLoot,
+  salvageLoot,
+  rerollLoot,
+  upgradeLoot,
+  spendSpec,
+  resetSpecs,
+  setDepth,
+  openSpecs,
+  specCap,
 } from './campaign.js'
+import { describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from './loot.js'
+import { TREES } from './specs.js'
+import { sheetOf } from './build.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
 import { titleScene } from './title.js'
@@ -243,6 +256,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
     'map',
     `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
       <button data-do="party">Party</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+    <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join('')}</div>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? 'up' : ''}">
       <img src="${picture}" alt="${t.who ? cast[t.who].name : 'The seven'}" class="${t.who ? '' : 'broad'}">
@@ -259,6 +273,10 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       tale: (el) => act(el.dataset.id, () => map(at), () => map(at)),
       settings: () => options(() => map(at)),
       party: () => party(() => map(at)),
+      depth: (el) => {
+        store(setDepth(save, +el.dataset.depth))
+        map(at)
+      },
       title,
       end: ending,
     },
@@ -271,6 +289,7 @@ const part = (xp, level) =>
   level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level))
 // Everyone met so far, one page each.
 function party(back, id = met(save)[0]) {
+  const keep = screen.querySelector('.pages section')?.scrollTop ?? 0
   const known = met(save),
     p = fighter(save, id),
     up = climbed(save, id),
@@ -305,19 +324,99 @@ function party(back, id = met(save)[0]) {
     <section><div class="rank"><strong>${p.level}</strong><div><small class="kicker">Level</small>
       <div class="xp"><u style="width:${part(xp, p.level) * 100}%"></u></div>
       <small>${top ? 'As high as the stair goes' : total(p.level + 1) - xp + ' to level ' + (p.level + 1)}</small></div></div>
-      ${stat('HP', hp(p.level), hp(p.level + 1), hp(p.level) / (1480 * vigor(CAP)))}
-      ${stat('Power', power(p.level), power(p.level + 1), power(p.level) / (118 * force(CAP)))}
+      ${stat('HP', p.max, Math.round(cast[id].max * vigor(p.level + 1)), p.max / (1480 * vigor(CAP) * 1.4))}
+      ${stat('Power', Math.round(p.attack * 100), Math.round(cast[id].attack * force(p.level + 1) * 100), p.attack / (1.18 * force(CAP) * 1.4))}
       ${stat('Speed', Math.round(p.charge * 100), Math.round(p.charge * 100), p.charge / 1.22)}
       <div class="stat slots"><span>ATB</span><b>${p.slots}</b><em></em><i>${'<u></u>'.repeat(p.slots)}${p.slots < 4 ? '<u class="shut"></u>' : ''}</i></div>
       <h3>Roles</h3><ul>${jobs.join('')}</ul>
       <h3>Growth</h3><ol>${steps.map(([got, when, name, tip]) => `<li class="${got ? 'got' : ''}"><em>${got ? '✓' : when}</em><span><b>${name}</b>${tip}</span></li>`).join('')}</ol>
+      ${climbBuild(id)}
     </section></div>`,
-    { back, who: (el) => party(back, el.dataset.id) },
+    {
+      back,
+      who: (el) => party(back, el.dataset.id),
+      spec: (el) => {
+        store(spendSpec(save, id, el.dataset.node))
+        party(back, id)
+      },
+      respec: () => {
+        store(resetSpecs(save, id))
+        party(back, id)
+      },
+      wearloot: (el) => {
+        store(wearLoot(save, id, el.dataset.slot, el.dataset.item || null))
+        party(back, id)
+      },
+      reroll: (el) => {
+        store(rerollLoot(save, el.dataset.item, (save.lootSeq ?? 1) * 17 + (save.coins ?? 0)))
+        party(back, id)
+      },
+      upgrade: (el) => {
+        store(upgradeLoot(save, el.dataset.item, (save.lootSeq ?? 1) * 31 + (save.shards ?? 0)))
+        party(back, id)
+      },
+      salvage: (el) => {
+        store(salvageLoot(save, el.dataset.item))
+        party(back, id)
+      },
+      depth: (el) => {
+        store(setDepth(save, +el.dataset.depth))
+        party(back, id)
+      },
+    },
     back,
   )
+  const section = screen.querySelector('.pages section')
+  if (section) section.scrollTop = keep
+}
+function climbBuild(id) {
+  const p = fighter(save, id)
+  const sheet = sheetOf(p)
+  const tree = TREES[id]
+  const taken = save.specs?.[id] ?? []
+  const left = openSpecs(save, id)
+  const pct = (n) => Math.round(n * 100) + '%'
+  const nodes = tree.nodes
+    .map((n) => {
+      const on = taken.includes(n.id)
+      const ready = on || (n.req.every((r) => taken.includes(r)) && left >= n.cost)
+      return `<button data-do="spec" data-node="${n.id}" class="${on ? 'on' : ''}" ${ready ? '' : 'disabled'}><b>${n.name}</b><small>${n.tip}</small></button>`
+    })
+    .join('')
+  const worn = save.wornLoot?.[id] ?? {}
+  const lootRows = Object.entries(SLOTS)
+    .map(([slot, name]) => {
+      const item = (save.loot ?? []).find((x) => x.id === worn[slot])
+      const spare = (save.loot ?? []).filter((x) => x.slot === slot)
+      return `<div class="loot-slot"><b>${name}</b> ${item ? item.name : 'Nothing'}
+        ${spare.map((x) => `<button data-do="wearloot" data-slot="${slot}" data-item="${x.id}">${x.name}</button>`).join('')}
+        ${item ? `<button data-do="wearloot" data-slot="${slot}">Take off</button>` : ''}</div>`
+    })
+    .join('')
+  const forge = (save.loot ?? [])
+    .map((item) => {
+      const reroll = rerollCost(item)
+      const up = upgradeCost(item)
+      return `<div class="loot-slot"><b style="color:${RARITY[item.rarity].color}">${item.name}</b> ${describeItem(item)}
+        <button data-do="reroll" data-item="${item.id}">Reroll ${reroll.coins}c</button>
+        <button data-do="upgrade" data-item="${item.id}">Upgrade ${up.coins}c</button>
+        <button data-do="salvage" data-item="${item.id}">Salvage</button></div>`
+    })
+    .join('')
+  return `<h3>Build sheet</h3>
+    <p class="fine">HP ${sheet.hp} · ATK ${sheet.atk.toFixed(3)}× · ATB ${sheet.chargePerSec.toFixed(3)}/s · Chain ${pct(sheet.chain)} · Hold +${sheet.hold.toFixed(2)}s · Stagger +${sheet.stagger.toFixed(1)}s · Regen ${sheet.regen}/s · ${sheet.calm ? 'Jam immune' : 'Can be Jammed'}${sheet.overheal ? ' · Overheal builds chain' : ''}</p>
+    <p class="fine">${Object.entries(sheet.fit).map(([r, v]) => `${r} ${pct(v)}`).join(' · ')}</p>
+    <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec traits yet.'} · ${save.coins ?? 0} coins · ${save.shards ?? 0} shards</p>
+    <h3>Depth</h3>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join('')}</div>
+    <h3>Specs · ${left} of ${specCap(save, id)} left · ${tree.virtue} / ${tree.sin}</h3>
+    <div class="spec-grid">${nodes}</div>
+    <button data-do="respec">Respec</button>
+    <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
+    <h3>Forge</h3>${forge || '<p class="fine">The forge is empty.</p>'}`
 }
 // What a win was worth. Bars fill, then the climb goes on.
-function spoils(gains, opened, done) {
+function spoils(gains, opened, done, haul = null) {
   const rose = gains.filter((g) => g.to > g.from)
   const news = (g) =>
     [
@@ -335,8 +434,9 @@ function spoils(gains, opened, done) {
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ''}</div>`
       })
       .join('')}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` · ${haul.loot.name}` : ''}</p>` : ''}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
-    { next: done, party: () => party(() => spoils(gains, opened, done)) },
+    { next: done, party: () => party(() => spoils(gains, opened, done, haul)) },
     done,
   )
   if (rose.length || opened) play('stagger')
@@ -480,6 +580,9 @@ function prepare(s, n, ids = field(save, s, n).ids) {
     <div class="halves"><div><h3>${fixed ? 'Party' : 'Choose three'}</h3><div class="fighters">${cards}</div></div>
     <div><h3>Formations</h3>${plan ? `<div class="plan head"><span></span>${ids.map((id) => `<b>${cast[id].name}</b>`).join('')}</div>` : ''}${rows}
     <p class="fine">★ home role, their strongest. − never learned, 25% weaker.${plan ? ' <button data-do="defaults">Restore defaults</button>' : ''}</p></div></div>
+    <h3>Depth</h3>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join('')}</div>
+    <p class="fine">Depth 0 is the climb as written. Higher Depth repeats the fight harder, with better loot.</p>
     <div class="row"><button data-do="back">Back</button><button class="main" data-do="start" data-first ${full ? '' : 'disabled'}>To the fight</button></div></div>`,
     {
       pick: (el) => {
@@ -490,6 +593,10 @@ function prepare(s, n, ids = field(save, s, n).ids) {
       },
       defaults: () => {
         store(keepDeck(save, ids, defaultDeck(ids)))
+        prepare(s, n, ids)
+      },
+      depth: (el) => {
+        store(setDepth(save, +el.dataset.depth))
         prepare(s, n, ids)
       },
       back: () => map(s),
@@ -534,13 +641,15 @@ function fight(s, n, ids) {
       const who = stops[s].who
       const opened = first && node.type === 'boss' ? who : null
       const won = award(save, s, n, ids ?? field(save, s, n).ids)
-      next = { ...record(next, s, n, state.time), xp: won.save.xp }
+      next = record({ ...next, xp: won.save.xp }, s, n, state.time)
+      const haul = harvest(next, s, n, ids ?? field(save, s, n).ids)
+      next = haul.save
       store(next)
       spoils(won.gains, opened, () => {
         if (s === stops.length - 1 && first) return ACTED ? act('finale', ending, ending) : ending()
         if (node.after?.length && first) return after(s, node)
         map(s)
-      })
+      }, haul)
     },
   })
 }

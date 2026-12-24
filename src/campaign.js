@@ -3,6 +3,23 @@ import { roles, deck, boss } from './content.js'
 import { createBattle } from './combat.js'
 import { vows } from './tales.js'
 import { vigor, force, total, levelOf, pace, foeLevel, worth, has, BENCH, CAP } from './growth.js'
+import { applyBuild, buildMods } from './build.js'
+import {
+  BAG,
+  DEPTHS,
+  depthCoins,
+  depthPower,
+  emptyWornLoot,
+  rerollCost,
+  rerollItem,
+  rollDrop,
+  salvageValue,
+  scaleEnemy,
+  upgradeCost,
+  upgradeItem,
+  validItem,
+} from './loot.js'
+import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from './specs.js'
 
 const person = (name, home, second, third, max, attack, charge, color, cloth, hair, shadow, look) => ({
   name,
@@ -711,6 +728,14 @@ export const fresh = () => ({
   told: {},
   vows: {},
   xp: {},
+  coins: 0,
+  shards: 0,
+  depth: 0,
+  lootSeq: 1,
+  loot: [],
+  wornLoot: emptyWornLoot(order),
+  specs: emptySpecs(order),
+  sockets: emptySockets(order),
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
 export const cleared = (save, s, n) => save.done || before([s, n], save.at)
@@ -791,21 +816,28 @@ export function xpOf(save, id) {
 export function fighter(save, id) {
   const p = cast[id],
     level = levelOf(xpOf(save, id))
-  return {
-    ...p,
-    level,
-    max: Math.round(p.max * vigor(level)),
-    attack: p.attack * force(level),
-    mend: vigor(level),
-    // Two slots at the gate, a third with the mark, and a fourth for climbing your own terrace.
-    slots: climbed(save, id) ? 4 : 3,
-    fit: {
-      [p.home]: has('home', level) ? 1.25 : 1.15,
-      [p.second]: has('second', level) ? 1.15 : 1,
-      ...(has('third', level) ? { [p.third]: 1 } : {}),
+  return applyBuild(
+    {
+      ...p,
+      id,
+      level,
+      max: Math.round(p.max * vigor(level)),
+      attack: p.attack * force(level),
+      charge: p.charge,
+      mend: vigor(level),
+      // Two slots at the gate, a third with the mark, and a fourth for climbing your own terrace.
+      slots: climbed(save, id) ? 4 : 3,
+      fit: {
+        [p.home]: has('home', level) ? 1.25 : 1.15,
+        [p.second]: has('second', level) ? 1.15 : 1,
+        ...(has('third', level) ? { [p.third]: 1 } : {}),
+      },
     },
-  }
+    buildMods(save, id),
+  )
 }
+export const openSpecs = (save, id) => freePoints(id, fighter(save, id).level, save.specs?.[id] ?? [])
+export const specCap = (save, id) => specPoints(fighter(save, id).level)
 // Everyone met learns something. Those who fought learn most.
 export function award(save, s, n, ids) {
   const first = !cleared(save, s, n)
@@ -844,13 +876,14 @@ export const keepDeck = (save, ids, d) => ({
 export function setup(save, s, n, ids = field(save, s, n).ids) {
   const level = levelAt(s, n),
     base = stops[s].nodes[n].enemy
-  const enemy = { ...base, level, max: Math.round(base.max * force(level)) }
+  const depth = DEPTHS.includes(save.depth) ? save.depth : 0
+  const enemy = scaleEnemy({ ...base, level, max: Math.round(base.max * force(level)) }, depth)
   return createBattle(deckFor(save, ids), enemy, {
     roster: ids.map((id) => fighter(save, id)),
     schemaGauges: ids.length === 1,
     favor: s >= 2,
     break: s >= 3,
-    power: levels[save.level].power * vigor(level),
+    power: levels[save.level].power * vigor(level) * depthPower(depth),
   })
 }
 export function record(save, s, n, time) {
@@ -886,6 +919,105 @@ export function restore(text) {
     if (Number.isFinite(xp) && xp >= 0) save.xp[id] = Math.min(total(CAP), Math.round(xp))
     const vow = raw.vows?.[id]
     if (typeof vow === 'string' && Object.hasOwn(vows[id], vow)) save.vows[id] = vow
+    save.specs[id] = validTaken(id, raw.specs?.[id])
+    const worn = raw.wornLoot?.[id] && typeof raw.wornLoot[id] === 'object' ? raw.wornLoot[id] : {}
+    for (const slot of ['weapon', 'armor', 'relic']) {
+      const itemId = worn[slot]
+      const item = (Array.isArray(raw.loot) ? raw.loot : []).find((x) => x?.id === itemId)
+      save.wornLoot[id][slot] = validItem(item) && item.slot === slot ? itemId : null
+    }
+    save.sockets[id] = null
+  }
+  save.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.min(99999, Math.round(raw.coins))) : 0
+  save.shards = Number.isFinite(raw.shards) ? Math.max(0, Math.min(9999, Math.round(raw.shards))) : 0
+  save.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0
+  save.lootSeq = Number.isFinite(raw.lootSeq) ? Math.max(1, Math.min(1e6, Math.round(raw.lootSeq))) : 1
+  save.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : []
+  const ids = new Set(save.loot.map((x) => x.id))
+  for (const id of order) {
+    for (const slot of ['weapon', 'armor', 'relic']) {
+      const itemId = save.wornLoot[id][slot]
+      if (itemId && !ids.has(itemId)) save.wornLoot[id][slot] = null
+    }
   }
   return save
+}
+
+export function harvest(save, s, n, ids) {
+  const depth = DEPTHS.includes(save.depth) ? save.depth : 0
+  const coins = depthCoins(12 + levelAt(s, n) * 4 + (stops[s].nodes[n].type === 'boss' ? 20 : 0), depth)
+  const next = { ...save, coins: (save.coins ?? 0) + coins, loot: [...(save.loot ?? [])] }
+  let loot = null
+  if (next.loot.length < BAG) {
+    const seq = next.lootSeq ?? 1
+    next.lootSeq = seq + 1
+    const seed = (seq * 997 + levelAt(s, n) * 13 + depth * 17 + s * 31 + n) >>> 0
+    loot = rollDrop({
+      seed,
+      id: `loot-${seq}`,
+      foeLevel: levelAt(s, n),
+      depth,
+      boss: stops[s].nodes[n].type === 'boss',
+    })
+    if (loot) next.loot.push(loot)
+  }
+  return { save: next, coins, loot }
+}
+export function wearLoot(save, id, slot, itemId) {
+  if (!order.includes(id) || !['weapon', 'armor', 'relic'].includes(slot)) return save
+  const wornLoot = structuredClone(save.wornLoot ?? emptyWornLoot(order))
+  if (itemId) {
+    const item = (save.loot ?? []).find((x) => x.id === itemId)
+    if (!item || item.slot !== slot) return save
+    for (const who of order) if (wornLoot[who]?.[slot] === itemId) wornLoot[who][slot] = null
+  }
+  wornLoot[id] ??= { weapon: null, armor: null, relic: null }
+  wornLoot[id][slot] = itemId || null
+  return { ...save, wornLoot }
+}
+export function salvageLoot(save, itemId) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return save
+  const item = loot[i]
+  loot.splice(i, 1)
+  const wornLoot = structuredClone(save.wornLoot ?? emptyWornLoot(order))
+  for (const who of order) for (const slot of ['weapon', 'armor', 'relic']) if (wornLoot[who]?.[slot] === itemId) wornLoot[who][slot] = null
+  return { ...save, loot, wornLoot, shards: (save.shards ?? 0) + salvageValue(item) }
+}
+function payClimb(save, cost) {
+  if ((save.coins ?? 0) < cost.coins || (save.shards ?? 0) < cost.shards) return null
+  return { ...save, coins: save.coins - cost.coins, shards: save.shards - cost.shards }
+}
+export function rerollLoot(save, itemId, seed = 1) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return save
+  const paid = payClimb(save, rerollCost(loot[i]))
+  if (!paid) return save
+  loot[i] = rerollItem(loot[i], seed)
+  return { ...paid, loot }
+}
+export function upgradeLoot(save, itemId, seed = 1) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return save
+  const nextItem = upgradeItem(loot[i], seed)
+  if (!nextItem) return save
+  const paid = payClimb(save, upgradeCost(loot[i]))
+  if (!paid) return save
+  loot[i] = nextItem
+  return { ...paid, loot }
+}
+export function spendSpec(save, id, nodeId) {
+  const specs = { ...(save.specs ?? emptySpecs(order)), [id]: validTaken(id, save.specs?.[id] ?? []) }
+  if (!canTake(id, nodeId, specs[id], fighter(save, id).level)) return save
+  specs[id] = takeNode(id, nodeId, specs[id], fighter(save, id).level)
+  return { ...save, specs }
+}
+export function resetSpecs(save, id) {
+  return { ...save, specs: { ...(save.specs ?? emptySpecs(order)), [id]: [] } }
+}
+export function setDepth(save, depth) {
+  return DEPTHS.includes(depth) ? { ...save, depth } : save
 }

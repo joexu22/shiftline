@@ -1386,6 +1386,9 @@ select {
 #screen.plain {
   max-width: 560px;
 }
+#screen.playtest {
+  max-width: 920px;
+}
 .plain label {
   display: grid;
   grid-template-columns: 130px 1fr;
@@ -1467,7 +1470,7 @@ select {
 .title .menu {
   position: absolute;
   left: 5%;
-  top: 38%;
+  top: 34%;
   display: grid;
   justify-items: start;
 }
@@ -1536,6 +1539,74 @@ select {
     display: block;
     margin-left: 2em;
   }
+}
+
+#playtest-bar {
+  position: fixed;
+  right: 10px;
+  top: 10px;
+  z-index: 40;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: #1c1a2eee;
+  color: #fff8ea;
+  font: 700 12px/1 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+}
+#playtest-bar[hidden] {
+  display: none;
+}
+#playtest-bar button {
+  padding: 4px 8px;
+  background: #fffaf0;
+  color: #1c2a48;
+  border: 0;
+}
+.playtest-sheet {
+  max-width: 920px;
+}
+.playtest-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  max-height: 38vh;
+  overflow: auto;
+  margin: 12px 0;
+}
+#screen .playtest-list button {
+  display: grid;
+  text-align: left;
+  height: auto;
+  padding: 8px 10px;
+}
+#screen .playtest-list button.on,
+#screen .playtest-sheet button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: #ffe7b0;
+  color: var(--ink);
+}
+.playtest-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0 12px;
+}
+#screen.playtest .playtest-opts label {
+  display: grid;
+  grid-template-columns: none;
+  gap: 4px;
+  margin: 0;
+  font: 600 12px system-ui;
+}
+#screen.playtest .playtest-sheet .row {
+  justify-content: flex-start;
+}
+.playtest-sheet .row small {
+  display: block;
+  font-weight: 400;
+  opacity: 0.8;
 }
 
 /* Map */
@@ -3788,6 +3859,11 @@ main.retro #tip {
   color: #1a132e;
   background: #ffcf65;
 }
+#screen.bit .playtest-sheet button[aria-pressed='true'],
+#screen.bit .playtest-list button.on {
+  color: #1a132e;
+  background: #ffcf65;
+}
 
 #screen.world .gain em {
   color: #8fd6ff;
@@ -4237,11 +4313,11 @@ main.retro #tip {
     }
     s2.stats.peak = Math.max(s2.stats.peak, f.chain);
   }
-  function apply(s2, p, key5, enemy = false) {
-    const duration = rules.duration * (enemy ? 1 - (s2.enemy.resist?.[key5] ?? 0) : 1);
+  function apply(s2, p, key2, enemy = false) {
+    const duration = rules.duration * (enemy ? 1 - (s2.enemy.resist?.[key2] ?? 0) : 1);
     const timers = enemy ? s2.foe.ailments : s2.buffs;
-    timers[key5] = duration;
-    emit(s2, "effect", { source: p.id, name: statuses[key5].name, enemy, duration });
+    timers[key2] = duration;
+    emit(s2, "effect", { source: p.id, name: statuses[key2].name, enemy, duration });
     if (enemy) buildChain(s2, 2, 1.35);
   }
   function medic(s2, p) {
@@ -4318,9 +4394,9 @@ main.retro #tip {
       const attacking = ["haste", "bravery", "faith"];
       const otherDefense = defense === "shell" ? "protect" : "shell";
       const priority = s2.team.some((q) => q.hp && q.role === "SEN") || s2.foe.move.danger ? [defense, "haste", otherDefense, "bravery", "faith"] : [...attacking, defense, otherDefense];
-      const key5 = priority.find((k) => s2.buffs[k] < 3);
-      if (!key5) return false;
-      apply(s2, p, key5);
+      const key2 = priority.find((k) => s2.buffs[k] < 3);
+      if (!key2) return false;
+      apply(s2, p, key2);
     },
     SAB(s2, p) {
       if (s2.foe.barrier) {
@@ -4330,8 +4406,8 @@ main.retro #tip {
         return;
       }
       const order2 = s2.foe.move.danger ? ["slow", "deprotect", "deshell"] : ["deprotect", "deshell", "slow"];
-      const key5 = order2.find((k) => (s2.enemy.resist?.[k] ?? 0) < 1 && s2.foe.ailments[k] < 3);
-      if (key5) apply(s2, p, key5, true);
+      const key2 = order2.find((k) => (s2.enemy.resist?.[k] ?? 0) < 1 && s2.foe.ailments[k] < 3);
+      if (key2) apply(s2, p, key2, true);
       else hit(s2, p, "Fracture", 42, 3, 1.5, "magic");
     }
   };
@@ -5198,7 +5274,7 @@ main.retro #tip {
     { level: 8, key: "third", name: "New trick", tip: (r) => `Learns ${r.third}. No more 25% penalty.` },
     { level: 11, key: "home", name: "Calling", tip: (r) => `${r.home} rises from 15% to 25% stronger.` }
   ];
-  var has = (key5, level) => level >= perks.find((p) => p.key === key5).level;
+  var has = (key2, level) => level >= perks.find((p) => p.key === key2).level;
 
   // src/loot.js
   var SLOTS = { weapon: "Weapon", armor: "Armor", relic: "Relic" };
@@ -5311,12 +5387,12 @@ main.retro #tip {
   }
   function rollAffix(rand, ilvl, rarity, used) {
     const rare = { common: 0, uncommon: 1, rare: 2, mythic: 3 }[rarity] ?? 0;
-    let key5 = pick(rand, AFFIX_KEYS.filter((k) => !used.has(k) || k === "fit" || k === "begin"));
-    if (!key5) key5 = pick(rand, AFFIX_KEYS);
-    used.add(key5);
-    const spec = AFFIXES[key5];
+    let key2 = pick(rand, AFFIX_KEYS.filter((k) => !used.has(k) || k === "fit" || k === "begin"));
+    if (!key2) key2 = pick(rand, AFFIX_KEYS);
+    used.add(key2);
+    const spec = AFFIXES[key2];
     const value = spec.roll(rand, ilvl, rare);
-    const affix = { key: key5, value };
+    const affix = { key: key2, value };
     if (spec.roles) affix.role = pick(rand, ROLES);
     if (spec.buffs) affix.buff = pick(rand, BUFFS);
     return affix;
@@ -5358,9 +5434,9 @@ main.retro #tip {
     ];
     const total2 = weights.reduce((n, [, w]) => n + w, 0);
     let roll = rand() * total2;
-    for (const [key5, w] of weights) {
+    for (const [key2, w] of weights) {
       roll -= w;
-      if (roll <= 0) return key5;
+      if (roll <= 0) return key2;
     }
     return "common";
   }
@@ -6572,9 +6648,9 @@ main.retro #tip {
     });
   }
   function record(save2, s2, n, time) {
-    const key5 = s2 + "." + n;
-    const old = save2.best[key5];
-    return old && old <= time ? save2 : { ...save2, best: { ...save2.best, [key5]: time } };
+    const key2 = s2 + "." + n;
+    const old = save2.best[key2];
+    return old && old <= time ? save2 : { ...save2, best: { ...save2.best, [key2]: time } };
   }
   function restore(text) {
     let raw;
@@ -8481,850 +8557,357 @@ main.retro #tip {
     gear: ["door", "blank", "falchion", "sail", "quilt", "glass"]
   };
 
-  // src/ui.js
-  var $ = (id) => document.getElementById(id);
-  var music = soundtrack($("music"));
-  var dialog = document.querySelector("dialog");
-  var color = (r) => roles[r].color;
-  var tag = (r) => `<span class="role" title="${roles[r].name}" style="color:${color(r)}">${r}</span>`;
-  var timer = (n) => [Math.floor(n / 60), Math.floor(n % 60)].map((v) => String(v).padStart(2, "0")).join(":");
-  var count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
-  var num = (n) => n.toLocaleString("en-US");
-  var fill = (el, r) => {
-    el.style.width = Math.max(0, Math.min(100, r * 100)) + "%";
-  };
-  var draw = arena($("arena"));
-  $("stage").style.setProperty("--enemy-x", enemyX + "%");
-  function badges(el, timers, side) {
-    const entries = Object.entries(timers).filter(([, v]) => v > 0);
-    const label = entries.map(([k, v]) => k + Math.ceil(v)).join(" ");
-    if (el.dataset.label === label) return;
-    el.dataset.label = label;
-    el.innerHTML = entries.map(([k, v]) => {
-      const { name, tip } = statuses[k];
-      const good = side === "party" || k === "barrier";
-      return `<span class="${good ? "positive" : "negative"}" title="${tip}">${good ? "\u2191" : "\u2193"} ${name} ${Math.ceil(v)}s</span>`;
-    }).join("");
-  }
-  function statusPanel() {
-    const sections = [
-      ["Party buffs", s.buffs],
-      [s.enemy.name, { barrier: s.foe.barrier, ...s.foe.ailments }]
+  // src/world/state.js
+  var people = ["ash", "io", "cal"];
+  var plain = (hand) => ({ hand, coat: null, charm: null });
+  var fresh2 = () => ({
+    v: 1,
+    map: "shore",
+    at: [14, 17],
+    face: "up",
+    party: ["ash"],
+    xp: {},
+    hp: {},
+    worn: { ash: plain("worn"), io: plain("wardbook"), cal: plain("watch") },
+    bag: { broth: 1 },
+    // Gear owned but not worn, as counts.
+    trunk: {},
+    embers: {},
+    vows: { ash: {}, io: {}, cal: {} },
+    decks: {},
+    flags: {},
+    beaten: {},
+    seen: {},
+    coins: 20,
+    shards: 0,
+    depth: 0,
+    lootSeq: 1,
+    loot: [],
+    wornLoot: emptyWornLoot(people),
+    specs: emptySpecs(people),
+    sockets: emptySockets(people),
+    grace: 12,
+    lamp: null,
+    level: "standard",
+    time: 0
+  });
+  var graceMax = (save2) => 12 + (save2.flags.shrine ? 6 : 0);
+  var xpOf2 = (save2, id) => save2.xp[id] ?? 0;
+  var levelIn = (save2, id) => levelOf(xpOf2(save2, id));
+  var carried = (save2, id) => Object.keys(embers).filter((e) => save2.embers[e] === id);
+  var found = (save2) => Object.keys(embers).filter((e) => e in save2.embers);
+  function fighter2(save2, id, worn = save2.worn[id]) {
+    const p = cast[id], level = levelIn(save2, id);
+    const parts = [
+      ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
+      ...carried(save2, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp }))
     ];
-    const body = sections.map(([title2, timers]) => {
-      const active = Object.entries(timers).filter(([, v]) => v > 0);
-      return "<h3>" + title2 + "</h3>" + (active.length ? active.map(
-        ([k, v]) => `<p><b>${statuses[k].name} \xB7 ${v.toFixed(1)}s</b> ${statuses[k].tip}</p>`
-      ).join("") : "<p>No active effects.</p>");
-    }).join("");
-    const fighters = s.team.map(
-      (p) => `<p><b>${p.name}</b> ${tag(p.role)} ${roles[p.role].tip} ${p.jam ? "Jam \xB7 " + p.jam.toFixed(1) + "s. " + statuses.jam.tip : ""}</p>`
-    ).join("");
-    openPanel("Battle status", body + "<h3>Current roles</h3>" + fighters);
-  }
-  $("inspect").onclick = statusPanel;
-  var key2 = "shiftline-deck-v1";
-  var formations = deck;
-  try {
-    const stored = JSON.parse(localStorage.getItem(key2));
-    if (validDeck(stored)) formations = stored;
-  } catch {
-  }
-  var s;
-  var units = [];
-  var mode;
-  var cfg = null;
-  var chapter = "gate";
-  var beat = 0;
-  var flags = { armedEarly: false, auto: false, earlyHit: false };
-  var lesson = null;
-  var speed = 1;
-  var acc = 0;
-  var visual = 0;
-  var last2 = 0;
-  var seen = 0;
-  var notice = 0;
-  var warned = null;
-  var resume = false;
-  function mount(state) {
-    $("team").replaceChildren();
-    units = state.team.map((p, i) => {
-      const el = document.createElement("div");
-      el.className = "unit";
-      el.innerHTML = `<canvas width="36" height="36" class="face"></canvas>
-    <div><div class="line"><strong>${p.name}${p.level ? ` <small>Lv ${p.level}</small>` : ""}</strong><span class="role"></span><span class="status"></span><b></b></div>
-    <div class="bar"><i></i></div><div class="atb" style="grid-template-columns:repeat(${p.slots},1fr)">${'<div class="bar"><i></i></div>'.repeat(p.slots)}</div></div>`;
-      $("team").append(el);
-      portrait(el.querySelector("canvas"), i, p);
-      return {
-        el,
-        role: el.querySelector(".role"),
-        status: el.querySelector(".status"),
-        hp: el.querySelector("b"),
-        bars: el.querySelectorAll("i")
-      };
-    });
-    $("bossGauge").setAttribute("aria-valuemax", state.enemy.max);
-    $("enemy").textContent = state.enemy.name;
-    $("deck").replaceChildren();
-    state.deck.forEach((f, i) => {
-      const el = document.createElement("button");
-      el.className = "formation";
-      el.setAttribute("aria-label", i + 1 + " " + f.name + " " + f.roles.join(" "));
-      el.title = f.roles.map((r, j) => state.team[j].name + " \xB7 " + roles[r].name).join(" / ");
-      el.innerHTML = `<kbd>${i + 1}</kbd>${f.name}<div>${f.roles.map(tag).join("")}${state.schemaGauges ? '<small class="gauge"></small>' : ""}</div>`;
-      el.onclick = () => choose2(i);
-      $("deck").append(el);
-    });
-    units.forEach((u, i) => {
-      u.el.classList.toggle("pick", state.favorOn);
-      if (!state.favorOn) return;
-      u.el.tabIndex = 0;
-      u.el.setAttribute("role", "button");
-      u.el.onclick = () => choosePerson(i);
-      u.el.onkeydown = (ev) => {
-        if (ev.key === "Enter") choosePerson(i);
-      };
-    });
-    $("break").hidden = !state.breakOn;
-    $("embers").hidden = !state.embers?.length;
-    $("embers").innerHTML = (state.embers ?? []).map((e, i) => {
-      const m = embers[e.key];
-      return `<button data-i="${i}" style="--fire:${m.color}" title="${m.tip} Carried by ${state.team[e.who].name}."><i></i>${m.act}<kbd>${emberKeys[i]}</kbd></button>`;
-    }).join("") + (state.embers?.length >= 3 ? '<button data-i="all" style="--fire:#fff2c4" title="After three embers are spent: sing them all at once."><i></i>Chorus<kbd>T</kbd></button>' : "");
-    $("learned").innerHTML = (state.favorOn ? " &nbsp; <kbd>F</kbd> Focus" : "") + (state.breakOn ? " &nbsp; <kbd>E</kbd> Break" : "");
-    const names3 = state.team.map((p) => p.name);
-    $("arena").setAttribute(
-      "aria-label",
-      names3.join(", ") + (names3.length > 1 ? " face " : " faces ") + state.enemy.name
+    const sworn = Object.entries(save2.vows[id]).map(([n, pick2]) => vows2[id][n][pick2]);
+    const sum = (list, k) => list.reduce((n, x) => n + (x[k] ?? 0), 0);
+    const fit3 = {
+      [p.home]: has("home", level) ? 1.25 : 1.15,
+      [p.second]: has("second", level) ? 1.15 : 1,
+      ...has("third", level) ? { [p.third]: 1 } : {}
+    };
+    const begin2 = {};
+    for (const part3 of [...parts, ...sworn]) {
+      for (const [k, v] of Object.entries(part3.begin ?? {})) begin2[k] = Math.max(begin2[k] ?? 0, v);
+      if (part3.fit) fit3[part3.fit[0]] = (fit3[part3.fit[0]] ?? 0.75) + part3.fit[1];
+    }
+    const max = Math.round((p.max * vigor(level) + sum(parts, "hp") + (save2.flags.supper ? 60 : 0)) * (1 + sum(sworn, "hp") / 100));
+    return applyBuild(
+      {
+        ...p,
+        id,
+        level,
+        max,
+        now: Math.min(max, save2.hp[id] ?? max),
+        attack: p.attack * force(level) * (1 + (sum(parts, "atk") + sum(sworn, "atk")) / 100),
+        charge: p.charge * (1 + (sum(parts, "chg") + sum(sworn, "chg")) / 100),
+        mend: vigor(level),
+        regen: sum(parts, "mend"),
+        calm: parts.some((x) => x.calm),
+        purse: sum(parts, "purse"),
+        slots: save2.flags.shrine ? 3 : 2,
+        fit: fit3,
+        begin: begin2
+      },
+      buildMods(save2, id)
     );
   }
-  var emberKeys = "ZXCVBN";
-  $("embers").onclick = (ev) => {
-    const el = ev.target.closest("button");
-    if (el) light(el.dataset.i === "all" ? "all" : +el.dataset.i);
-  };
-  function light(i) {
-    if (mode !== "live") return;
-    if (i === "all" ? chorus(s) : kindle(s, i)) {
-      play(i === "all" ? "chorus" : "ember");
-      render();
-    }
+  function openVows(save2, id) {
+    return vowLevels.filter((n, i) => levelIn(save2, id) >= n && save2.vows[id][i] == null).length;
   }
-  function blankFlags() {
-    flags = { armedEarly: false, auto: false, earlyHit: false };
+  var openSpecs2 = (save2, id) => freePoints(id, levelIn(save2, id), save2.specs?.[id] ?? []);
+  var specCap2 = (save2, id) => specPoints(levelIn(save2, id));
+  var deckKey2 = (ids) => ids.join("-");
+  function deckOf(save2) {
+    const kept = save2.decks[deckKey2(save2.party)];
+    return structuredClone(fits(kept, save2.party) ? kept : defaultDeck(save2.party));
   }
-  function beginBeat(index) {
-    chapter = "gate";
-    beat = index;
-    lesson = null;
-    blankFlags();
-    $("pop").replaceChildren();
-    s = setupBeat(index);
-    mode = "ready";
-    music(false, true);
-    seen = visual = notice = acc = 0;
-    mount(s);
-    draw(s, 0, [], true, cfg.scene);
-    render();
+  function keepDeck2(save2, d) {
+    save2.decks[deckKey2(save2.party)] = structuredClone(d);
   }
-  function openBattle(config) {
-    cfg = config;
-    chapter = cfg.kind === "gate" ? "gate" : "fight";
-    lesson = null;
-    document.title = "Shiftline \xB7 " + cfg.title;
-    document.querySelector("main").hidden = false;
-    document.querySelector("main").classList.toggle("retro", !!cfg.retro);
-    $("back").textContent = cfg.back;
-    $("edit").textContent = cfg.onEdit ? "Party" : "Edit deck";
-    $("edit").hidden = !!cfg.fixedDeck;
-    if (chapter === "gate") beginBeat(0);
-    else reset();
-    $("start").focus({ preventScroll: true });
-    if (cfg.auto) play2();
-  }
-  function closeBattle() {
-    mode = "idle";
-    if (dialog.open) {
-      resume = false;
-      dialog.close();
-    }
-    document.querySelector("main").hidden = true;
-  }
-  function pop(words) {
-    $("pop").innerHTML = letter(words);
-  }
-  var make = () => cfg.make ? cfg.make() : createBattle(formations);
-  function reset() {
-    $("pop").replaceChildren();
-    s = make();
-    mode = "ready";
-    music(false, true);
-    seen = visual = notice = acc = 0;
-    mount(s);
-    draw(s, 0, [], true, cfg.scene);
-    render();
-  }
-  function nextLesson() {
-    if (lesson?.failed) return beginBeat(beat);
-    if (lesson?.exam) return cfg.onWin(s);
-    if (beat >= beats.length - 1) {
-      lesson = { exam: true, title: closing.title, line: "The gate is behind you. There are seven terraces above it, and Io is somewhere on the first." };
-      mode = "lesson";
-      render();
-      return;
-    }
-    beginBeat(beat + 1);
-  }
-  function hold(card) {
-    mode = "lesson";
-    music(false);
-    lesson = card;
-    render();
-  }
-  function choose2(i) {
-    if (mode === "paused" || mode === "end" || mode === "lesson") return;
-    if (chapter === "gate" && mode !== "live") return;
-    if (shift(s, i)) render();
-  }
-  function choosePerson(i) {
-    if (mode !== "live" && mode !== "ready") return;
-    if (focus(s, i)) {
-      play("ui");
-      render();
-    }
-  }
-  function cycle() {
-    if (!s.favorOn) return;
-    const next = s.focus === null ? 0 : s.focus + 1;
-    choosePerson(next < s.team.length ? next : s.focus);
-  }
-  function smash() {
-    if (mode === "live" && breakChain(s)) render();
-  }
-  function fire() {
-    if (mode !== "live" || s.recovery > 0) return;
-    if (chapter === "gate" && beat === 0) {
-      const p = s.team.find((q) => q.hp && !q.queued && !q.delay && q.atb >= 1 && q.atb < q.slots);
-      if (p) flags.armedEarly = true;
-    }
-    if (commit(s)) render();
-  }
-  function play2() {
-    if (chapter === "gate" && mode === "lesson") return nextLesson();
-    if (mode === "end") return s.result === "victory" && cfg.onWin ? cfg.onWin(s) : reset();
-    mode = mode === "live" ? "paused" : "live";
-    music(mode === "live");
-    render();
-  }
-  function hint() {
-    const f = s.foe;
-    if (chapter === "gate") {
-      if (mode === "paused") return "Time stopped.";
-      if (mode === "lesson")
-        return lesson?.exam ? "Space opens the map." : lesson?.failed ? lesson.line : beat < beats.length - 1 ? beats[beat + 1].text : closing.text;
-      if (mode === "ready") return "Space starts this beat.";
-      return coach(beat, s, flags);
-    }
-    if (mode === "ready")
-      return "Shift roles in real time. Defeat " + s.enemy.name + " before the clock runs out.";
-    if (mode === "end")
-      return s.result === "victory" ? s.enemy.name + " is down." : s.result === "timeout" ? "Out of time. Attack during stagger to finish faster." : "Bring a Sentinel for marked attacks and a Medic to revive allies.";
-    if (mode === "paused") return "Time stopped. Open the field guide with ? for tactics.";
-    if (s.sentry !== null)
-      return s.team[s.sentry].name + " is shielding the party. Stay in formation until impact.";
-    const road = s.road && !s.road.done ? s.road : null;
-    if (road?.sealed && !f.move.danger) return road.how;
-    if (f.move.danger && f.stagger && f.stagger < 2)
-      return f.move.name + " will resume. Get a Sentinel ready!";
-    if (f.stagger && f.stagger < 2 && castTime(s) < 2)
-      return "Attack resumes soon. Shift to a Sentinel now!";
-    if (f.move.danger && !f.stagger) {
-      const opt = sentryOption(s);
-      if (!opt) return "No live Sentinel available. Heal up before impact!";
-      if (opt.ready) return "Tap Sentry or press G to intercept the blast!";
-      return castTime(s) > rules.sentryWindow ? "Sentry opens in the final 3 seconds. Prepare to block!" : "Shift locked. Get ready to block!";
-    }
-    if (f.move.toll) return "Collect takes one person outright. It cannot be blocked.";
-    if (road?.kind === "down" && s.team.some((p) => !p.hp))
-      return "Leave them. " + Math.ceil(road.need - road.value) + " seconds. No Medics yet.";
-    if (s.team.some((p) => !p.hp)) return "Ally down. A Medic can revive them.";
-    if (s.team.some((p) => p.hp / p.max < 0.38)) return "Low HP. Shift to Medics to recover.";
-    const ward = wardOf(s);
-    if (ward && !f.stagger && f.chain < 130 && s.time % 12 < 6)
-      return (ward.magic ?? 1) > (ward.physical ?? 1) ? "Steel barely marks it. Use sparks: Ravagers." : "Sparks barely touch it. Use steel: Commandos.";
-    if (f.barrier) return "Barrier halves damage. Bring in SAB to dispel it!";
-    if (road?.kind === "stay" && f.stagger)
-      return "Stay at the table. " + Math.max(0, road.need - road.value).toFixed(1) + " seconds.";
-    if (s.enemy.mirror && !f.stagger)
-      return "Full volleys are parried. Press Q before the last slot fills.";
-    if (s.enemy.armor && !f.stagger && s.time < 8)
-      return "Iron skin. Build the chain. It softens when it staggers.";
-    if (s.breakOn && f.chain > 140 && f.stability < 1.2 && breaker(s))
-      return "Chain fading. Press E to Break it for damage!";
-    if (f.stagger) return "Stagger! " + (f.chain / 100).toFixed(2) + "\xD7 damage. Unload with COM!";
-    if (f.chain > 100 && f.stability <= 3.5 && !s.team.some((p) => p.hp && p.role === "COM"))
-      return "Chain fading! Shift back to COM to add time.";
-    if (f.chain > 100 && f.stability < 2) return "Low time! Fire early with COM to save the chain.";
-    if (s.team.length > 1 && s.team.every((p) => ["MED", "SEN", "SYN"].includes(p.role)))
-      return "Return to offense when your party is safe.";
-    if (s.team.length === 1 && !s.road && s.embers?.length && !f.move.danger)
-      return s.team[0].hp / s.team[0].max < 0.5 ? "Hurt. Hands will mend you." : s.embers.some((e) => !e.spent) ? "Slots fill on their own. Z lets an ember out." : "Slots fill on their own. Q fires early.";
-    if (f.chain > 100 && f.stability > 4)
-      return "Chain stable! Stack RAV to reach " + s.enemy.threshold + "%.";
-    if (s.team.some((p) => p.jam)) return "Jam slows ATB. A Medic can clear it with Esuna.";
-    if (s.team.length === 1)
-      return s.team[0].role === "COM" ? "Strike while it is quiet. Wall takes the blow. Hands mends." : "Shift back to Strike when it is safe.";
-    if (s.favorOn && s.focus === null) return "Tap a party card to choose who receives Favor.";
-    if (!s.buffs.haste && !f.ailments.deprotect && s.time < 2)
-      return "Try SYN for party buffs and SAB for enemy debuffs.";
-    return "COM adds time to the blue bar. RAV fills the gold bar.";
-  }
-  function render() {
-    const f = s.foe, e = s.enemy, running = mode === "live", ready2 = mode === "ready", end = mode === "end";
-    $("clock").textContent = timer(Math.ceil(e.limit - s.time));
-    $("clock").style.color = e.limit - s.time < 30 ? "#ff8374" : "";
-    $("pause").disabled = ready2 || end;
-    $("pause").textContent = running ? "\u2161" : "\u25B6";
-    $("pause").ariaLabel = running ? "Pause" : "Resume";
-    const won = end && s.result === "victory" && !!cfg.onWin;
-    $("edit").disabled = chapter !== "fight" || !ready2 && !end || won;
-    $("retry").disabled = ready2 || won;
-    $("break").disabled = !running || !breaker(s);
-    const road = s.road;
-    $("road").hidden = !road;
-    if (road) {
-      const { need: need2, value, done } = road;
-      const count2 = need2 > 1 && !done ? " " + Math.floor(value) + "/" + need2 : "";
-      $("road").className = done ? "done" : road.sealed ? "sealed" : "";
-      $("road").firstElementChild.textContent = done ? "\u2713 Road taken" : "Road" + count2;
-      $("road").lastElementChild.textContent = road.text;
-      $("road").title = road.how;
-    }
-    $("back").hidden = won || !(end || mode === "paused" || ready2 && chapter !== "gate");
-    $("commit").disabled = !running || s.recovery > 0 || !s.team.some((p) => p.atb >= 1 && !p.delay && !p.queued);
-    $("prompt").hidden = running;
-    $("prompt").classList.toggle("lesson", chapter === "gate" || ready2 && !!cfg.brief);
-    $("advice").classList.toggle("lesson", chapter === "gate");
-    $("skip").hidden = chapter !== "gate";
-    $("start").textContent = chapter === "gate" && mode === "lesson" ? lesson?.failed ? "\u21BB  Again" : lesson?.exam ? "Open the map" : "Next" : ready2 ? chapter === "gate" ? "\u25B6  Start" : "\u25B6  Start battle" : end ? s.result === "victory" && cfg.onWin ? "Continue" : "\u21BB  Fight again" : "\u25B6  Resume";
-    $("outcome").innerHTML = chapter === "gate" && mode === "lesson" ? `<strong>${lesson.title}</strong>${lesson.line}` : chapter === "gate" && ready2 ? `<strong>${beats[beat].title}</strong>${beats[beat].text}` : end ? `${s.result === "defeat" && s.team.length === 1 ? "<strong>Ash is down</strong>" : letter({ victory: "Victory", defeat: "Party down", timeout: "Out of time" }[s.result])}${timer(s.time)} \xB7 ${count(s.stats.shifts, "shift")} \xB7 ${count(s.stats.staggers, "stagger")} \xB7 ${count(s.stats.blocks, "block")}` : mode === "paused" ? "Battle paused" : ready2 && cfg.brief ? `<strong>${cfg.title}</strong>${cfg.brief}${road ? `<em>Road \xB7 ${road.text}</em>${road.how}` : ""}` : "";
-    $("advice").textContent = hint();
-    $("phase").textContent = chapter === "gate" ? "GATE" : road && !road.done && road.sealed ? "SEALED" : "PHASE " + (f.phase + 1);
-    const percent = Math.ceil(f.hp / e.max * 100);
-    $("hp").textContent = (e.level ? "Lv " + e.level + " \xB7 " : "HP ") + num(f.hp) + " / " + num(e.max) + (e.level ? "" : " \xB7 " + percent + "%");
-    $("bossGauge").setAttribute("aria-valuenow", f.hp);
-    fill($("trail"), f.hp / e.max);
-    fill($("health"), f.hp / e.max);
-    const remaining = f.stagger || f.stability;
-    const limit = f.stagger ? e.stagger : rules.stabilityCap;
-    const critical = remaining > 0 && remaining <= 2;
-    $("chainBox").className = (f.stagger ? "burst " : "") + (critical ? "critical" : "");
-    $("holdMeter").setAttribute("aria-valuemax", limit);
-    $("holdMeter").setAttribute("aria-valuenow", remaining);
-    $("holdMeter").setAttribute(
-      "aria-label",
-      f.stagger ? "Seconds of stagger left" : "Seconds until chain resets"
-    );
-    fill($("hold"), remaining / limit);
-    $("chainLabel").textContent = f.stagger ? "STAGGER" : "Chain";
-    $("stability").textContent = f.stagger ? f.stagger.toFixed(1) + "s left" : f.stability ? (critical ? "Drop in " : "Hold ") + (Math.ceil(f.stability * 10) / 10).toFixed(1) + "s" : "Hold 0.0s";
-    $("chain").textContent = f.chain + "%" + (f.stagger ? "" : " / " + e.threshold + "%");
-    fill($("progress"), f.stagger ? 1 : (f.chain - 100) / (e.threshold - 100));
-    const cast2 = $("cast");
-    const formation = s.deck[s.active];
-    const nameplate = $("activeName");
-    if (nameplate.dataset.roles !== formation.name + formation.roles.join("")) {
-      nameplate.innerHTML = formation.name + " " + formation.roles.map(tag).join(" ");
-      nameplate.dataset.roles = formation.name + formation.roles.join("");
-    }
-    cast2.hidden = end || chapter === "gate" && !f.move.power && !f.move.danger;
-    cast2.className = f.stagger ? "stagger" : f.move.danger ? "danger" : "";
-    const aim = f.move.all && s.sentry === null ? "All" : targets(s)[0]?.name;
-    cast2.firstElementChild.textContent = (f.stagger ? "Frozen \xB7 " : f.move.kind === "magic" ? "Magic \xB7 " : "Physical \xB7 ") + f.move.name + " \u2192 " + aim + "  \xB7  " + castTime(s).toFixed(1) + "s";
-    fill(cast2.lastElementChild, f.stagger ? f.stagger / e.stagger : 1 - f.cast / f.move.time);
-    const shield = $("sentry"), opt = sentryOption(s), armed = s.sentry !== null;
-    shield.hidden = !running || !f.move.danger || f.stagger && !armed;
-    shield.disabled = !opt?.ready;
-    shield.className = armed ? "armed" : "";
-    shield.querySelector("span").textContent = armed ? "Blocking \xB7 " + s.team[s.sentry].name : !opt ? "No Sentinel" : opt.ready ? "Sentry \xB7 " + s.team[opt.id].name : castTime(s) > rules.sentryWindow ? "Sentry in " + (castTime(s) - rules.sentryWindow).toFixed(1) + "s" : "Shift locked";
-    if (s.embers?.length)
-      for (const el of $("embers").children) el.disabled = !running || (el.dataset.i === "all" ? !chorusReady(s) : !canKindle(s, +el.dataset.i));
-    $("message").hidden = !running || visual >= notice || !shield.hidden;
-    $("refresh").textContent = s.lock ? "Shift " + s.lock.toFixed(1) + "s" : s.refresh ? "Refill " + Math.ceil(s.refresh) + "s" : "Refill ready";
-    $("refresh").title = "The next shift refills all gauges when ready.";
-    [...$("deck").children].forEach((el, i) => {
-      el.setAttribute("aria-pressed", s.active === i);
-      el.disabled = mode === "paused" || mode === "lesson" || end || s.lock > 0;
-      const gauge = el.querySelector(".gauge");
-      if (gauge && s.schemaGauges) {
-        const role3 = s.deck[i].roles[0];
-        const value = role3 === s.team[0].role ? s.team[0].atb : s.team[0].gauges[role3];
-        gauge.textContent = value.toFixed(1);
-      }
+  function battle(save2, kind, { edge: edge2 = false } = {}) {
+    const base = foes2[kind];
+    const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
+    const enemy = scaleEnemy({ ...base, max: Math.round(base.max * force(base.level)), kind }, depth);
+    const roster = save2.party.map((id) => fighter2(save2, id));
+    const s2 = createBattle(deckOf(save2), enemy, {
+      roster,
+      schemaGauges: roster.length === 1,
+      favor: !!save2.flags.shrine,
+      break: save2.party.includes("cal"),
+      power: levels[save2.level].power * vigor(base.level) * depthPower(depth)
     });
-    badges($("buffs"), s.buffs, "party");
-    badges($("ailments"), { barrier: f.barrier, ...f.ailments }, "enemy");
-    $("tip").textContent = f.barrier ? "SAB dispels Barrier." : f.ailments.deshell ? "Deshell empowers Ravager spells." : s.buffs.haste ? "Haste accelerates ATB by 25%." : "Actions fire automatically at full ATB.";
-    const lead = s.favorOn ? leader(s) : null;
-    s.team.forEach((p, i) => {
-      const u = units[i], hp = p.hp / p.max;
-      u.el.classList.toggle("focus", s.focus === i);
-      if (s.favorOn) u.el.setAttribute("aria-pressed", s.focus === i);
-      u.role.textContent = p.role;
-      u.role.style.color = color(p.role);
-      const acting2 = p.action?.until > s.time;
-      const current = !p.hp ? "KO" : acting2 ? p.action.name : p.guard ? "Guard" : p.atb === p.slots ? "Ready" : "ATB";
-      u.status.textContent = (p === lead ? "LEAD \xB7 " : "") + current + (p.favor ? " \xB7 Favor " + Math.ceil(p.favor) + "s" : "") + (p.jam ? " \xB7 Jam " + Math.ceil(p.jam) + "s" : "");
-      u.status.style.color = p.jam ? "#ffab9e" : acting2 ? color(p.role) : "";
-      u.el.title = roles[p.role].name + " \xB7 " + roles[p.role].tip;
-      u.el.style.opacity = p.hp ? 1 : 0.52;
-      u.hp.innerHTML = num(Math.round(p.hp)) + "<small> / " + num(p.max) + "</small>";
-      u.bars[0].style.background = hp < 0.35 ? "#ff7069" : "";
-      fill(u.bars[0], hp);
-      for (let j = 1; j <= p.slots; j++) fill(u.bars[j], p.atb - j + 1);
+    s2.team.forEach((p, i) => {
+      p.hp = Math.max(1, roster[i].now);
+      if (edge2) p.atb = p.slots;
     });
+    for (const p of roster) for (const [k, v] of Object.entries(p.begin)) s2.buffs[k] = Math.max(s2.buffs[k], v);
+    s2.embers = save2.party.flatMap((id, i) => carried(save2, id).map((k) => ({ key: k, who: i, spent: false })));
+    s2.chorus = false;
+    return s2;
   }
-  function describe(e) {
-    const by = s.team[e.source]?.name, to = s.team[e.target]?.name;
-    switch (e.type) {
-      case "sentry":
-        return by + " raised Sentry";
-      case "block":
-        return by + " intercepted " + (e.name || "the blast") + "!";
-      case "hit":
-        return by + " \xB7 " + e.name + " \u2212" + e.damage;
-      case "hurt":
-        return e.name + " \u2192 " + to + " \u2212" + e.damage + (e.ko ? " KO" : "");
-      case "heal":
-        return by + (e.revive ? " revived " : " healed ") + to + " +" + e.heal;
-      case "effect":
-        return by + " cast " + e.name + (e.enemy ? " on " + s.enemy.name : " on the party") + " \xB7 " + e.duration + "s";
-      case "favor":
-        return by + " gave Favor to " + to;
-      case "road":
-        return "The road is open";
-      case "sealed":
-        return s.enemy.name + " will not fall until the road is taken";
-      case "cleanse":
-        return by + " cleared Jam from " + to;
-      case "jam":
-        return to + " was jammed";
-      case "provoke":
-        return by + " used Provoke to extend the chain";
-      case "dispel":
-        return by + " dispelled Barrier!";
-      case "guard":
-        return by + " guards";
-      case "ember":
-        return by + " lets " + embers[e.key].name + " out \xB7 " + embers[e.key].act;
-      case "chorus":
-        return "Every ember at once";
-      case "phase":
-        if (s.enemy.phases[e.phase - 1].say) return s.enemy.phases[e.phase - 1].say;
-        return "Phase " + e.phase + (e.barrier ? " \xB7 Barrier raised" : "");
-      case "shift":
-        return e.name + (e.refill ? " \xB7 ATB refill" : "");
-      case "stagger":
-        return "Stagger!";
-      case "drop":
-        return "Chain lost";
-      case "recover":
-        return s.enemy.name + " recovered";
-      default:
-        return e.type;
-    }
+  var prize = (kind) => {
+    const f = foes2[kind];
+    return Math.round(need(f.level) * (f.boss ? 1.4 : 0.5));
+  };
+  function spoils(save2, kind, team, luck = Math.random()) {
+    const f = foes2[kind];
+    const gains = save2.party.map((id) => {
+      const before2 = xpOf2(save2, id), from = levelOf(before2);
+      const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18));
+      save2.xp[id] = Math.min(total(CAP), before2 + Math.round(prize(kind) * share));
+      return { id, before: before2, after: save2.xp[id], from, to: levelOf(save2.xp[id]) };
+    });
+    const purse = Math.max(0, ...save2.party.map((id) => fighter2(save2, id).purse));
+    const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
+    const coins = depthCoins(Math.round(f.coins * (1 + purse)), depth);
+    save2.coins += coins;
+    const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null;
+    if (drop) save2.bag[drop] = (save2.bag[drop] ?? 0) + 1;
+    const loot = takeDrop(save2, { foeLevel: f.level, depth, boss: !!f.boss, luck });
+    save2.seen[kind] = (save2.seen[kind] ?? 0) + 1;
+    keepHp(save2, team);
+    for (const g of gains) if (g.to > g.from) save2.hp[g.id] = Math.min(fighter2(save2, g.id).max, save2.hp[g.id] + Math.round(fighter2(save2, g.id).max * 0.3));
+    return { gains, coins, drop, loot };
   }
-  function openPanel(title2, html) {
-    resume = mode === "live";
-    if (resume) play2();
-    $("title").textContent = title2;
-    $("body").innerHTML = html;
-    dialog.showModal();
+  function takeDrop(save2, { foeLevel: foeLevel2, depth, boss: boss2, luck }) {
+    if ((save2.loot?.length ?? 0) >= BAG) return null;
+    const seq = save2.lootSeq ?? 1;
+    save2.lootSeq = seq + 1;
+    const seed = seq * 997 + Math.floor((luck ?? Math.random()) * 1e6) + foeLevel2 * 13 + depth * 17 >>> 0;
+    const item = rollDrop({ seed, id: `loot-${seq}`, foeLevel: foeLevel2, depth, boss: boss2 });
+    if (!item) return null;
+    save2.loot.push(item);
+    return item;
   }
-  dialog.onclose = () => {
-    if (resume && mode === "paused" && !document.hidden) play2();
-  };
-  $("close").onclick = () => dialog.close();
-  $("help").onclick = () => openPanel(
-    "Field guide",
-    `
-  <p>Choose a formation with <b>1\u20136</b> or tap it. Party members act automatically when all their blue ATB slots fill. <b>Q</b> spends whole slots early for anyone charging. <b>Space</b> pauses.</p>
-  <p>The <b>gold bar</b> tracks your chain. The <b>blue bar</b> drains every second. When it runs out your chain drops back to 100%. Each COM strike adds 2.5 seconds. Each RAV spark adds 8 percentage points but barely any time.</p>
-  <p>Start with COM + two RAV. Once the blue bar fills, switch to three RAV. Reach ${s.enemy.threshold}% before the hold timer runs out. Stagger freezes the incoming attack for ${s.enemy.stagger}s. Switch to three COM, then brace for the resumed attack.</p>
-  <p>During the final ${rules.sentryWindow}s of a <b>marked attack</b>, shown in red, press <b>G</b> or tap <b>Sentry</b>. You shift to a formation with a living Sentinel who takes a reduced hit for everyone. Switching again drops the shield. A normal SEN still reduces damage without intercepting. You lose if everyone falls or the clock reaches zero.</p>
-  ${s.favorOn ? `<p><b>Focus</b> \xB7 Tap a party card or press <b>F</b>. The next Synergist cast gives that person <b>Favor</b>: 50% more damage for ${rules.favorTime}s. LEAD marks whoever has dealt the most.</p>` : ""}
-  ${s.breakOn ? "<p><b>Break</b> \xB7 Press <b>E</b> to spend an unfinished chain as one heavy blow. It needs a living Commando and passes armor and mirrors. A full stagger is worth more, so Break the chains you are about to lose.</p>" : ""}
-  ${s.road ? `<p><b>Road \xB7 ${s.road.text}</b> ${s.road.how} The boss cannot fall until this is done.</p>` : ""}
-  <p>Shifting takes ${rules.shiftDelay}s and locks further shifts for ${rules.shiftLock}s. Changing roles cancels queued actions but keeps unspent slots. Your first battle shift refills all gauges, then a refill is available every ${rules.refresh}s.</p>
-  ${Object.entries(roles).map(([r, v]) => `<p>${tag(r)} <strong>${v.name}</strong> \xB7 ${v.tip}</p>`).join("")}
-  ${s.embers?.length ? "<p><b>Embers</b> \xB7 Let each one out once a fight with <b>Z X C V B N</b> or by tapping it. When three have been spent, <b>T</b> sings them together as the <b>Chorus</b>.</p>" : ""}
-  <p><b>Music</b> \xB7 Cinder Rush, an instrumental created with Google Lyria. Toggle with <b>M</b>.</p>
-  <p>Try Disrupt for one volley. Buffs and debuffs last ${rules.duration}s across shifts. Some bosses raise a Barrier at half HP. Open Status to pause and inspect all active effects.</p>
-  ${Object.values(statuses).map((v) => `<p><b>${v.name}</b> \xB7 ${v.tip}</p>`).join("")}`
-  );
-  $("log").onclick = () => openPanel(
-    "Combat log",
-    `<div id="loglist">${s.events.slice().reverse().map((e) => timer(e.time) + " &nbsp; " + describe(e)).join("<br>") || "No actions yet."}</div>`
-  );
-  $("edit").onclick = () => {
-    if (cfg.onEdit) return cfg.onEdit();
-    const editor = (d) => `<p>Choose one role per fighter. Use the field guide for role details.</p>
-    <div class="formrow"><span>Formation</span>${party.map((p) => "<span>" + p.name + "</span>").join("")}</div>
-    ${d.map(
-      (f) => `<div class="formrow"><span>${f.name}</span>${f.roles.map(
-        (role3, i) => `<select aria-label="${f.name} ${party[i].name}">${Object.keys(roles).map((r) => `<option ${role3 === r ? "selected" : ""}>${r}</option>`).join("")}</select>`
-      ).join("")}</div>`
-    ).join("")}
-    <div class="line"><button id="defaults">Restore defaults</button><button id="save">Use deck</button></div>`;
-    openPanel("Edit deck", editor(formations));
-    const inputs = [...dialog.querySelectorAll("select")];
-    const paint3 = () => inputs.forEach((el) => el.style.color = color(el.value));
-    inputs.forEach((el) => el.onchange = paint3);
-    paint3();
-    $("defaults").onclick = () => {
-      inputs.forEach(
-        (el, i) => el.value = deck[Math.floor(i / party.length)].roles[i % party.length]
-      );
-      paint3();
-    };
-    $("save").onclick = () => {
-      formations = deck.map((f, i) => ({
-        ...f,
-        roles: party.map((_, j) => inputs[i * party.length + j].value)
-      }));
-      try {
-        localStorage.setItem(key2, JSON.stringify(formations));
-      } catch {
-      }
-      dialog.close();
-      reset();
-    };
-  };
-  $("start").onclick = $("pause").onclick = play2;
-  $("sentry").onclick = () => {
-    if (mode === "live" && sentry(s)) render();
-  };
-  $("commit").onclick = fire;
-  $("speed").onclick = () => {
-    speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;
-    $("speed").textContent = speed + "\xD7";
-  };
-  $("skip").onclick = () => cfg.onWin(s);
-  $("break").onclick = smash;
-  $("back").onclick = () => cfg.onLeave(s);
-  $("leave").onclick = () => {
-    if (mode === "end" && s.result === "victory" && cfg.onWin) return cfg.onWin(s);
-    if (mode === "ready" || mode === "end" || mode === "lesson") return cfg.onLeave(s);
-    openPanel("Leave this fight?", `<p>The attempt ends. ${cfg.leaveNote ?? "Everything already cleared is kept."}</p><button id="confirm">Leave</button>`);
-    $("confirm").onclick = () => cfg.onLeave(s);
-  };
-  $("retry").onclick = () => {
-    if (chapter === "gate") {
-      if (mode === "lesson" && lesson?.exam) return beginBeat(0);
-      return beginBeat(beat);
-    }
-    if (mode === "end") return reset();
-    openPanel(
-      "Restart battle?",
-      '<p>This ends the current attempt and keeps your deck.</p><button id="confirm">Restart</button>'
-    );
-    $("confirm").onclick = () => {
-      resume = false;
-      dialog.close();
-      reset();
-    };
-  };
-  document.addEventListener("keydown", (ev) => {
-    if (mode === "idle" || !cfg || dialog.open || ev.repeat || ev.metaKey || ev.altKey || ev.ctrlKey) return;
-    if (ev.code === "Space") {
-      if (ev.target.closest?.("button") && !ev.target.closest("#start, #pause, .formation")) return;
-      ev.preventDefault();
-      play2();
-    } else if (/^[1-6]$/.test(ev.key)) choose2(+ev.key - 1);
-    else if (ev.code === "KeyQ" && mode === "live") fire();
-    else if (ev.code === "KeyE") smash();
-    else if (ev.code === "KeyF") cycle();
-    else if (ev.code === "KeyG") $("sentry").click();
-    else if (ev.code === "KeyT" && s.embers) light("all");
-    else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()));
-    else if (ev.code === "KeyM") $("music").click();
-    else if (ev.key === "?") $("help").click();
-  });
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden && mode === "live") play2();
-  });
-  function frame(now) {
-    if (now - last2 < 1e3 / 50) {
-      requestAnimationFrame(frame);
-      return;
-    }
-    const dt = Math.min(0.25, (now - last2) / 1e3);
-    last2 = now;
-    if (mode === "live" || mode === "ready" || mode === "lesson") {
-      visual += dt;
-      let changes = false;
-      if (mode === "live") {
-        acc += dt * speed;
-        while (acc >= STEP && !s.result && mode === "live") {
-          step(s);
-          acc -= STEP;
-          changes = true;
-          if (chapter === "gate") {
-            const card = beatStatus(beat, s, flags);
-            if (card.done || card.failed) break;
-          }
-        }
-      }
-      const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen);
-      seen = s.serial;
-      const wind = mode === "live" && s.foe.move.danger && !s.foe.stagger ? s.foe.index : null;
-      if (wind !== null && wind !== warned) play("danger");
-      warned = wind;
-      for (const e of news) {
-        hear(e);
-        if (e.type === "stagger") pop("Stagger!");
-        if (e.type === "hit" && e.big && !e.quiet) pop("Break!");
-        if (e.type === "block") pop("Blocked!");
-        if (e.type === "road") pop("The road is open");
-        if (chapter === "gate" && beat === 0 && e.type === "hit") {
-          if (flags.armedEarly) flags.earlyHit = true;
-          else flags.auto = true;
-        }
-        if (["shift", "phase", "drop", "recover", "dispel", "sealed", "ember", "chorus"].includes(e.type)) {
-          notice = visual + (e.type === "sealed" || e.type === "phase" && s.enemy.phases[e.phase - 1].say ? 2.4 : e.type === "ember" ? 1.3 : 0.85);
-          $("message").textContent = describe(e);
-        }
-      }
-      if (chapter === "gate" && flags.armedEarly && s.team.every((p) => !p.queued))
-        flags.armedEarly = false;
-      if (chapter === "gate" && mode === "live") {
-        const card = beatStatus(beat, s, flags);
-        if (card.done || card.failed) hold(card);
-      } else if (mode === "live" && s.result) {
-        mode = "end";
-        $("pop").replaceChildren();
-        music(false);
-        changes = true;
-      }
-      if (changes || mode === "lesson") render();
-      draw(s, visual, news);
-    }
-    requestAnimationFrame(frame);
+  function keepHp(save2, team) {
+    for (const p of team) save2.hp[nameToId(p.name)] = Math.max(Math.ceil(p.max * 0.1), p.hp);
   }
-  requestAnimationFrame(frame);
-
-  // src/novel.js
-  var VIEW = [300, 128];
-  var still2 = matchMedia("(prefers-reduced-motion: reduce)");
-  var person2 = (id) => cast[id] ?? players[id];
-  var names = Object.keys({ ...cast, ...players });
-  var esc = (s2) => s2.replaceAll("<", "&lt;");
-  var novelHtml = (tale, kicker) => `<div class="scene ${tale.mood}">
-    <canvas width="${VIEW[0]}" height="${VIEW[1]}" role="img" aria-label="${tale.title}"></canvas><div class="lens"></div><div class="cry" aria-hidden="true"></div></div>
-  <button class="skip" data-do="skip">Skip scene</button>
-  <div class="words"><div class="who" hidden></div>
-    <div class="talk"><b class="name"></b><p aria-live="polite"></p><div class="options"></div>
-    <button class="main next" data-do="next" data-first>Next</button></div></div>
-  <div class="card"><small class="kicker">${kicker}</small><h2>${letter(tale.title, "heading")}</h2>
-    ${tale.quote ? `<blockquote>${tale.quote[0].replaceAll(" / ", "<br>")}<cite>${tale.quote[1]}</cite></blockquote>` : ""}</div>`;
-  function perform(root, tale, options2) {
-    const $2 = (q) => root.querySelector(q);
-    const canvas = $2("canvas"), scene = $2(".scene"), words = $2(".talk p");
-    const world = document.createElement("canvas");
-    world.width = W;
-    world.height = H;
-    const back = document.createElement("canvas");
-    back.width = W;
-    back.height = H;
-    use(back.getContext("2d"));
-    scenery(tale.place);
-    const actors = {};
-    const enter2 = (stage2) => {
-      for (const [id, [x, face]] of Object.entries(stage2)) actors[id] = { x, to: x, face, down: 0 };
-    };
-    enter2(tale.stage);
-    const steps = [...tale.script];
-    let fx = tale.fx, mood = tale.mood, speaker = null, line = null, shown = 0, choosing = false, started2 = false, over = false, voice = null;
-    const middle = () => {
-      const xs = Object.values(actors).map((a) => a.x);
-      return (Math.min(...xs) + Math.max(...xs)) / 2;
-    };
-    let camera = middle(), last3 = performance.now(), time = 0;
-    function stage(step3) {
-      if (step3.stage) enter2(step3.stage);
-      for (const [id, x] of Object.entries(step3.at ?? {})) actors[id].to = x;
-      if (step3.fall) actors[step3.fall].down = 0.01;
-      if ("fx" in step3) fx = step3.fx;
-      if (step3.mood) {
-        scene.className = "scene " + (mood = step3.mood);
-      }
-      if (step3.sound) play(step3.sound);
-    }
-    function hush() {
-      voice?.pause();
-      voice = null;
-      options2.duck(false);
-    }
-    function say2([who, text]) {
-      hush();
-      speaker = actors[who] ? who : null;
-      line = text;
-      shown = still2.matches ? text.length : 0;
-      words.textContent = text.slice(0, shown);
-      const seen2 = !!speaker;
-      const cry = seen2 && shout(text);
-      $2(".cry").innerHTML = cry ? letter(cry) : "";
-      root.classList.toggle("ghost", seen2 && !!person2(who).shade);
-      root.classList.toggle("narration", !seen2);
-      $2(".name").textContent = seen2 ? person2(who).name : "";
-      $2(".name").style.color = "";
-      const frame3 = $2(".who");
-      frame3.hidden = !seen2;
-      if (seen2 && frame3.dataset.id !== who) {
-        frame3.dataset.id = who;
-        frame3.replaceChildren();
-        const painted = cast[who] ? who + (options2.bright ? "-bright" : "-dark") : person2(who).shade ? who : null;
-        if (painted) {
-          const img = new Image();
-          img.src = options2.art(painted);
-          img.alt = "";
-          img.className = ["io-dark", "nia-dark"].includes(painted) ? "far" : "";
-          frame3.append(img);
-        } else {
-          const small = document.createElement("canvas");
-          small.width = small.height = 36;
-          frame3.append(small);
-          portrait(small, 0, person2(who));
-        }
-      }
-      if (options2.voiced && who === "virgil" && settings.voice) {
-        const id = takeId(who, text);
-        voice = new Audio(window.SHIFTLINE_VOICE?.[id] ?? "voice/" + id + ".mp3");
-        voice.volume = settings.voice / 100;
-        voice.onended = () => options2.duck(false);
-        options2.duck(true);
-        voice.play().catch(() => options2.duck(false));
+  var nameToId = (name) => people.find((id) => cast[id].name === name);
+  function rest(save2) {
+    for (const id of save2.party) save2.hp[id] = fighter2(save2, id).max;
+    save2.grace = graceMax(save2);
+    save2.beaten = {};
+  }
+  function use2(save2, item, id) {
+    if (!save2.bag[item]) return false;
+    const all = save2.party.map((k) => fighter2(save2, k));
+    if (item === "broth") {
+      if (all.every((p) => p.now >= p.max)) return false;
+      all.forEach((p) => save2.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max / 2)));
+    } else if (item === "candle") {
+      const p = all.find((q) => q.id === id);
+      if (!p || p.now >= p.max) return false;
+      save2.hp[id] = p.max;
+    } else if (item === "tonic") {
+      if (save2.grace >= graceMax(save2)) return false;
+      save2.grace = graceMax(save2);
+    } else return false;
+    if (!--save2.bag[item]) delete save2.bag[item];
+    return true;
+  }
+  var MEND = 3;
+  function mend(save2) {
+    const all = save2.party.map((k) => fighter2(save2, k));
+    if (save2.grace < MEND || all.every((p) => p.now >= p.max)) return false;
+    save2.grace -= MEND;
+    all.forEach((p) => save2.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max * 0.3)));
+    return true;
+  }
+  var canWear = (id, k) => !gear[k].who || gear[k].who === id;
+  function wear(save2, id, slot, k) {
+    if (k && (!save2.trunk[k] || gear[k].slot !== slot || !canWear(id, k))) return false;
+    const old = save2.worn[id][slot];
+    if (!k && slot === "hand") return false;
+    if (old) save2.trunk[old] = (save2.trunk[old] ?? 0) + 1;
+    if (k && !--save2.trunk[k]) delete save2.trunk[k];
+    save2.worn[id][slot] = k;
+    const p = fighter2(save2, id);
+    if (save2.hp[id] != null) save2.hp[id] = Math.min(p.max, save2.hp[id]);
+    return true;
+  }
+  var priceOf = (k) => (items[k] ?? gear[k]).price ?? 0;
+  var worthOf = (k) => Math.round((priceOf(k) || (gear[k] ? 120 : 0)) * 0.4);
+  function buy(save2, k) {
+    const price = priceOf(k);
+    if (!price || save2.coins < price) return false;
+    save2.coins -= price;
+    give(save2, k);
+    return true;
+  }
+  function sell(save2, k) {
+    if (!save2.trunk[k]) return false;
+    if (!--save2.trunk[k]) delete save2.trunk[k];
+    save2.coins += worthOf(k);
+    return true;
+  }
+  function wearLoot2(save2, id, slot, itemId) {
+    if (!people.includes(id) || !Object.hasOwn({ weapon: 1, armor: 1, relic: 1 }, slot)) return false;
+    save2.wornLoot[id] ??= { weapon: null, armor: null, relic: null };
+    if (itemId) {
+      const item = save2.loot.find((x) => x.id === itemId);
+      if (!item || item.slot !== slot) return false;
+      for (const who of people) {
+        if (save2.wornLoot[who]?.[slot] === itemId) save2.wornLoot[who][slot] = null;
       }
     }
-    function ask2(list) {
-      choosing = true;
-      $2(".next").hidden = true;
-      const holder = $2(".options");
-      holder.innerHTML = list.map((o, i) => `<button data-pick="${i}" class="${o.why ? "locked" : "open"}">${esc(o.text)}<small></small></button>`).join("");
-      const buttons = [...holder.children];
-      buttons.forEach((el, i) => {
-        el.onclick = (ev) => {
-          ev.stopPropagation();
-          const o = list[i];
-          if (o.why) {
-            play("parry");
-            el.classList.add("tried");
-            el.setAttribute("aria-disabled", "true");
-            el.querySelector("small").textContent = o.why;
-            (buttons.slice(i + 1).find((b2) => !b2.classList.contains("tried")) ?? buttons.find((b2) => b2.classList.contains("open")))?.focus();
-            return;
-          }
-          play("ui");
-          if (o.vow) options2.onVow(o.vow);
-          steps.unshift(...o.then);
-          choosing = false;
-          holder.replaceChildren();
-          $2(".next").hidden = false;
-          $2(".next").focus({ preventScroll: true });
-          next();
-        };
-      });
-      buttons[0].focus({ preventScroll: true });
+    save2.wornLoot[id][slot] = itemId || null;
+    const p = fighter2(save2, id);
+    if (save2.hp[id] != null) save2.hp[id] = Math.min(p.max, save2.hp[id]);
+    return true;
+  }
+  function salvageLoot2(save2, itemId) {
+    const i = save2.loot.findIndex((x) => x.id === itemId);
+    if (i < 0) return false;
+    const item = save2.loot[i];
+    for (const who of people) {
+      for (const slot of ["weapon", "armor", "relic"]) if (save2.wornLoot[who]?.[slot] === itemId) save2.wornLoot[who][slot] = null;
     }
-    function end() {
-      if (over) return;
-      over = true;
-      hush();
-      options2.onEnd();
+    save2.loot.splice(i, 1);
+    save2.shards = (save2.shards ?? 0) + salvageValue(item);
+    return true;
+  }
+  function pay(save2, cost) {
+    if ((save2.coins ?? 0) < cost.coins || (save2.shards ?? 0) < cost.shards) return false;
+    save2.coins -= cost.coins;
+    save2.shards -= cost.shards;
+    return true;
+  }
+  function rerollLoot2(save2, itemId, seed = Date.now()) {
+    const i = save2.loot.findIndex((x) => x.id === itemId);
+    if (i < 0) return false;
+    const cost = rerollCost(save2.loot[i]);
+    if (!pay(save2, cost)) return false;
+    save2.loot[i] = rerollItem(save2.loot[i], seed);
+    return true;
+  }
+  function upgradeLoot2(save2, itemId, seed = Date.now()) {
+    const i = save2.loot.findIndex((x) => x.id === itemId);
+    if (i < 0) return false;
+    const next = upgradeItem(save2.loot[i], seed);
+    if (!next) return false;
+    const cost = upgradeCost(save2.loot[i]);
+    if (!pay(save2, cost)) return false;
+    save2.loot[i] = next;
+    return true;
+  }
+  function spendSpec2(save2, id, nodeId) {
+    if (!people.includes(id) && !save2.specs?.[id]) return false;
+    save2.specs[id] = validTaken(id, save2.specs[id] ?? []);
+    if (!canTake(id, nodeId, save2.specs[id], levelIn(save2, id))) return false;
+    save2.specs[id] = takeNode(id, nodeId, save2.specs[id], levelIn(save2, id));
+    return true;
+  }
+  function resetSpecs2(save2, id) {
+    if (!save2.specs?.[id] && !people.includes(id)) return false;
+    save2.specs[id] = [];
+    return true;
+  }
+  function socketEmber(save2, id, key2) {
+    if (!people.includes(id)) return false;
+    if (key2 && save2.embers[key2] !== id) return false;
+    save2.sockets[id] = key2 || null;
+    return true;
+  }
+  function setDepth2(save2, depth) {
+    if (!DEPTHS.includes(depth)) return false;
+    save2.depth = depth;
+    return true;
+  }
+  function give(save2, k, n = 1) {
+    if (embers[k]) {
+      save2.embers[k] ??= save2.party.reduce((a, b2) => carried(save2, b2).length < carried(save2, a).length ? b2 : a);
+    } else if (gear[k]) save2.trunk[k] = (save2.trunk[k] ?? 0) + n;
+    else save2.bag[k] = (save2.bag[k] ?? 0) + n;
+  }
+  function join(save2, id) {
+    if (save2.party.includes(id)) return;
+    save2.party.push(id);
+    save2.xp[id] = Math.max(xpOf2(save2, id), Math.round(xpOf2(save2, "ash") * 0.92));
+    save2.hp[id] = fighter2(save2, id).max;
+  }
+  function restore2(text, maps2 = null) {
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
     }
-    function next() {
-      if (over || choosing) return;
-      if (!started2) {
-        started2 = true;
-        $2(".card").classList.add("gone");
-      }
-      if (line && shown < line.length) {
-        shown = line.length;
-        words.textContent = line;
-        return;
-      }
-      while (steps.length) {
-        const step3 = steps.shift();
-        if (Array.isArray(step3)) return say2(step3);
-        if (step3.choose) return ask2(step3.choose);
-        stage(step3);
-      }
-      end();
+    if (!raw || raw.v !== 1) return null;
+    const save2 = fresh2();
+    const obj = (x) => x && typeof x === "object" && !Array.isArray(x) ? x : {};
+    const num2 = (x, a, b2) => Number.isFinite(x) ? Math.max(a, Math.min(b2, x)) : null;
+    if (Array.isArray(raw.party)) {
+      const party3 = people.filter((id) => raw.party.includes(id));
+      if (party3.includes("ash")) save2.party = party3;
     }
-    function frame2(now) {
-      if (over || !canvas.isConnected) return hush();
-      requestAnimationFrame(frame2);
-      if (now - last3 < 1e3 / 40) return;
-      const dt = Math.min(0.1, (now - last3) / 1e3);
-      last3 = now;
-      time += dt;
-      if (started2 && line && shown < line.length) {
-        shown = Math.min(line.length, shown + dt * 48);
-        words.textContent = line.slice(0, Math.floor(shown));
+    for (const id of people) {
+      const xp = num2(raw.xp?.[id], 0, total(CAP));
+      if (xp != null) save2.xp[id] = Math.round(xp);
+      for (const slot of ["hand", "coat", "charm"]) {
+        const k = raw.worn?.[id]?.[slot];
+        if (Object.hasOwn(gear, k ?? "") && gear[k].slot === slot && canWear(id, k)) save2.worn[id][slot] = k;
       }
-      const focus2 = speaker ? actors[speaker].x * 0.65 + middle() * 0.35 : middle();
-      camera += (focus2 - camera) * Math.min(1, dt * 2.2);
-      use(world.getContext("2d"));
-      c.drawImage(back, 0, 0);
-      if (mood === "fire")
-        for (const [x, y] of [[215, 121], [262, 126], [318, 119]])
-          for (let j = -2; j <= 2; j++) {
-            const h = 13 + Math.sin(time * 9 + j * 2 + x) * 5 - Math.abs(j) * 3;
-            poly(j % 2 ? "#ffd76a" : "#ff7a35", x + j * 5 - 4, y, x + j * 5, y - h, x + j * 5 + 4, y);
-          }
-      const order2 = Object.entries(actors).sort(([, a], [, b2]) => a.down - b2.down);
-      order2.forEach(([id, a]) => {
-        const p = person2(id), gap = a.to - a.x, walking = Math.abs(gap) > 1;
-        if (walking) a.x += Math.sign(gap) * Math.min(Math.abs(gap), dt * 75);
-        if (a.down) a.down = Math.min(1, a.down + dt * 2.5);
-        const y = 172 + names.indexOf(id) % 3 * 4;
-        c.save();
-        c.translate(Math.round(a.x), y);
-        if (p.shade) {
-          const glow = c.createRadialGradient(0, -16, 2, 0, -16, 34);
-          glow.addColorStop(0, "#a9dcff66");
-          glow.addColorStop(1, "#a9dcff00");
-          box(-34, -50, 68, 68, glow);
-          c.globalAlpha = 0.8 + Math.sin(time * 2) * 0.08;
-        } else box(-13, -1, 26, 3, "#100e2188");
-        if (a.down) c.rotate(-Math.PI / 2 * a.down);
-        if ((walking ? Math.sign(gap) : a.face) < 0) c.scale(-1, 1);
-        if (walking) c.translate(0, -Math.abs(Math.round(Math.sin(time * 12) * 2)));
-        hero(p, names.indexOf(id) % 3, a.down ? 0 : time * (id === speaker ? 1.6 : 0.7));
-        c.restore();
-        if (id === speaker && !a.down) {
-          const top = y - 47 + Math.round(Math.sin(time * 5));
-          poly("#ffe9a8", a.x - 4, top, a.x + 4, top, a.x, top + 5);
-        }
-      });
-      if (fx === "rain")
-        for (let i = 0; i < 90; i++) {
-          const x = (i * 97 + time * -70) % W, y = (i * 53 + time * 330) % H;
-          ray(x < 0 ? x + W : x, y, (x < 0 ? x + W : x) - 3, y + 8, 1, "#d5e8ef77");
-        }
-      else
-        for (let i = 0; i < 26; i++) {
-          const y = 196 - (i * 23 + time * (mood === "fire" ? 26 : 7)) % 120;
-          box((i * 131 + time * 6) % W, y, 1, 1, mood === "fire" ? "#ff9a4a" : mood === "gray" ? "#cfe6ff" : "#ffe2a8");
-        }
-      const left = Math.round(Math.max(0, Math.min(W - VIEW[0], camera - VIEW[0] / 2)));
-      if (speaker)
-        $2(".cry").style.left = Math.max(20, Math.min(80, (actors[speaker].x - left) / VIEW[0] * 100)) + "%";
-      canvas.getContext("2d").drawImage(world, left, H - VIEW[1], ...VIEW, 0, 0, ...VIEW);
+      for (const [n, pick2] of Object.entries(obj(raw.vows?.[id]))) if (vows2[id][n]?.[pick2]) save2.vows[id][n] = pick2;
     }
-    requestAnimationFrame(frame2);
-    return { next, skip: end, stop: () => (over = true, hush()) };
+    const counts = (from, table) => Object.fromEntries(Object.entries(obj(from)).filter(([k, n]) => Object.hasOwn(table, k) && Number.isInteger(n) && n > 0 && n < 1e3));
+    if (raw.bag) save2.bag = counts(raw.bag, items);
+    save2.trunk = counts(raw.trunk, gear);
+    save2.seen = counts(raw.seen, foes2);
+    for (const k of Object.keys(embers)) if (save2.party.includes(raw.embers?.[k])) save2.embers[k] = raw.embers[k];
+    for (const [k, v] of Object.entries(obj(raw.flags))) if (v === true || Number.isFinite(v)) save2.flags[k] = v;
+    for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save2.beaten[k] = true;
+    for (const [k, d] of Object.entries(obj(raw.decks))) if (k.split("-").every((id) => people.includes(id)) && fits(d, k.split("-"))) save2.decks[k] = d;
+    save2.coins = Math.round(num2(raw.coins, 0, 99999) ?? 20);
+    save2.shards = Math.round(num2(raw.shards, 0, 9999) ?? 0);
+    save2.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0;
+    save2.lootSeq = Math.round(num2(raw.lootSeq, 1, 1e6) ?? 1);
+    save2.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : [];
+    const ids = new Set(save2.loot.map((x) => x.id));
+    for (const id of people) {
+      save2.specs[id] = validTaken(id, raw.specs?.[id]);
+      const worn = obj(raw.wornLoot?.[id]);
+      for (const slot of ["weapon", "armor", "relic"]) {
+        const itemId = worn[slot];
+        const item = save2.loot.find((x) => x.id === itemId);
+        save2.wornLoot[id][slot] = item && item.slot === slot && ids.has(itemId) ? itemId : null;
+      }
+      const socket = raw.sockets?.[id];
+      save2.sockets[id] = typeof socket === "string" && Object.hasOwn(embers, socket) && save2.embers[socket] === id ? socket : null;
+    }
+    save2.grace = Math.round(num2(raw.grace, 0, graceMax(save2)) ?? 12);
+    save2.time = num2(raw.time, 0, 1e8) ?? 0;
+    if (Object.hasOwn(levels, raw.level ?? "")) save2.level = raw.level;
+    const place = (map2, at2) => (!maps2 || maps2[map2]) && Array.isArray(at2) && at2.length === 2 && at2.every(Number.isInteger);
+    if (place(raw.map, raw.at)) Object.assign(save2, { map: raw.map, at: raw.at, face: ["up", "down", "left", "right"].includes(raw.face) ? raw.face : "down" });
+    if (raw.lamp && place(raw.lamp.map, raw.lamp.at)) save2.lamp = { map: raw.lamp.map, at: raw.lamp.at };
+    for (const id of save2.party) {
+      const hp = num2(raw.hp?.[id], 1, 1e6);
+      if (hp != null) save2.hp[id] = Math.min(fighter2(save2, id).max, Math.round(hp));
+    }
+    return save2;
   }
 
   // src/world/maps.js
@@ -9976,6 +9559,1106 @@ main.retro #tip {
     }
   };
 
+  // src/playtest.js
+  var REAL_CLIMB_KEY = "shiftline-climb-v1";
+  var REAL_WORLD_KEY = "shiftline-world-v1";
+  var PLAYTEST_CLIMB_KEY = "shiftline-playtest-climb-v1";
+  var PLAYTEST_WORLD_KEY = "shiftline-playtest-world-v1";
+  var PLAYTEST_DECK_KEY = "shiftline-playtest-deck-v1";
+  var REAL_DECK_KEY = "shiftline-deck-v1";
+  var PRESETS = {
+    baseline: { name: "Baseline", tip: "Level-matched, starter kit, no specs spent." },
+    matched: { name: "Level-Matched", tip: "Sensible specs, rolled gear, embers, coins and shards." },
+    mythic: { name: "Decked Out", tip: "Mythic affixes, extra purse, every spec point left free." }
+  };
+  var DIFFICULTIES = ["gentle", "standard", "harsh"];
+  var playtestOn = false;
+  var isPlaytest = () => playtestOn;
+  function beginPlaytest() {
+    playtestOn = true;
+  }
+  function endPlaytest() {
+    playtestOn = false;
+  }
+  var climbSaveKey = () => playtestOn ? PLAYTEST_CLIMB_KEY : REAL_CLIMB_KEY;
+  var worldSaveKey = () => playtestOn ? PLAYTEST_WORLD_KEY : REAL_WORLD_KEY;
+  var deckSaveKey = () => playtestOn ? PLAYTEST_DECK_KEY : REAL_DECK_KEY;
+  var clampLevel = (n) => Math.max(1, Math.min(CAP, Math.round(Number(n) || 1)));
+  var clampDepth = (n) => DEPTHS.includes(+n) ? +n : 0;
+  var clampDiff = (k) => DIFFICULTIES.includes(k) ? k : "standard";
+  function climbCheckpoints() {
+    const list = [];
+    stops.forEach((stop, s2) => {
+      stop.nodes.forEach((node, n) => {
+        if (node.type !== "gate" && !node.enemy) return;
+        list.push({
+          id: stop.key === "warden" ? "climb:trial" : stop.key === "gate" ? "climb:gate" : `climb:${stop.key}:${n}`,
+          mode: "climb",
+          group: stop.name,
+          label: node.title,
+          s: s2,
+          n,
+          trial: stop.key === "warden",
+          level: node.type === "gate" ? 1 : levelAt(s2, n)
+        });
+      });
+    });
+    return list;
+  }
+  var journeySpot = (map2, spot) => {
+    const place = maps[map2];
+    const at2 = place.spots[spot] ?? place.spots.start ?? Object.values(place.spots)[0];
+    return { map: map2, at: [at2[0], at2[1]], face: at2[2] ?? "down" };
+  };
+  function journeyCheckpoints() {
+    return [
+      { id: "journey:shore", mode: "journey", group: "Shore", label: "The Salt Shore", ...journeySpot("shore", "start"), level: 1, stage: "shore" },
+      { id: "journey:saltfoot", mode: "journey", group: "Saltfoot", label: "Saltfoot", ...journeySpot("town", "plaza"), level: 2, stage: "town" },
+      { id: "journey:mouth", mode: "journey", group: "Cistern", label: "The Mouth", ...journeySpot("mouth", "south"), level: 3, stage: "io" },
+      { id: "journey:pillars", mode: "journey", group: "Cistern", label: "Hall of Pillars", ...journeySpot("pillars", "south"), level: 4, stage: "io" },
+      { id: "journey:sluice", mode: "journey", group: "Cistern", label: "The Sluice", ...journeySpot("sluice", "south"), level: 4, stage: "io" },
+      { id: "journey:cell", mode: "journey", group: "Cistern", label: "The Long Cell", ...journeySpot("cell", "south"), level: 5, stage: "cal" },
+      { id: "journey:breath", mode: "journey", group: "Cistern", label: "The Breathing Floor", ...journeySpot("breath", "south"), level: 5, stage: "cal" },
+      { id: "journey:garden", mode: "journey", group: "Cistern", label: "The Root Garden", ...journeySpot("garden", "south"), level: 6, stage: "cal" },
+      { id: "journey:matron", mode: "journey", group: "Boss", label: "Silt Matron", ...journeySpot("garden", "south"), level: foes2.matron.level, stage: "cal" },
+      { id: "journey:stairwell", mode: "journey", group: "Cistern", label: "The Bell Stair", ...journeySpot("stairwell", "south"), level: 7, stage: "shrine" },
+      { id: "journey:ram", mode: "journey", group: "Boss", label: "The Old Ram", ...journeySpot("road", "west"), level: foes2.ram.level, stage: "cal" },
+      { id: "journey:hermit", mode: "journey", group: "Boss", label: "Tolling Hermit", ...journeySpot("bell", "south"), level: foes2.hermit.level, stage: "shrine" }
+    ];
+  }
+  var checkpoints = () => [...climbCheckpoints(), ...journeyCheckpoints()];
+  var checkpointOf = (id) => checkpoints().find((c3) => c3.id === id) ?? null;
+  function sensibleSpecs(id, level) {
+    const taken = [];
+    const orderNodes = ["virtue", "feat", "sin"].flatMap((branch) => TREES[id].nodes.filter((n) => n.branch === branch));
+    let moved = true;
+    while (moved) {
+      moved = false;
+      for (const node of orderNodes) {
+        if (!canTake(id, node.id, taken, level)) continue;
+        taken.push(...takeNode(id, node.id, taken, level).slice(taken.length));
+        moved = true;
+        break;
+      }
+    }
+    return taken;
+  }
+  function kit(ids, level, rarity, seed0) {
+    const loot = [];
+    const wornLoot = emptyWornLoot(ids);
+    let seq = 1;
+    for (const id of ids) {
+      for (const slot of ["weapon", "armor", "relic"]) {
+        const item = rollItem({ seed: seed0 + seq * 17, id: `loot-${seq}`, slot, rarity, ilvl: level });
+        loot.push(item);
+        wornLoot[id][slot] = item.id;
+        seq++;
+      }
+    }
+    return { loot, wornLoot, lootSeq: seq };
+  }
+  function applyPreset(save2, ids, preset, level, seed0) {
+    save2.depth = clampDepth(save2.depth);
+    if (preset === "baseline") {
+      save2.specs = emptySpecs(ids);
+      save2.loot = [];
+      save2.wornLoot = emptyWornLoot(ids);
+      save2.sockets = emptySockets(ids);
+      return save2;
+    }
+    if (preset === "matched") {
+      save2.specs = Object.fromEntries(ids.map((id) => [id, sensibleSpecs(id, level)]));
+      Object.assign(save2, kit(ids, level, level >= 8 ? "rare" : "uncommon", seed0));
+      save2.coins = Math.max(save2.coins ?? 0, 80 + level * 18);
+      save2.shards = 4 + level;
+      return save2;
+    }
+    save2.specs = emptySpecs(ids);
+    Object.assign(save2, kit(ids, Math.min(CAP, level + 2), "mythic", seed0 + 90));
+    save2.coins = Math.max(save2.coins ?? 0, 400 + level * 30);
+    save2.shards = 20 + level * 2;
+    return save2;
+  }
+  function climbParty(save2, s2) {
+    const known = met(save2);
+    if (s2 <= 1) return field(save2, s2, Math.min(save2.at[1], stops[s2].nodes.length - 1)).ids;
+    if (s2 === 2) return ["ash", "io"];
+    const need2 = stops[s2].who;
+    const ids = known.slice(0, 3);
+    if (need2 && !ids.includes(need2)) ids[2] = need2;
+    return ids.slice(0, 3);
+  }
+  function makeClimbSave(checkpoint, opts = {}) {
+    const point = typeof checkpoint === "string" ? checkpointOf(checkpoint) : checkpoint;
+    if (!point || point.mode !== "climb") throw new Error("Unknown climb checkpoint");
+    const level = clampLevel(opts.level ?? point.level);
+    const save2 = fresh();
+    save2.at = [point.s, point.n];
+    save2.level = clampDiff(opts.difficulty);
+    save2.depth = clampDepth(opts.depth);
+    save2.party = climbParty({ ...save2, at: [point.s, point.n] }, point.s);
+    const known = met(save2);
+    for (const id of known) save2.xp[id] = total(level);
+    if (stops[point.s].who && point.n > 0) save2.told[stops[point.s].who] = true;
+    applyPreset(save2, order, opts.preset ?? "baseline", level, 1e3 + point.s * 20 + point.n);
+    return restore(JSON.stringify(save2));
+  }
+  var journeyFlags = {
+    shore: { arrived: true },
+    town: { arrived: true, "met-dov": true, pushed: true, "met-odile": true },
+    io: { arrived: true, "met-dov": true, pushed: true, "met-odile": true, io: true, "heard-odile": true, key: true },
+    cal: { arrived: true, "met-dov": true, pushed: true, "met-odile": true, io: true, "heard-odile": true, key: true, cal: true },
+    shrine: {
+      arrived: true,
+      "met-dov": true,
+      pushed: true,
+      "met-odile": true,
+      io: true,
+      "heard-odile": true,
+      key: true,
+      cal: true,
+      matron: true,
+      shrine: true,
+      "vine-garden": true,
+      "vine-stair": true,
+      pillars: true,
+      shortcut: true,
+      drained: true
+    }
+  };
+  function journeyParty(stage) {
+    if (stage === "shore" || stage === "town") return ["ash"];
+    if (stage === "io") return ["ash", "io"];
+    return ["ash", "io", "cal"];
+  }
+  function journeyGear(save2, stage, preset) {
+    if (preset === "baseline") return;
+    const wear2 = (id, slot, item) => {
+      save2.worn[id][slot] = item;
+    };
+    if (stage !== "shore") {
+      wear2("ash", "coat", "sail");
+      if (save2.party.includes("io")) wear2("io", "hand", "blank");
+    }
+    if (stage === "cal" || stage === "shrine") {
+      wear2("ash", "hand", "door");
+      wear2("io", "hand", "hymnal");
+      wear2("cal", "hand", "falchion");
+      wear2("ash", "coat", "quilt");
+    }
+  }
+  function journeyEmbers(save2, stage, preset) {
+    if (preset === "baseline" || stage === "shore") return;
+    save2.embers.cinder = "ash";
+    if (save2.party.includes("io")) save2.embers.dew = "io";
+    if (stage === "cal" || stage === "shrine") {
+      save2.embers.rime = "cal";
+      save2.embers.toll = "ash";
+    }
+    if (stage === "shrine") {
+      save2.embers.thistle = "io";
+      save2.embers.horn = "cal";
+    }
+  }
+  function makeJourneySave(checkpoint, opts = {}) {
+    const point = typeof checkpoint === "string" ? checkpointOf(checkpoint) : checkpoint;
+    if (!point || point.mode !== "journey") throw new Error("Unknown journey checkpoint");
+    const level = clampLevel(opts.level ?? point.level);
+    const save2 = fresh2();
+    const stage = point.stage;
+    save2.party = journeyParty(stage);
+    save2.flags = { ...journeyFlags[stage] };
+    save2.map = point.map;
+    save2.at = [...point.at];
+    save2.face = point.face;
+    save2.level = clampDiff(opts.difficulty);
+    save2.depth = clampDepth(opts.depth);
+    save2.bag = { broth: 2, candle: 1 };
+    if (stage !== "shore" && stage !== "town") save2.bag.key = 1;
+    for (const id of save2.party) {
+      save2.xp[id] = total(level);
+      save2.hp[id] = 1;
+    }
+    if (stage === "shrine") save2.grace = 18;
+    journeyGear(save2, stage, opts.preset ?? "baseline");
+    journeyEmbers(save2, stage, opts.preset ?? "baseline");
+    applyPreset(save2, people, opts.preset ?? "baseline", level, 2e3 + point.level * 11);
+    const ready2 = restore2(JSON.stringify(save2), maps);
+    for (const id of ready2.party) ready2.hp[id] = 99999;
+    return restore2(JSON.stringify(ready2), maps);
+  }
+  function makeSave(checkpoint, opts = {}) {
+    const point = typeof checkpoint === "string" ? checkpointOf(checkpoint) : checkpoint;
+    if (!point) throw new Error("Unknown checkpoint");
+    return point.mode === "climb" ? makeClimbSave(point, opts) : makeJourneySave(point, opts);
+  }
+  function parsePlaytestQuery(search = "") {
+    const q = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+    const raw = q.get("playtest");
+    if (!raw) return null;
+    const id = raw.includes(":") ? raw : raw.replaceAll(".", ":");
+    const point = checkpointOf(id) ?? checkpointOf(`climb:${id}`) ?? checkpointOf(`journey:${id}`);
+    if (!point) return null;
+    return {
+      id: point.id,
+      preset: PRESETS[q.get("preset")] ? q.get("preset") : "baseline",
+      level: q.has("level") ? clampLevel(q.get("level")) : point.level,
+      depth: clampDepth(q.get("depth") ?? 0),
+      difficulty: clampDiff(q.get("difficulty") ?? "standard")
+    };
+  }
+  function writeStore(storage, key2, value) {
+    try {
+      storage.setItem(key2, value);
+    } catch {
+    }
+  }
+
+  // src/ui.js
+  var $ = (id) => document.getElementById(id);
+  var music = soundtrack($("music"));
+  var dialog = document.querySelector("dialog");
+  var color = (r) => roles[r].color;
+  var tag = (r) => `<span class="role" title="${roles[r].name}" style="color:${color(r)}">${r}</span>`;
+  var timer = (n) => [Math.floor(n / 60), Math.floor(n % 60)].map((v) => String(v).padStart(2, "0")).join(":");
+  var count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
+  var num = (n) => n.toLocaleString("en-US");
+  var fill = (el, r) => {
+    el.style.width = Math.max(0, Math.min(100, r * 100)) + "%";
+  };
+  var draw = arena($("arena"));
+  $("stage").style.setProperty("--enemy-x", enemyX + "%");
+  function badges(el, timers, side) {
+    const entries = Object.entries(timers).filter(([, v]) => v > 0);
+    const label = entries.map(([k, v]) => k + Math.ceil(v)).join(" ");
+    if (el.dataset.label === label) return;
+    el.dataset.label = label;
+    el.innerHTML = entries.map(([k, v]) => {
+      const { name, tip } = statuses[k];
+      const good = side === "party" || k === "barrier";
+      return `<span class="${good ? "positive" : "negative"}" title="${tip}">${good ? "\u2191" : "\u2193"} ${name} ${Math.ceil(v)}s</span>`;
+    }).join("");
+  }
+  function statusPanel() {
+    const sections = [
+      ["Party buffs", s.buffs],
+      [s.enemy.name, { barrier: s.foe.barrier, ...s.foe.ailments }]
+    ];
+    const body = sections.map(([title2, timers]) => {
+      const active = Object.entries(timers).filter(([, v]) => v > 0);
+      return "<h3>" + title2 + "</h3>" + (active.length ? active.map(
+        ([k, v]) => `<p><b>${statuses[k].name} \xB7 ${v.toFixed(1)}s</b> ${statuses[k].tip}</p>`
+      ).join("") : "<p>No active effects.</p>");
+    }).join("");
+    const fighters = s.team.map(
+      (p) => `<p><b>${p.name}</b> ${tag(p.role)} ${roles[p.role].tip} ${p.jam ? "Jam \xB7 " + p.jam.toFixed(1) + "s. " + statuses.jam.tip : ""}</p>`
+    ).join("");
+    openPanel("Battle status", body + "<h3>Current roles</h3>" + fighters);
+  }
+  $("inspect").onclick = statusPanel;
+  var formations = deck;
+  try {
+    const stored = JSON.parse(localStorage.getItem(deckSaveKey()));
+    if (validDeck(stored)) formations = stored;
+  } catch {
+  }
+  var s;
+  var units = [];
+  var mode;
+  var cfg = null;
+  var chapter = "gate";
+  var beat = 0;
+  var flags = { armedEarly: false, auto: false, earlyHit: false };
+  var lesson = null;
+  var speed = 1;
+  var acc = 0;
+  var visual = 0;
+  var last2 = 0;
+  var seen = 0;
+  var notice = 0;
+  var warned = null;
+  var resume = false;
+  function mount(state) {
+    $("team").replaceChildren();
+    units = state.team.map((p, i) => {
+      const el = document.createElement("div");
+      el.className = "unit";
+      el.innerHTML = `<canvas width="36" height="36" class="face"></canvas>
+    <div><div class="line"><strong>${p.name}${p.level ? ` <small>Lv ${p.level}</small>` : ""}</strong><span class="role"></span><span class="status"></span><b></b></div>
+    <div class="bar"><i></i></div><div class="atb" style="grid-template-columns:repeat(${p.slots},1fr)">${'<div class="bar"><i></i></div>'.repeat(p.slots)}</div></div>`;
+      $("team").append(el);
+      portrait(el.querySelector("canvas"), i, p);
+      return {
+        el,
+        role: el.querySelector(".role"),
+        status: el.querySelector(".status"),
+        hp: el.querySelector("b"),
+        bars: el.querySelectorAll("i")
+      };
+    });
+    $("bossGauge").setAttribute("aria-valuemax", state.enemy.max);
+    $("enemy").textContent = state.enemy.name;
+    $("deck").replaceChildren();
+    state.deck.forEach((f, i) => {
+      const el = document.createElement("button");
+      el.className = "formation";
+      el.setAttribute("aria-label", i + 1 + " " + f.name + " " + f.roles.join(" "));
+      el.title = f.roles.map((r, j) => state.team[j].name + " \xB7 " + roles[r].name).join(" / ");
+      el.innerHTML = `<kbd>${i + 1}</kbd>${f.name}<div>${f.roles.map(tag).join("")}${state.schemaGauges ? '<small class="gauge"></small>' : ""}</div>`;
+      el.onclick = () => choose2(i);
+      $("deck").append(el);
+    });
+    units.forEach((u, i) => {
+      u.el.classList.toggle("pick", state.favorOn);
+      if (!state.favorOn) return;
+      u.el.tabIndex = 0;
+      u.el.setAttribute("role", "button");
+      u.el.onclick = () => choosePerson(i);
+      u.el.onkeydown = (ev) => {
+        if (ev.key === "Enter") choosePerson(i);
+      };
+    });
+    $("break").hidden = !state.breakOn;
+    $("embers").hidden = !state.embers?.length;
+    $("embers").innerHTML = (state.embers ?? []).map((e, i) => {
+      const m = embers[e.key];
+      return `<button data-i="${i}" style="--fire:${m.color}" title="${m.tip} Carried by ${state.team[e.who].name}."><i></i>${m.act}<kbd>${emberKeys[i]}</kbd></button>`;
+    }).join("") + (state.embers?.length >= 3 ? '<button data-i="all" style="--fire:#fff2c4" title="After three embers are spent: sing them all at once."><i></i>Chorus<kbd>T</kbd></button>' : "");
+    $("learned").innerHTML = (state.favorOn ? " &nbsp; <kbd>F</kbd> Focus" : "") + (state.breakOn ? " &nbsp; <kbd>E</kbd> Break" : "");
+    const names3 = state.team.map((p) => p.name);
+    $("arena").setAttribute(
+      "aria-label",
+      names3.join(", ") + (names3.length > 1 ? " face " : " faces ") + state.enemy.name
+    );
+  }
+  var emberKeys = "ZXCVBN";
+  $("embers").onclick = (ev) => {
+    const el = ev.target.closest("button");
+    if (el) light(el.dataset.i === "all" ? "all" : +el.dataset.i);
+  };
+  function light(i) {
+    if (mode !== "live") return;
+    if (i === "all" ? chorus(s) : kindle(s, i)) {
+      play(i === "all" ? "chorus" : "ember");
+      render();
+    }
+  }
+  function blankFlags() {
+    flags = { armedEarly: false, auto: false, earlyHit: false };
+  }
+  function beginBeat(index) {
+    chapter = "gate";
+    beat = index;
+    lesson = null;
+    blankFlags();
+    $("pop").replaceChildren();
+    s = setupBeat(index);
+    mode = "ready";
+    music(false, true);
+    seen = visual = notice = acc = 0;
+    mount(s);
+    draw(s, 0, [], true, cfg.scene);
+    render();
+  }
+  function openBattle(config) {
+    cfg = config;
+    chapter = cfg.kind === "gate" ? "gate" : "fight";
+    lesson = null;
+    document.title = "Shiftline \xB7 " + cfg.title;
+    document.querySelector("main").hidden = false;
+    document.querySelector("main").classList.toggle("retro", !!cfg.retro);
+    $("back").textContent = cfg.back;
+    $("edit").textContent = cfg.onEdit ? "Party" : "Edit deck";
+    $("edit").hidden = !!cfg.fixedDeck;
+    if (chapter === "gate") beginBeat(0);
+    else reset();
+    $("start").focus({ preventScroll: true });
+    if (cfg.auto) play2();
+  }
+  function closeBattle() {
+    mode = "idle";
+    if (dialog.open) {
+      resume = false;
+      dialog.close();
+    }
+    document.querySelector("main").hidden = true;
+  }
+  function pop(words) {
+    $("pop").innerHTML = letter(words);
+  }
+  var make = () => cfg.make ? cfg.make() : createBattle(formations);
+  function reset() {
+    $("pop").replaceChildren();
+    s = make();
+    mode = "ready";
+    music(false, true);
+    seen = visual = notice = acc = 0;
+    mount(s);
+    draw(s, 0, [], true, cfg.scene);
+    render();
+  }
+  function nextLesson() {
+    if (lesson?.failed) return beginBeat(beat);
+    if (lesson?.exam) return cfg.onWin(s);
+    if (beat >= beats.length - 1) {
+      lesson = { exam: true, title: closing.title, line: "The gate is behind you. There are seven terraces above it, and Io is somewhere on the first." };
+      mode = "lesson";
+      render();
+      return;
+    }
+    beginBeat(beat + 1);
+  }
+  function hold(card) {
+    mode = "lesson";
+    music(false);
+    lesson = card;
+    render();
+  }
+  function choose2(i) {
+    if (mode === "paused" || mode === "end" || mode === "lesson") return;
+    if (chapter === "gate" && mode !== "live") return;
+    if (shift(s, i)) render();
+  }
+  function choosePerson(i) {
+    if (mode !== "live" && mode !== "ready") return;
+    if (focus(s, i)) {
+      play("ui");
+      render();
+    }
+  }
+  function cycle() {
+    if (!s.favorOn) return;
+    const next = s.focus === null ? 0 : s.focus + 1;
+    choosePerson(next < s.team.length ? next : s.focus);
+  }
+  function smash() {
+    if (mode === "live" && breakChain(s)) render();
+  }
+  function fire() {
+    if (mode !== "live" || s.recovery > 0) return;
+    if (chapter === "gate" && beat === 0) {
+      const p = s.team.find((q) => q.hp && !q.queued && !q.delay && q.atb >= 1 && q.atb < q.slots);
+      if (p) flags.armedEarly = true;
+    }
+    if (commit(s)) render();
+  }
+  function play2() {
+    if (chapter === "gate" && mode === "lesson") return nextLesson();
+    if (mode === "end") return s.result === "victory" && cfg.onWin ? cfg.onWin(s) : reset();
+    mode = mode === "live" ? "paused" : "live";
+    music(mode === "live");
+    render();
+  }
+  function hint() {
+    const f = s.foe;
+    if (chapter === "gate") {
+      if (mode === "paused") return "Time stopped.";
+      if (mode === "lesson")
+        return lesson?.exam ? "Space opens the map." : lesson?.failed ? lesson.line : beat < beats.length - 1 ? beats[beat + 1].text : closing.text;
+      if (mode === "ready") return "Space starts this beat.";
+      return coach(beat, s, flags);
+    }
+    if (mode === "ready")
+      return "Shift roles in real time. Defeat " + s.enemy.name + " before the clock runs out.";
+    if (mode === "end")
+      return s.result === "victory" ? s.enemy.name + " is down." : s.result === "timeout" ? "Out of time. Attack during stagger to finish faster." : "Bring a Sentinel for marked attacks and a Medic to revive allies.";
+    if (mode === "paused") return "Time stopped. Open the field guide with ? for tactics.";
+    if (s.sentry !== null)
+      return s.team[s.sentry].name + " is shielding the party. Stay in formation until impact.";
+    const road = s.road && !s.road.done ? s.road : null;
+    if (road?.sealed && !f.move.danger) return road.how;
+    if (f.move.danger && f.stagger && f.stagger < 2)
+      return f.move.name + " will resume. Get a Sentinel ready!";
+    if (f.stagger && f.stagger < 2 && castTime(s) < 2)
+      return "Attack resumes soon. Shift to a Sentinel now!";
+    if (f.move.danger && !f.stagger) {
+      const opt = sentryOption(s);
+      if (!opt) return "No live Sentinel available. Heal up before impact!";
+      if (opt.ready) return "Tap Sentry or press G to intercept the blast!";
+      return castTime(s) > rules.sentryWindow ? "Sentry opens in the final 3 seconds. Prepare to block!" : "Shift locked. Get ready to block!";
+    }
+    if (f.move.toll) return "Collect takes one person outright. It cannot be blocked.";
+    if (road?.kind === "down" && s.team.some((p) => !p.hp))
+      return "Leave them. " + Math.ceil(road.need - road.value) + " seconds. No Medics yet.";
+    if (s.team.some((p) => !p.hp)) return "Ally down. A Medic can revive them.";
+    if (s.team.some((p) => p.hp / p.max < 0.38)) return "Low HP. Shift to Medics to recover.";
+    const ward = wardOf(s);
+    if (ward && !f.stagger && f.chain < 130 && s.time % 12 < 6)
+      return (ward.magic ?? 1) > (ward.physical ?? 1) ? "Steel barely marks it. Use sparks: Ravagers." : "Sparks barely touch it. Use steel: Commandos.";
+    if (f.barrier) return "Barrier halves damage. Bring in SAB to dispel it!";
+    if (road?.kind === "stay" && f.stagger)
+      return "Stay at the table. " + Math.max(0, road.need - road.value).toFixed(1) + " seconds.";
+    if (s.enemy.mirror && !f.stagger)
+      return "Full volleys are parried. Press Q before the last slot fills.";
+    if (s.enemy.armor && !f.stagger && s.time < 8)
+      return "Iron skin. Build the chain. It softens when it staggers.";
+    if (s.breakOn && f.chain > 140 && f.stability < 1.2 && breaker(s))
+      return "Chain fading. Press E to Break it for damage!";
+    if (f.stagger) return "Stagger! " + (f.chain / 100).toFixed(2) + "\xD7 damage. Unload with COM!";
+    if (f.chain > 100 && f.stability <= 3.5 && !s.team.some((p) => p.hp && p.role === "COM"))
+      return "Chain fading! Shift back to COM to add time.";
+    if (f.chain > 100 && f.stability < 2) return "Low time! Fire early with COM to save the chain.";
+    if (s.team.length > 1 && s.team.every((p) => ["MED", "SEN", "SYN"].includes(p.role)))
+      return "Return to offense when your party is safe.";
+    if (s.team.length === 1 && !s.road && s.embers?.length && !f.move.danger)
+      return s.team[0].hp / s.team[0].max < 0.5 ? "Hurt. Hands will mend you." : s.embers.some((e) => !e.spent) ? "Slots fill on their own. Z lets an ember out." : "Slots fill on their own. Q fires early.";
+    if (f.chain > 100 && f.stability > 4)
+      return "Chain stable! Stack RAV to reach " + s.enemy.threshold + "%.";
+    if (s.team.some((p) => p.jam)) return "Jam slows ATB. A Medic can clear it with Esuna.";
+    if (s.team.length === 1)
+      return s.team[0].role === "COM" ? "Strike while it is quiet. Wall takes the blow. Hands mends." : "Shift back to Strike when it is safe.";
+    if (s.favorOn && s.focus === null) return "Tap a party card to choose who receives Favor.";
+    if (!s.buffs.haste && !f.ailments.deprotect && s.time < 2)
+      return "Try SYN for party buffs and SAB for enemy debuffs.";
+    return "COM adds time to the blue bar. RAV fills the gold bar.";
+  }
+  function render() {
+    const f = s.foe, e = s.enemy, running = mode === "live", ready2 = mode === "ready", end = mode === "end";
+    $("clock").textContent = timer(Math.ceil(e.limit - s.time));
+    $("clock").style.color = e.limit - s.time < 30 ? "#ff8374" : "";
+    $("pause").disabled = ready2 || end;
+    $("pause").textContent = running ? "\u2161" : "\u25B6";
+    $("pause").ariaLabel = running ? "Pause" : "Resume";
+    const won = end && s.result === "victory" && !!cfg.onWin;
+    $("edit").disabled = chapter !== "fight" || !ready2 && !end || won;
+    $("retry").disabled = ready2 || won;
+    $("break").disabled = !running || !breaker(s);
+    const road = s.road;
+    $("road").hidden = !road;
+    if (road) {
+      const { need: need2, value, done } = road;
+      const count2 = need2 > 1 && !done ? " " + Math.floor(value) + "/" + need2 : "";
+      $("road").className = done ? "done" : road.sealed ? "sealed" : "";
+      $("road").firstElementChild.textContent = done ? "\u2713 Road taken" : "Road" + count2;
+      $("road").lastElementChild.textContent = road.text;
+      $("road").title = road.how;
+    }
+    $("back").hidden = won || !(end || mode === "paused" || ready2 && chapter !== "gate");
+    $("commit").disabled = !running || s.recovery > 0 || !s.team.some((p) => p.atb >= 1 && !p.delay && !p.queued);
+    $("prompt").hidden = running;
+    $("prompt").classList.toggle("lesson", chapter === "gate" || ready2 && !!cfg.brief);
+    $("advice").classList.toggle("lesson", chapter === "gate");
+    $("skip").hidden = chapter !== "gate";
+    $("start").textContent = chapter === "gate" && mode === "lesson" ? lesson?.failed ? "\u21BB  Again" : lesson?.exam ? "Open the map" : "Next" : ready2 ? chapter === "gate" ? "\u25B6  Start" : "\u25B6  Start battle" : end ? s.result === "victory" && cfg.onWin ? "Continue" : "\u21BB  Fight again" : "\u25B6  Resume";
+    $("outcome").innerHTML = chapter === "gate" && mode === "lesson" ? `<strong>${lesson.title}</strong>${lesson.line}` : chapter === "gate" && ready2 ? `<strong>${beats[beat].title}</strong>${beats[beat].text}` : end ? `${s.result === "defeat" && s.team.length === 1 ? "<strong>Ash is down</strong>" : letter({ victory: "Victory", defeat: "Party down", timeout: "Out of time" }[s.result])}${timer(s.time)} \xB7 ${count(s.stats.shifts, "shift")} \xB7 ${count(s.stats.staggers, "stagger")} \xB7 ${count(s.stats.blocks, "block")}` : mode === "paused" ? "Battle paused" : ready2 && cfg.brief ? `<strong>${cfg.title}</strong>${cfg.brief}${road ? `<em>Road \xB7 ${road.text}</em>${road.how}` : ""}` : "";
+    $("advice").textContent = hint();
+    $("phase").textContent = chapter === "gate" ? "GATE" : road && !road.done && road.sealed ? "SEALED" : "PHASE " + (f.phase + 1);
+    const percent = Math.ceil(f.hp / e.max * 100);
+    $("hp").textContent = (e.level ? "Lv " + e.level + " \xB7 " : "HP ") + num(f.hp) + " / " + num(e.max) + (e.level ? "" : " \xB7 " + percent + "%");
+    $("bossGauge").setAttribute("aria-valuenow", f.hp);
+    fill($("trail"), f.hp / e.max);
+    fill($("health"), f.hp / e.max);
+    const remaining = f.stagger || f.stability;
+    const limit = f.stagger ? e.stagger : rules.stabilityCap;
+    const critical = remaining > 0 && remaining <= 2;
+    $("chainBox").className = (f.stagger ? "burst " : "") + (critical ? "critical" : "");
+    $("holdMeter").setAttribute("aria-valuemax", limit);
+    $("holdMeter").setAttribute("aria-valuenow", remaining);
+    $("holdMeter").setAttribute(
+      "aria-label",
+      f.stagger ? "Seconds of stagger left" : "Seconds until chain resets"
+    );
+    fill($("hold"), remaining / limit);
+    $("chainLabel").textContent = f.stagger ? "STAGGER" : "Chain";
+    $("stability").textContent = f.stagger ? f.stagger.toFixed(1) + "s left" : f.stability ? (critical ? "Drop in " : "Hold ") + (Math.ceil(f.stability * 10) / 10).toFixed(1) + "s" : "Hold 0.0s";
+    $("chain").textContent = f.chain + "%" + (f.stagger ? "" : " / " + e.threshold + "%");
+    fill($("progress"), f.stagger ? 1 : (f.chain - 100) / (e.threshold - 100));
+    const cast2 = $("cast");
+    const formation = s.deck[s.active];
+    const nameplate = $("activeName");
+    if (nameplate.dataset.roles !== formation.name + formation.roles.join("")) {
+      nameplate.innerHTML = formation.name + " " + formation.roles.map(tag).join(" ");
+      nameplate.dataset.roles = formation.name + formation.roles.join("");
+    }
+    cast2.hidden = end || chapter === "gate" && !f.move.power && !f.move.danger;
+    cast2.className = f.stagger ? "stagger" : f.move.danger ? "danger" : "";
+    const aim = f.move.all && s.sentry === null ? "All" : targets(s)[0]?.name;
+    cast2.firstElementChild.textContent = (f.stagger ? "Frozen \xB7 " : f.move.kind === "magic" ? "Magic \xB7 " : "Physical \xB7 ") + f.move.name + " \u2192 " + aim + "  \xB7  " + castTime(s).toFixed(1) + "s";
+    fill(cast2.lastElementChild, f.stagger ? f.stagger / e.stagger : 1 - f.cast / f.move.time);
+    const shield = $("sentry"), opt = sentryOption(s), armed = s.sentry !== null;
+    shield.hidden = !running || !f.move.danger || f.stagger && !armed;
+    shield.disabled = !opt?.ready;
+    shield.className = armed ? "armed" : "";
+    shield.querySelector("span").textContent = armed ? "Blocking \xB7 " + s.team[s.sentry].name : !opt ? "No Sentinel" : opt.ready ? "Sentry \xB7 " + s.team[opt.id].name : castTime(s) > rules.sentryWindow ? "Sentry in " + (castTime(s) - rules.sentryWindow).toFixed(1) + "s" : "Shift locked";
+    if (s.embers?.length)
+      for (const el of $("embers").children) el.disabled = !running || (el.dataset.i === "all" ? !chorusReady(s) : !canKindle(s, +el.dataset.i));
+    $("message").hidden = !running || visual >= notice || !shield.hidden;
+    $("refresh").textContent = s.lock ? "Shift " + s.lock.toFixed(1) + "s" : s.refresh ? "Refill " + Math.ceil(s.refresh) + "s" : "Refill ready";
+    $("refresh").title = "The next shift refills all gauges when ready.";
+    [...$("deck").children].forEach((el, i) => {
+      el.setAttribute("aria-pressed", s.active === i);
+      el.disabled = mode === "paused" || mode === "lesson" || end || s.lock > 0;
+      const gauge = el.querySelector(".gauge");
+      if (gauge && s.schemaGauges) {
+        const role3 = s.deck[i].roles[0];
+        const value = role3 === s.team[0].role ? s.team[0].atb : s.team[0].gauges[role3];
+        gauge.textContent = value.toFixed(1);
+      }
+    });
+    badges($("buffs"), s.buffs, "party");
+    badges($("ailments"), { barrier: f.barrier, ...f.ailments }, "enemy");
+    $("tip").textContent = f.barrier ? "SAB dispels Barrier." : f.ailments.deshell ? "Deshell empowers Ravager spells." : s.buffs.haste ? "Haste accelerates ATB by 25%." : "Actions fire automatically at full ATB.";
+    const lead = s.favorOn ? leader(s) : null;
+    s.team.forEach((p, i) => {
+      const u = units[i], hp = p.hp / p.max;
+      u.el.classList.toggle("focus", s.focus === i);
+      if (s.favorOn) u.el.setAttribute("aria-pressed", s.focus === i);
+      u.role.textContent = p.role;
+      u.role.style.color = color(p.role);
+      const acting2 = p.action?.until > s.time;
+      const current = !p.hp ? "KO" : acting2 ? p.action.name : p.guard ? "Guard" : p.atb === p.slots ? "Ready" : "ATB";
+      u.status.textContent = (p === lead ? "LEAD \xB7 " : "") + current + (p.favor ? " \xB7 Favor " + Math.ceil(p.favor) + "s" : "") + (p.jam ? " \xB7 Jam " + Math.ceil(p.jam) + "s" : "");
+      u.status.style.color = p.jam ? "#ffab9e" : acting2 ? color(p.role) : "";
+      u.el.title = roles[p.role].name + " \xB7 " + roles[p.role].tip;
+      u.el.style.opacity = p.hp ? 1 : 0.52;
+      u.hp.innerHTML = num(Math.round(p.hp)) + "<small> / " + num(p.max) + "</small>";
+      u.bars[0].style.background = hp < 0.35 ? "#ff7069" : "";
+      fill(u.bars[0], hp);
+      for (let j = 1; j <= p.slots; j++) fill(u.bars[j], p.atb - j + 1);
+    });
+  }
+  function describe(e) {
+    const by = s.team[e.source]?.name, to = s.team[e.target]?.name;
+    switch (e.type) {
+      case "sentry":
+        return by + " raised Sentry";
+      case "block":
+        return by + " intercepted " + (e.name || "the blast") + "!";
+      case "hit":
+        return by + " \xB7 " + e.name + " \u2212" + e.damage;
+      case "hurt":
+        return e.name + " \u2192 " + to + " \u2212" + e.damage + (e.ko ? " KO" : "");
+      case "heal":
+        return by + (e.revive ? " revived " : " healed ") + to + " +" + e.heal;
+      case "effect":
+        return by + " cast " + e.name + (e.enemy ? " on " + s.enemy.name : " on the party") + " \xB7 " + e.duration + "s";
+      case "favor":
+        return by + " gave Favor to " + to;
+      case "road":
+        return "The road is open";
+      case "sealed":
+        return s.enemy.name + " will not fall until the road is taken";
+      case "cleanse":
+        return by + " cleared Jam from " + to;
+      case "jam":
+        return to + " was jammed";
+      case "provoke":
+        return by + " used Provoke to extend the chain";
+      case "dispel":
+        return by + " dispelled Barrier!";
+      case "guard":
+        return by + " guards";
+      case "ember":
+        return by + " lets " + embers[e.key].name + " out \xB7 " + embers[e.key].act;
+      case "chorus":
+        return "Every ember at once";
+      case "phase":
+        if (s.enemy.phases[e.phase - 1].say) return s.enemy.phases[e.phase - 1].say;
+        return "Phase " + e.phase + (e.barrier ? " \xB7 Barrier raised" : "");
+      case "shift":
+        return e.name + (e.refill ? " \xB7 ATB refill" : "");
+      case "stagger":
+        return "Stagger!";
+      case "drop":
+        return "Chain lost";
+      case "recover":
+        return s.enemy.name + " recovered";
+      default:
+        return e.type;
+    }
+  }
+  function openPanel(title2, html) {
+    resume = mode === "live";
+    if (resume) play2();
+    $("title").textContent = title2;
+    $("body").innerHTML = html;
+    dialog.showModal();
+  }
+  dialog.onclose = () => {
+    if (resume && mode === "paused" && !document.hidden) play2();
+  };
+  $("close").onclick = () => dialog.close();
+  $("help").onclick = () => openPanel(
+    "Field guide",
+    `
+  <p>Choose a formation with <b>1\u20136</b> or tap it. Party members act automatically when all their blue ATB slots fill. <b>Q</b> spends whole slots early for anyone charging. <b>Space</b> pauses.</p>
+  <p>The <b>gold bar</b> tracks your chain. The <b>blue bar</b> drains every second. When it runs out your chain drops back to 100%. Each COM strike adds 2.5 seconds. Each RAV spark adds 8 percentage points but barely any time.</p>
+  <p>Start with COM + two RAV. Once the blue bar fills, switch to three RAV. Reach ${s.enemy.threshold}% before the hold timer runs out. Stagger freezes the incoming attack for ${s.enemy.stagger}s. Switch to three COM, then brace for the resumed attack.</p>
+  <p>During the final ${rules.sentryWindow}s of a <b>marked attack</b>, shown in red, press <b>G</b> or tap <b>Sentry</b>. You shift to a formation with a living Sentinel who takes a reduced hit for everyone. Switching again drops the shield. A normal SEN still reduces damage without intercepting. You lose if everyone falls or the clock reaches zero.</p>
+  ${s.favorOn ? `<p><b>Focus</b> \xB7 Tap a party card or press <b>F</b>. The next Synergist cast gives that person <b>Favor</b>: 50% more damage for ${rules.favorTime}s. LEAD marks whoever has dealt the most.</p>` : ""}
+  ${s.breakOn ? "<p><b>Break</b> \xB7 Press <b>E</b> to spend an unfinished chain as one heavy blow. It needs a living Commando and passes armor and mirrors. A full stagger is worth more, so Break the chains you are about to lose.</p>" : ""}
+  ${s.road ? `<p><b>Road \xB7 ${s.road.text}</b> ${s.road.how} The boss cannot fall until this is done.</p>` : ""}
+  <p>Shifting takes ${rules.shiftDelay}s and locks further shifts for ${rules.shiftLock}s. Changing roles cancels queued actions but keeps unspent slots. Your first battle shift refills all gauges, then a refill is available every ${rules.refresh}s.</p>
+  ${Object.entries(roles).map(([r, v]) => `<p>${tag(r)} <strong>${v.name}</strong> \xB7 ${v.tip}</p>`).join("")}
+  ${s.embers?.length ? "<p><b>Embers</b> \xB7 Let each one out once a fight with <b>Z X C V B N</b> or by tapping it. When three have been spent, <b>T</b> sings them together as the <b>Chorus</b>.</p>" : ""}
+  <p><b>Music</b> \xB7 Cinder Rush, an instrumental created with Google Lyria. Toggle with <b>M</b>.</p>
+  <p>Try Disrupt for one volley. Buffs and debuffs last ${rules.duration}s across shifts. Some bosses raise a Barrier at half HP. Open Status to pause and inspect all active effects.</p>
+  ${Object.values(statuses).map((v) => `<p><b>${v.name}</b> \xB7 ${v.tip}</p>`).join("")}`
+  );
+  $("log").onclick = () => openPanel(
+    "Combat log",
+    `<div id="loglist">${s.events.slice().reverse().map((e) => timer(e.time) + " &nbsp; " + describe(e)).join("<br>") || "No actions yet."}</div>`
+  );
+  $("edit").onclick = () => {
+    if (cfg.onEdit) return cfg.onEdit();
+    const editor = (d) => `<p>Choose one role per fighter. Use the field guide for role details.</p>
+    <div class="formrow"><span>Formation</span>${party.map((p) => "<span>" + p.name + "</span>").join("")}</div>
+    ${d.map(
+      (f) => `<div class="formrow"><span>${f.name}</span>${f.roles.map(
+        (role3, i) => `<select aria-label="${f.name} ${party[i].name}">${Object.keys(roles).map((r) => `<option ${role3 === r ? "selected" : ""}>${r}</option>`).join("")}</select>`
+      ).join("")}</div>`
+    ).join("")}
+    <div class="line"><button id="defaults">Restore defaults</button><button id="save">Use deck</button></div>`;
+    openPanel("Edit deck", editor(formations));
+    const inputs = [...dialog.querySelectorAll("select")];
+    const paint3 = () => inputs.forEach((el) => el.style.color = color(el.value));
+    inputs.forEach((el) => el.onchange = paint3);
+    paint3();
+    $("defaults").onclick = () => {
+      inputs.forEach(
+        (el, i) => el.value = deck[Math.floor(i / party.length)].roles[i % party.length]
+      );
+      paint3();
+    };
+    $("save").onclick = () => {
+      formations = deck.map((f, i) => ({
+        ...f,
+        roles: party.map((_, j) => inputs[i * party.length + j].value)
+      }));
+      try {
+        localStorage.setItem(deckSaveKey(), JSON.stringify(formations));
+      } catch {
+      }
+      dialog.close();
+      reset();
+    };
+  };
+  $("start").onclick = $("pause").onclick = play2;
+  $("sentry").onclick = () => {
+    if (mode === "live" && sentry(s)) render();
+  };
+  $("commit").onclick = fire;
+  $("speed").onclick = () => {
+    speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;
+    $("speed").textContent = speed + "\xD7";
+  };
+  $("skip").onclick = () => cfg.onWin(s);
+  $("break").onclick = smash;
+  $("back").onclick = () => cfg.onLeave(s);
+  $("leave").onclick = () => {
+    if (mode === "end" && s.result === "victory" && cfg.onWin) return cfg.onWin(s);
+    if (mode === "ready" || mode === "end" || mode === "lesson") return cfg.onLeave(s);
+    openPanel("Leave this fight?", `<p>The attempt ends. ${cfg.leaveNote ?? "Everything already cleared is kept."}</p><button id="confirm">Leave</button>`);
+    $("confirm").onclick = () => cfg.onLeave(s);
+  };
+  $("retry").onclick = () => {
+    if (chapter === "gate") {
+      if (mode === "lesson" && lesson?.exam) return beginBeat(0);
+      return beginBeat(beat);
+    }
+    if (mode === "end") return reset();
+    openPanel(
+      "Restart battle?",
+      '<p>This ends the current attempt and keeps your deck.</p><button id="confirm">Restart</button>'
+    );
+    $("confirm").onclick = () => {
+      resume = false;
+      dialog.close();
+      reset();
+    };
+  };
+  document.addEventListener("keydown", (ev) => {
+    if (mode === "idle" || !cfg || dialog.open || ev.repeat || ev.metaKey || ev.altKey || ev.ctrlKey) return;
+    if (ev.code === "Space") {
+      if (ev.target.closest?.("button") && !ev.target.closest("#start, #pause, .formation")) return;
+      ev.preventDefault();
+      play2();
+    } else if (/^[1-6]$/.test(ev.key)) choose2(+ev.key - 1);
+    else if (ev.code === "KeyQ" && mode === "live") fire();
+    else if (ev.code === "KeyE") smash();
+    else if (ev.code === "KeyF") cycle();
+    else if (ev.code === "KeyG") $("sentry").click();
+    else if (ev.code === "KeyT" && s.embers) light("all");
+    else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()));
+    else if (ev.code === "KeyM") $("music").click();
+    else if (ev.key === "?") $("help").click();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && mode === "live") play2();
+  });
+  function frame(now) {
+    if (now - last2 < 1e3 / 50) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    const dt = Math.min(0.25, (now - last2) / 1e3);
+    last2 = now;
+    if (mode === "live" || mode === "ready" || mode === "lesson") {
+      visual += dt;
+      let changes = false;
+      if (mode === "live") {
+        acc += dt * speed;
+        while (acc >= STEP && !s.result && mode === "live") {
+          step(s);
+          acc -= STEP;
+          changes = true;
+          if (chapter === "gate") {
+            const card = beatStatus(beat, s, flags);
+            if (card.done || card.failed) break;
+          }
+        }
+      }
+      const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen);
+      seen = s.serial;
+      const wind = mode === "live" && s.foe.move.danger && !s.foe.stagger ? s.foe.index : null;
+      if (wind !== null && wind !== warned) play("danger");
+      warned = wind;
+      for (const e of news) {
+        hear(e);
+        if (e.type === "stagger") pop("Stagger!");
+        if (e.type === "hit" && e.big && !e.quiet) pop("Break!");
+        if (e.type === "block") pop("Blocked!");
+        if (e.type === "road") pop("The road is open");
+        if (chapter === "gate" && beat === 0 && e.type === "hit") {
+          if (flags.armedEarly) flags.earlyHit = true;
+          else flags.auto = true;
+        }
+        if (["shift", "phase", "drop", "recover", "dispel", "sealed", "ember", "chorus"].includes(e.type)) {
+          notice = visual + (e.type === "sealed" || e.type === "phase" && s.enemy.phases[e.phase - 1].say ? 2.4 : e.type === "ember" ? 1.3 : 0.85);
+          $("message").textContent = describe(e);
+        }
+      }
+      if (chapter === "gate" && flags.armedEarly && s.team.every((p) => !p.queued))
+        flags.armedEarly = false;
+      if (chapter === "gate" && mode === "live") {
+        const card = beatStatus(beat, s, flags);
+        if (card.done || card.failed) hold(card);
+      } else if (mode === "live" && s.result) {
+        mode = "end";
+        $("pop").replaceChildren();
+        music(false);
+        changes = true;
+      }
+      if (changes || mode === "lesson") render();
+      draw(s, visual, news);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // src/novel.js
+  var VIEW = [300, 128];
+  var still2 = matchMedia("(prefers-reduced-motion: reduce)");
+  var person2 = (id) => cast[id] ?? players[id];
+  var names = Object.keys({ ...cast, ...players });
+  var esc = (s2) => s2.replaceAll("<", "&lt;");
+  var novelHtml = (tale, kicker) => `<div class="scene ${tale.mood}">
+    <canvas width="${VIEW[0]}" height="${VIEW[1]}" role="img" aria-label="${tale.title}"></canvas><div class="lens"></div><div class="cry" aria-hidden="true"></div></div>
+  <button class="skip" data-do="skip">Skip scene</button>
+  <div class="words"><div class="who" hidden></div>
+    <div class="talk"><b class="name"></b><p aria-live="polite"></p><div class="options"></div>
+    <button class="main next" data-do="next" data-first>Next</button></div></div>
+  <div class="card"><small class="kicker">${kicker}</small><h2>${letter(tale.title, "heading")}</h2>
+    ${tale.quote ? `<blockquote>${tale.quote[0].replaceAll(" / ", "<br>")}<cite>${tale.quote[1]}</cite></blockquote>` : ""}</div>`;
+  function perform(root, tale, options2) {
+    const $2 = (q) => root.querySelector(q);
+    const canvas = $2("canvas"), scene = $2(".scene"), words = $2(".talk p");
+    const world = document.createElement("canvas");
+    world.width = W;
+    world.height = H;
+    const back = document.createElement("canvas");
+    back.width = W;
+    back.height = H;
+    use(back.getContext("2d"));
+    scenery(tale.place);
+    const actors = {};
+    const enter2 = (stage2) => {
+      for (const [id, [x, face]] of Object.entries(stage2)) actors[id] = { x, to: x, face, down: 0 };
+    };
+    enter2(tale.stage);
+    const steps = [...tale.script];
+    let fx = tale.fx, mood = tale.mood, speaker = null, line = null, shown = 0, choosing = false, started2 = false, over = false, voice = null;
+    const middle = () => {
+      const xs = Object.values(actors).map((a) => a.x);
+      return (Math.min(...xs) + Math.max(...xs)) / 2;
+    };
+    let camera = middle(), last3 = performance.now(), time = 0;
+    function stage(step3) {
+      if (step3.stage) enter2(step3.stage);
+      for (const [id, x] of Object.entries(step3.at ?? {})) actors[id].to = x;
+      if (step3.fall) actors[step3.fall].down = 0.01;
+      if ("fx" in step3) fx = step3.fx;
+      if (step3.mood) {
+        scene.className = "scene " + (mood = step3.mood);
+      }
+      if (step3.sound) play(step3.sound);
+    }
+    function hush() {
+      voice?.pause();
+      voice = null;
+      options2.duck(false);
+    }
+    function say2([who, text]) {
+      hush();
+      speaker = actors[who] ? who : null;
+      line = text;
+      shown = still2.matches ? text.length : 0;
+      words.textContent = text.slice(0, shown);
+      const seen2 = !!speaker;
+      const cry = seen2 && shout(text);
+      $2(".cry").innerHTML = cry ? letter(cry) : "";
+      root.classList.toggle("ghost", seen2 && !!person2(who).shade);
+      root.classList.toggle("narration", !seen2);
+      $2(".name").textContent = seen2 ? person2(who).name : "";
+      $2(".name").style.color = "";
+      const frame3 = $2(".who");
+      frame3.hidden = !seen2;
+      if (seen2 && frame3.dataset.id !== who) {
+        frame3.dataset.id = who;
+        frame3.replaceChildren();
+        const painted = cast[who] ? who + (options2.bright ? "-bright" : "-dark") : person2(who).shade ? who : null;
+        if (painted) {
+          const img = new Image();
+          img.src = options2.art(painted);
+          img.alt = "";
+          img.className = ["io-dark", "nia-dark"].includes(painted) ? "far" : "";
+          frame3.append(img);
+        } else {
+          const small = document.createElement("canvas");
+          small.width = small.height = 36;
+          frame3.append(small);
+          portrait(small, 0, person2(who));
+        }
+      }
+      if (options2.voiced && who === "virgil" && settings.voice) {
+        const id = takeId(who, text);
+        voice = new Audio(window.SHIFTLINE_VOICE?.[id] ?? "voice/" + id + ".mp3");
+        voice.volume = settings.voice / 100;
+        voice.onended = () => options2.duck(false);
+        options2.duck(true);
+        voice.play().catch(() => options2.duck(false));
+      }
+    }
+    function ask2(list) {
+      choosing = true;
+      $2(".next").hidden = true;
+      const holder = $2(".options");
+      holder.innerHTML = list.map((o, i) => `<button data-pick="${i}" class="${o.why ? "locked" : "open"}">${esc(o.text)}<small></small></button>`).join("");
+      const buttons = [...holder.children];
+      buttons.forEach((el, i) => {
+        el.onclick = (ev) => {
+          ev.stopPropagation();
+          const o = list[i];
+          if (o.why) {
+            play("parry");
+            el.classList.add("tried");
+            el.setAttribute("aria-disabled", "true");
+            el.querySelector("small").textContent = o.why;
+            (buttons.slice(i + 1).find((b2) => !b2.classList.contains("tried")) ?? buttons.find((b2) => b2.classList.contains("open")))?.focus();
+            return;
+          }
+          play("ui");
+          if (o.vow) options2.onVow(o.vow);
+          steps.unshift(...o.then);
+          choosing = false;
+          holder.replaceChildren();
+          $2(".next").hidden = false;
+          $2(".next").focus({ preventScroll: true });
+          next();
+        };
+      });
+      buttons[0].focus({ preventScroll: true });
+    }
+    function end() {
+      if (over) return;
+      over = true;
+      hush();
+      options2.onEnd();
+    }
+    function next() {
+      if (over || choosing) return;
+      if (!started2) {
+        started2 = true;
+        $2(".card").classList.add("gone");
+      }
+      if (line && shown < line.length) {
+        shown = line.length;
+        words.textContent = line;
+        return;
+      }
+      while (steps.length) {
+        const step3 = steps.shift();
+        if (Array.isArray(step3)) return say2(step3);
+        if (step3.choose) return ask2(step3.choose);
+        stage(step3);
+      }
+      end();
+    }
+    function frame2(now) {
+      if (over || !canvas.isConnected) return hush();
+      requestAnimationFrame(frame2);
+      if (now - last3 < 1e3 / 40) return;
+      const dt = Math.min(0.1, (now - last3) / 1e3);
+      last3 = now;
+      time += dt;
+      if (started2 && line && shown < line.length) {
+        shown = Math.min(line.length, shown + dt * 48);
+        words.textContent = line.slice(0, Math.floor(shown));
+      }
+      const focus2 = speaker ? actors[speaker].x * 0.65 + middle() * 0.35 : middle();
+      camera += (focus2 - camera) * Math.min(1, dt * 2.2);
+      use(world.getContext("2d"));
+      c.drawImage(back, 0, 0);
+      if (mood === "fire")
+        for (const [x, y] of [[215, 121], [262, 126], [318, 119]])
+          for (let j = -2; j <= 2; j++) {
+            const h = 13 + Math.sin(time * 9 + j * 2 + x) * 5 - Math.abs(j) * 3;
+            poly(j % 2 ? "#ffd76a" : "#ff7a35", x + j * 5 - 4, y, x + j * 5, y - h, x + j * 5 + 4, y);
+          }
+      const order2 = Object.entries(actors).sort(([, a], [, b2]) => a.down - b2.down);
+      order2.forEach(([id, a]) => {
+        const p = person2(id), gap = a.to - a.x, walking2 = Math.abs(gap) > 1;
+        if (walking2) a.x += Math.sign(gap) * Math.min(Math.abs(gap), dt * 75);
+        if (a.down) a.down = Math.min(1, a.down + dt * 2.5);
+        const y = 172 + names.indexOf(id) % 3 * 4;
+        c.save();
+        c.translate(Math.round(a.x), y);
+        if (p.shade) {
+          const glow = c.createRadialGradient(0, -16, 2, 0, -16, 34);
+          glow.addColorStop(0, "#a9dcff66");
+          glow.addColorStop(1, "#a9dcff00");
+          box(-34, -50, 68, 68, glow);
+          c.globalAlpha = 0.8 + Math.sin(time * 2) * 0.08;
+        } else box(-13, -1, 26, 3, "#100e2188");
+        if (a.down) c.rotate(-Math.PI / 2 * a.down);
+        if ((walking2 ? Math.sign(gap) : a.face) < 0) c.scale(-1, 1);
+        if (walking2) c.translate(0, -Math.abs(Math.round(Math.sin(time * 12) * 2)));
+        hero(p, names.indexOf(id) % 3, a.down ? 0 : time * (id === speaker ? 1.6 : 0.7));
+        c.restore();
+        if (id === speaker && !a.down) {
+          const top = y - 47 + Math.round(Math.sin(time * 5));
+          poly("#ffe9a8", a.x - 4, top, a.x + 4, top, a.x, top + 5);
+        }
+      });
+      if (fx === "rain")
+        for (let i = 0; i < 90; i++) {
+          const x = (i * 97 + time * -70) % W, y = (i * 53 + time * 330) % H;
+          ray(x < 0 ? x + W : x, y, (x < 0 ? x + W : x) - 3, y + 8, 1, "#d5e8ef77");
+        }
+      else
+        for (let i = 0; i < 26; i++) {
+          const y = 196 - (i * 23 + time * (mood === "fire" ? 26 : 7)) % 120;
+          box((i * 131 + time * 6) % W, y, 1, 1, mood === "fire" ? "#ff9a4a" : mood === "gray" ? "#cfe6ff" : "#ffe2a8");
+        }
+      const left = Math.round(Math.max(0, Math.min(W - VIEW[0], camera - VIEW[0] / 2)));
+      if (speaker)
+        $2(".cry").style.left = Math.max(20, Math.min(80, (actors[speaker].x - left) / VIEW[0] * 100)) + "%";
+      canvas.getContext("2d").drawImage(world, left, H - VIEW[1], ...VIEW, 0, 0, ...VIEW);
+    }
+    requestAnimationFrame(frame2);
+    return { next, skip: end, stop: () => (over = true, hush()) };
+  }
+
   // src/world/room.js
   var dirs = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   var FROZEN = 2;
@@ -10196,360 +10879,6 @@ main.retro #tip {
     if (tile(room, u, v) !== "t") return null;
     const [a, b2] = ahead(room, 2);
     return thingsAt(room, a, b2).find((t) => t.type === "npc") ?? null;
-  }
-
-  // src/world/state.js
-  var key3 = "shiftline-world-v1";
-  var people = ["ash", "io", "cal"];
-  var plain = (hand) => ({ hand, coat: null, charm: null });
-  var fresh2 = () => ({
-    v: 1,
-    map: "shore",
-    at: [14, 17],
-    face: "up",
-    party: ["ash"],
-    xp: {},
-    hp: {},
-    worn: { ash: plain("worn"), io: plain("wardbook"), cal: plain("watch") },
-    bag: { broth: 1 },
-    // Gear owned but not worn, as counts.
-    trunk: {},
-    embers: {},
-    vows: { ash: {}, io: {}, cal: {} },
-    decks: {},
-    flags: {},
-    beaten: {},
-    seen: {},
-    coins: 20,
-    shards: 0,
-    depth: 0,
-    lootSeq: 1,
-    loot: [],
-    wornLoot: emptyWornLoot(people),
-    specs: emptySpecs(people),
-    sockets: emptySockets(people),
-    grace: 12,
-    lamp: null,
-    level: "standard",
-    time: 0
-  });
-  var graceMax = (save2) => 12 + (save2.flags.shrine ? 6 : 0);
-  var xpOf2 = (save2, id) => save2.xp[id] ?? 0;
-  var levelIn = (save2, id) => levelOf(xpOf2(save2, id));
-  var carried = (save2, id) => Object.keys(embers).filter((e) => save2.embers[e] === id);
-  var found = (save2) => Object.keys(embers).filter((e) => e in save2.embers);
-  function fighter2(save2, id, worn = save2.worn[id]) {
-    const p = cast[id], level = levelIn(save2, id);
-    const parts = [
-      ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
-      ...carried(save2, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp }))
-    ];
-    const sworn = Object.entries(save2.vows[id]).map(([n, pick2]) => vows2[id][n][pick2]);
-    const sum = (list, k) => list.reduce((n, x) => n + (x[k] ?? 0), 0);
-    const fit3 = {
-      [p.home]: has("home", level) ? 1.25 : 1.15,
-      [p.second]: has("second", level) ? 1.15 : 1,
-      ...has("third", level) ? { [p.third]: 1 } : {}
-    };
-    const begin2 = {};
-    for (const part3 of [...parts, ...sworn]) {
-      for (const [k, v] of Object.entries(part3.begin ?? {})) begin2[k] = Math.max(begin2[k] ?? 0, v);
-      if (part3.fit) fit3[part3.fit[0]] = (fit3[part3.fit[0]] ?? 0.75) + part3.fit[1];
-    }
-    const max = Math.round((p.max * vigor(level) + sum(parts, "hp") + (save2.flags.supper ? 60 : 0)) * (1 + sum(sworn, "hp") / 100));
-    return applyBuild(
-      {
-        ...p,
-        id,
-        level,
-        max,
-        now: Math.min(max, save2.hp[id] ?? max),
-        attack: p.attack * force(level) * (1 + (sum(parts, "atk") + sum(sworn, "atk")) / 100),
-        charge: p.charge * (1 + (sum(parts, "chg") + sum(sworn, "chg")) / 100),
-        mend: vigor(level),
-        regen: sum(parts, "mend"),
-        calm: parts.some((x) => x.calm),
-        purse: sum(parts, "purse"),
-        slots: save2.flags.shrine ? 3 : 2,
-        fit: fit3,
-        begin: begin2
-      },
-      buildMods(save2, id)
-    );
-  }
-  function openVows(save2, id) {
-    return vowLevels.filter((n, i) => levelIn(save2, id) >= n && save2.vows[id][i] == null).length;
-  }
-  var openSpecs2 = (save2, id) => freePoints(id, levelIn(save2, id), save2.specs?.[id] ?? []);
-  var specCap2 = (save2, id) => specPoints(levelIn(save2, id));
-  var deckKey2 = (ids) => ids.join("-");
-  function deckOf(save2) {
-    const kept = save2.decks[deckKey2(save2.party)];
-    return structuredClone(fits(kept, save2.party) ? kept : defaultDeck(save2.party));
-  }
-  function keepDeck2(save2, d) {
-    save2.decks[deckKey2(save2.party)] = structuredClone(d);
-  }
-  function battle(save2, kind, { edge: edge2 = false } = {}) {
-    const base = foes2[kind];
-    const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
-    const enemy = scaleEnemy({ ...base, max: Math.round(base.max * force(base.level)), kind }, depth);
-    const roster = save2.party.map((id) => fighter2(save2, id));
-    const s2 = createBattle(deckOf(save2), enemy, {
-      roster,
-      schemaGauges: roster.length === 1,
-      favor: !!save2.flags.shrine,
-      break: save2.party.includes("cal"),
-      power: levels[save2.level].power * vigor(base.level) * depthPower(depth)
-    });
-    s2.team.forEach((p, i) => {
-      p.hp = Math.max(1, roster[i].now);
-      if (edge2) p.atb = p.slots;
-    });
-    for (const p of roster) for (const [k, v] of Object.entries(p.begin)) s2.buffs[k] = Math.max(s2.buffs[k], v);
-    s2.embers = save2.party.flatMap((id, i) => carried(save2, id).map((k) => ({ key: k, who: i, spent: false })));
-    s2.chorus = false;
-    return s2;
-  }
-  var prize = (kind) => {
-    const f = foes2[kind];
-    return Math.round(need(f.level) * (f.boss ? 1.4 : 0.5));
-  };
-  function spoils(save2, kind, team, luck = Math.random()) {
-    const f = foes2[kind];
-    const gains = save2.party.map((id) => {
-      const before2 = xpOf2(save2, id), from = levelOf(before2);
-      const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18));
-      save2.xp[id] = Math.min(total(CAP), before2 + Math.round(prize(kind) * share));
-      return { id, before: before2, after: save2.xp[id], from, to: levelOf(save2.xp[id]) };
-    });
-    const purse = Math.max(0, ...save2.party.map((id) => fighter2(save2, id).purse));
-    const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
-    const coins = depthCoins(Math.round(f.coins * (1 + purse)), depth);
-    save2.coins += coins;
-    const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null;
-    if (drop) save2.bag[drop] = (save2.bag[drop] ?? 0) + 1;
-    const loot = takeDrop(save2, { foeLevel: f.level, depth, boss: !!f.boss, luck });
-    save2.seen[kind] = (save2.seen[kind] ?? 0) + 1;
-    keepHp(save2, team);
-    for (const g of gains) if (g.to > g.from) save2.hp[g.id] = Math.min(fighter2(save2, g.id).max, save2.hp[g.id] + Math.round(fighter2(save2, g.id).max * 0.3));
-    return { gains, coins, drop, loot };
-  }
-  function takeDrop(save2, { foeLevel: foeLevel2, depth, boss: boss2, luck }) {
-    if ((save2.loot?.length ?? 0) >= BAG) return null;
-    const seq = save2.lootSeq ?? 1;
-    save2.lootSeq = seq + 1;
-    const seed = seq * 997 + Math.floor((luck ?? Math.random()) * 1e6) + foeLevel2 * 13 + depth * 17 >>> 0;
-    const item = rollDrop({ seed, id: `loot-${seq}`, foeLevel: foeLevel2, depth, boss: boss2 });
-    if (!item) return null;
-    save2.loot.push(item);
-    return item;
-  }
-  function keepHp(save2, team) {
-    for (const p of team) save2.hp[nameToId(p.name)] = Math.max(Math.ceil(p.max * 0.1), p.hp);
-  }
-  var nameToId = (name) => people.find((id) => cast[id].name === name);
-  function rest(save2) {
-    for (const id of save2.party) save2.hp[id] = fighter2(save2, id).max;
-    save2.grace = graceMax(save2);
-    save2.beaten = {};
-  }
-  function use2(save2, item, id) {
-    if (!save2.bag[item]) return false;
-    const all = save2.party.map((k) => fighter2(save2, k));
-    if (item === "broth") {
-      if (all.every((p) => p.now >= p.max)) return false;
-      all.forEach((p) => save2.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max / 2)));
-    } else if (item === "candle") {
-      const p = all.find((q) => q.id === id);
-      if (!p || p.now >= p.max) return false;
-      save2.hp[id] = p.max;
-    } else if (item === "tonic") {
-      if (save2.grace >= graceMax(save2)) return false;
-      save2.grace = graceMax(save2);
-    } else return false;
-    if (!--save2.bag[item]) delete save2.bag[item];
-    return true;
-  }
-  var MEND = 3;
-  function mend(save2) {
-    const all = save2.party.map((k) => fighter2(save2, k));
-    if (save2.grace < MEND || all.every((p) => p.now >= p.max)) return false;
-    save2.grace -= MEND;
-    all.forEach((p) => save2.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max * 0.3)));
-    return true;
-  }
-  var canWear = (id, k) => !gear[k].who || gear[k].who === id;
-  function wear(save2, id, slot, k) {
-    if (k && (!save2.trunk[k] || gear[k].slot !== slot || !canWear(id, k))) return false;
-    const old = save2.worn[id][slot];
-    if (!k && slot === "hand") return false;
-    if (old) save2.trunk[old] = (save2.trunk[old] ?? 0) + 1;
-    if (k && !--save2.trunk[k]) delete save2.trunk[k];
-    save2.worn[id][slot] = k;
-    const p = fighter2(save2, id);
-    if (save2.hp[id] != null) save2.hp[id] = Math.min(p.max, save2.hp[id]);
-    return true;
-  }
-  var priceOf = (k) => (items[k] ?? gear[k]).price ?? 0;
-  var worthOf = (k) => Math.round((priceOf(k) || (gear[k] ? 120 : 0)) * 0.4);
-  function buy(save2, k) {
-    const price = priceOf(k);
-    if (!price || save2.coins < price) return false;
-    save2.coins -= price;
-    give(save2, k);
-    return true;
-  }
-  function sell(save2, k) {
-    if (!save2.trunk[k]) return false;
-    if (!--save2.trunk[k]) delete save2.trunk[k];
-    save2.coins += worthOf(k);
-    return true;
-  }
-  function wearLoot2(save2, id, slot, itemId) {
-    if (!people.includes(id) || !Object.hasOwn({ weapon: 1, armor: 1, relic: 1 }, slot)) return false;
-    save2.wornLoot[id] ??= { weapon: null, armor: null, relic: null };
-    if (itemId) {
-      const item = save2.loot.find((x) => x.id === itemId);
-      if (!item || item.slot !== slot) return false;
-      for (const who of people) {
-        if (save2.wornLoot[who]?.[slot] === itemId) save2.wornLoot[who][slot] = null;
-      }
-    }
-    save2.wornLoot[id][slot] = itemId || null;
-    const p = fighter2(save2, id);
-    if (save2.hp[id] != null) save2.hp[id] = Math.min(p.max, save2.hp[id]);
-    return true;
-  }
-  function salvageLoot2(save2, itemId) {
-    const i = save2.loot.findIndex((x) => x.id === itemId);
-    if (i < 0) return false;
-    const item = save2.loot[i];
-    for (const who of people) {
-      for (const slot of ["weapon", "armor", "relic"]) if (save2.wornLoot[who]?.[slot] === itemId) save2.wornLoot[who][slot] = null;
-    }
-    save2.loot.splice(i, 1);
-    save2.shards = (save2.shards ?? 0) + salvageValue(item);
-    return true;
-  }
-  function pay(save2, cost) {
-    if ((save2.coins ?? 0) < cost.coins || (save2.shards ?? 0) < cost.shards) return false;
-    save2.coins -= cost.coins;
-    save2.shards -= cost.shards;
-    return true;
-  }
-  function rerollLoot2(save2, itemId, seed = Date.now()) {
-    const i = save2.loot.findIndex((x) => x.id === itemId);
-    if (i < 0) return false;
-    const cost = rerollCost(save2.loot[i]);
-    if (!pay(save2, cost)) return false;
-    save2.loot[i] = rerollItem(save2.loot[i], seed);
-    return true;
-  }
-  function upgradeLoot2(save2, itemId, seed = Date.now()) {
-    const i = save2.loot.findIndex((x) => x.id === itemId);
-    if (i < 0) return false;
-    const next = upgradeItem(save2.loot[i], seed);
-    if (!next) return false;
-    const cost = upgradeCost(save2.loot[i]);
-    if (!pay(save2, cost)) return false;
-    save2.loot[i] = next;
-    return true;
-  }
-  function spendSpec2(save2, id, nodeId) {
-    if (!people.includes(id) && !save2.specs?.[id]) return false;
-    save2.specs[id] = validTaken(id, save2.specs[id] ?? []);
-    if (!canTake(id, nodeId, save2.specs[id], levelIn(save2, id))) return false;
-    save2.specs[id] = takeNode(id, nodeId, save2.specs[id], levelIn(save2, id));
-    return true;
-  }
-  function resetSpecs2(save2, id) {
-    if (!save2.specs?.[id] && !people.includes(id)) return false;
-    save2.specs[id] = [];
-    return true;
-  }
-  function socketEmber(save2, id, key5) {
-    if (!people.includes(id)) return false;
-    if (key5 && save2.embers[key5] !== id) return false;
-    save2.sockets[id] = key5 || null;
-    return true;
-  }
-  function setDepth2(save2, depth) {
-    if (!DEPTHS.includes(depth)) return false;
-    save2.depth = depth;
-    return true;
-  }
-  function give(save2, k, n = 1) {
-    if (embers[k]) {
-      save2.embers[k] ??= save2.party.reduce((a, b2) => carried(save2, b2).length < carried(save2, a).length ? b2 : a);
-    } else if (gear[k]) save2.trunk[k] = (save2.trunk[k] ?? 0) + n;
-    else save2.bag[k] = (save2.bag[k] ?? 0) + n;
-  }
-  function join(save2, id) {
-    if (save2.party.includes(id)) return;
-    save2.party.push(id);
-    save2.xp[id] = Math.max(xpOf2(save2, id), Math.round(xpOf2(save2, "ash") * 0.92));
-    save2.hp[id] = fighter2(save2, id).max;
-  }
-  function restore2(text, maps2 = null) {
-    let raw;
-    try {
-      raw = JSON.parse(text);
-    } catch {
-    }
-    if (!raw || raw.v !== 1) return null;
-    const save2 = fresh2();
-    const obj = (x) => x && typeof x === "object" && !Array.isArray(x) ? x : {};
-    const num2 = (x, a, b2) => Number.isFinite(x) ? Math.max(a, Math.min(b2, x)) : null;
-    if (Array.isArray(raw.party)) {
-      const party3 = people.filter((id) => raw.party.includes(id));
-      if (party3.includes("ash")) save2.party = party3;
-    }
-    for (const id of people) {
-      const xp = num2(raw.xp?.[id], 0, total(CAP));
-      if (xp != null) save2.xp[id] = Math.round(xp);
-      for (const slot of ["hand", "coat", "charm"]) {
-        const k = raw.worn?.[id]?.[slot];
-        if (Object.hasOwn(gear, k ?? "") && gear[k].slot === slot && canWear(id, k)) save2.worn[id][slot] = k;
-      }
-      for (const [n, pick2] of Object.entries(obj(raw.vows?.[id]))) if (vows2[id][n]?.[pick2]) save2.vows[id][n] = pick2;
-    }
-    const counts = (from, table) => Object.fromEntries(Object.entries(obj(from)).filter(([k, n]) => Object.hasOwn(table, k) && Number.isInteger(n) && n > 0 && n < 1e3));
-    if (raw.bag) save2.bag = counts(raw.bag, items);
-    save2.trunk = counts(raw.trunk, gear);
-    save2.seen = counts(raw.seen, foes2);
-    for (const k of Object.keys(embers)) if (save2.party.includes(raw.embers?.[k])) save2.embers[k] = raw.embers[k];
-    for (const [k, v] of Object.entries(obj(raw.flags))) if (v === true || Number.isFinite(v)) save2.flags[k] = v;
-    for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save2.beaten[k] = true;
-    for (const [k, d] of Object.entries(obj(raw.decks))) if (k.split("-").every((id) => people.includes(id)) && fits(d, k.split("-"))) save2.decks[k] = d;
-    save2.coins = Math.round(num2(raw.coins, 0, 99999) ?? 20);
-    save2.shards = Math.round(num2(raw.shards, 0, 9999) ?? 0);
-    save2.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0;
-    save2.lootSeq = Math.round(num2(raw.lootSeq, 1, 1e6) ?? 1);
-    save2.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : [];
-    const ids = new Set(save2.loot.map((x) => x.id));
-    for (const id of people) {
-      save2.specs[id] = validTaken(id, raw.specs?.[id]);
-      const worn = obj(raw.wornLoot?.[id]);
-      for (const slot of ["weapon", "armor", "relic"]) {
-        const itemId = worn[slot];
-        const item = save2.loot.find((x) => x.id === itemId);
-        save2.wornLoot[id][slot] = item && item.slot === slot && ids.has(itemId) ? itemId : null;
-      }
-      const socket = raw.sockets?.[id];
-      save2.sockets[id] = typeof socket === "string" && Object.hasOwn(embers, socket) && save2.embers[socket] === id ? socket : null;
-    }
-    save2.grace = Math.round(num2(raw.grace, 0, graceMax(save2)) ?? 12);
-    save2.time = num2(raw.time, 0, 1e8) ?? 0;
-    if (Object.hasOwn(levels, raw.level ?? "")) save2.level = raw.level;
-    const place = (map2, at2) => (!maps2 || maps2[map2]) && Array.isArray(at2) && at2.length === 2 && at2.every(Number.isInteger);
-    if (place(raw.map, raw.at)) Object.assign(save2, { map: raw.map, at: raw.at, face: ["up", "down", "left", "right"].includes(raw.face) ? raw.face : "down" });
-    if (raw.lamp && place(raw.lamp.map, raw.lamp.at)) save2.lamp = { map: raw.lamp.map, at: raw.lamp.at };
-    for (const id of save2.party) {
-      const hp = num2(raw.hp?.[id], 1, 1e6);
-      if (hp != null) save2.hp[id] = Math.min(fighter2(save2, id).max, Math.round(hp));
-    }
-    return save2;
   }
 
   // src/world/script.js
@@ -11985,7 +12314,7 @@ main.retro #tip {
         const tree2 = TREES[who];
         const taken = save2.specs[who] ?? [];
         const left = openSpecs2(save2, who);
-        const branch = (key5, title2) => `<h3>${title2}</h3>` + tree2.nodes.filter((n) => n.branch === key5).map((n) => {
+        const branch = (key2, title2) => `<h3>${title2}</h3>` + tree2.nodes.filter((n) => n.branch === key2).map((n) => {
           const on = taken.includes(n.id);
           const ready2 = levelIn(save2, who) >= 1 && (on || n.req.every((r) => taken.includes(r)) && left >= n.cost);
           return `<button data-do="spec" data-node="${n.id}" data-k="spec-${n.id}" class="row ${on ? "on" : ""}" ${ready2 || on ? "" : "disabled"}><b>${n.name}</b><span>${n.tip} \xB7 ${n.cost} pt${n.req.length ? " \xB7 needs " + n.req.map((id) => tree2.nodes.find((x) => x.id === id).name).join(", ") : ""}</span></button>`;
@@ -12249,7 +12578,7 @@ main.retro #tip {
   addEventListener("touchstart", touched, { once: true, passive: true });
   function readSave() {
     try {
-      return restore2(localStorage.getItem(key3), maps);
+      return restore2(localStorage.getItem(worldSaveKey()), maps);
     } catch {
       return null;
     }
@@ -12278,7 +12607,7 @@ main.retro #tip {
     function keep2() {
       const kept2 = { ...save2, map: room.id, at: room.entry.at, face: room.entry.face };
       try {
-        localStorage.setItem(key3, JSON.stringify(kept2));
+        localStorage.setItem(worldSaveKey(), JSON.stringify(kept2));
       } catch {
       }
     }
@@ -12349,10 +12678,10 @@ main.retro #tip {
       for (const t of room.things) {
         if (t.type !== "npc" && t.type !== "foe" || !present(room, t)) continue;
         const [x, y] = at2(t);
-        const walking = actors.has(t);
+        const walking2 = actors.has(t);
         const kind = t.type === "foe" ? t.kind === "matron" ? "jelly" : t.kind : t.look;
         const mark2 = t.alert ? "!" : t.type === "npc" && !t.animal && quest(t) ? "..." : null;
-        list.push({ x, y, look: kind, face: t.face ?? "down", frame: walking ? 1 + Math.floor(now * 8) % 2 : 0, big: t.big, held: t.held > now, mark: mark2 });
+        list.push({ x, y, look: kind, face: t.face ?? "down", frame: walking2 ? 1 + Math.floor(now * 8) % 2 : 0, big: t.big, held: t.held > now, mark: mark2 });
       }
       const [hx, hy, lift2] = heroAt();
       for (const o of others()) list.push({ x: o.x, y: o.y, look: o.id, face: o.face, frame: o.moving ? 1 + walkFrame % 2 : 0 });
@@ -13111,12 +13440,12 @@ main.retro #tip {
       const [ax = 0, ay = 0] = p.axes;
       const face2 = b2[12] || ay < -0.5 ? "up" : b2[13] || ay > 0.5 ? "down" : b2[14] || ax < -0.5 ? "left" : b2[15] || ax > 0.5 ? "right" : null;
       if (screen2.hidden) {
-        const key5 = (code, k = code) => document.dispatchEvent(new KeyboardEvent("keydown", { code, key: k, bubbles: true }));
-        if (hit2(0)) key5("Space", " ");
-        if (hit2(1)) key5("KeyQ", "q");
-        if (hit2(2)) key5("KeyG", "g");
-        if (hit2(3)) key5("KeyE", "e");
-        if (hit2(6)) key5("KeyF", "f");
+        const key2 = (code, k = code) => document.dispatchEvent(new KeyboardEvent("keydown", { code, key: k, bubbles: true }));
+        if (hit2(0)) key2("Space", " ");
+        if (hit2(1)) key2("KeyQ", "q");
+        if (hit2(2)) key2("KeyG", "g");
+        if (hit2(3)) key2("KeyE", "e");
+        if (hit2(6)) key2("KeyF", "f");
         if (hit2(7)) document.querySelector("#embers button:enabled")?.click();
         const deck2 = [...document.querySelectorAll("#deck .formation")], on = deck2.findIndex((e) => e.getAttribute("aria-pressed") === "true");
         const move3 = (hit2(5) || face2 === "right" && padFace !== face2 ? 1 : 0) - (hit2(4) || face2 === "left" && padFace !== face2 ? 1 : 0) + (face2 === "down" && padFace !== face2 ? 2 : 0) - (face2 === "up" && padFace !== face2 ? 2 : 0);
@@ -13197,6 +13526,7 @@ main.retro #tip {
     }
     function hint2() {
       const el = $2(".hint");
+      if (!el) return;
       const t = facing(room);
       const verbs = { npc: "Talk", sign: "Read", chest: "Open", pot: "Search", lamp: "Rest", lever: "Pull", herb: "Pick", ember: "Take", silt: "Dig", shrine: "Touch", sprout: "Look", gate: "Look", decor: "Look", echo: "Touch", spot2: "Look", hermit: "Look", foe: "Surprise" };
       let text = t && verbs[t.type];
@@ -13250,6 +13580,7 @@ main.retro #tip {
       },
       cast: cast2,
       go,
+      leave,
       unit: () => unit
     };
     window.shiftlineWorld = self;
@@ -13259,21 +13590,27 @@ main.retro #tip {
   // src/app.js
   var ACTED = true;
   var screen = document.getElementById("screen");
-  var key4 = "shiftline-climb-v1";
   var art = (name) => window.SHIFTLINE_ART?.[name] ?? "art/" + name + ".jpg";
   var likeness = (id, up) => `background-image:url(${art(id + (up ? "-bright" : "-dark"))});background-position:50% ${!up && (id === "nia" || id === "io") ? 25 : 8}%`;
   var clock = (n) => Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
   var role2 = (r) => `<span class="role" style="color:${roles[r].color}" title="${roles[r].name}">${r}</span>`;
   var save = null;
   try {
-    save = restore(localStorage.getItem(key4));
+    save = restore(localStorage.getItem(climbSaveKey()));
   } catch {
   }
   function store(next) {
     save = next;
     try {
-      localStorage.setItem(key4, JSON.stringify(save));
+      localStorage.setItem(climbSaveKey(), JSON.stringify(save));
     } catch {
+    }
+  }
+  function reloadRealClimb() {
+    try {
+      save = restore(localStorage.getItem(climbSaveKey()));
+    } catch {
+      save = null;
     }
   }
   var escape = null;
@@ -13320,28 +13657,112 @@ main.retro #tip {
       ${walked ? `<button data-do="walk" data-first>Continue<small>${maps[walked.map].name}</small></button>` : ""}
       <button data-do="arrive" ${walked ? "" : "data-first"}>New journey</button>
       <button data-do="arena">Battle climb${save ? `<small>${place}</small>` : ""}</button>
+      <button data-do="playtest">Playtest</button>
       <button data-do="settings">Settings</button></div>` : '<button class="press" data-do="press" data-first>Press start</button>'}`,
       {
         press: () => {
           started = true;
+          const jump = parsePlaytestQuery(location.search);
+          if (jump) return startPlaytest(jump);
           title();
         },
         walk: () => travel(walked),
         arrive: () => walked ? confirmArrive() : travel(fresh2()),
         arena: climbMenu,
+        playtest: () => playtestMenu(),
         settings: () => options(title)
       }
     );
     titleScene(screen.querySelector("canvas"), save?.done);
     if (!started) screen.querySelector(".scan").onclick = () => screen.querySelector(".press").click();
   }
+  var walking = null;
+  function stopWalk() {
+    walking?.leave?.();
+    walking = null;
+  }
   function travel(from) {
+    stopWalk();
     closeBattle();
     acting?.stop();
     acting = null;
     escape = null;
     document.title = "Shiftline";
-    journey({ screen, save: from, hum, art, fightOn, fightOff: closeBattle, onTitle: title, options: (back) => options(back, null, from) });
+    walking = journey({ screen, save: from, hum, art, fightOn, fightOff: closeBattle, onTitle: title, options: (back) => options(back, null, from) });
+  }
+  var playtestPick = { mode: "climb", id: "climb:gate", preset: "baseline", level: 1, depth: 0, difficulty: "standard" };
+  function playtestBar(showBar) {
+    let bar2 = document.getElementById("playtest-bar");
+    if (!bar2) {
+      bar2 = document.createElement("div");
+      bar2.id = "playtest-bar";
+      bar2.innerHTML = '<b>PLAYTEST</b><button type="button" data-play="jump">Jump</button><button type="button" data-play="exit">Exit</button>';
+      document.body.append(bar2);
+      bar2.onclick = (ev) => {
+        const act2 = ev.target.closest("[data-play]")?.dataset.play;
+        if (act2 === "jump") playtestMenu();
+        if (act2 === "exit") leavePlaytest();
+      };
+    }
+    bar2.hidden = !showBar;
+  }
+  function leavePlaytest() {
+    stopWalk();
+    endPlaytest();
+    playtestBar(false);
+    reloadRealClimb();
+    title();
+  }
+  function startPlaytest(opts) {
+    const point = checkpointOf(opts.id);
+    if (!point) return playtestMenu();
+    playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? "baseline", level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? "standard" };
+    stopWalk();
+    beginPlaytest();
+    playtestBar(true);
+    const made = makeSave(point, playtestPick);
+    if (point.mode === "journey") {
+      writeStore(localStorage, worldSaveKey(), JSON.stringify(made));
+      return travel(made);
+    }
+    store(made);
+    if (point.trial) return fight3(point.s, point.n, field(made, point.s, point.n).ids);
+    enter(point.s, point.n);
+  }
+  function playtestMenu(next = {}) {
+    stopWalk();
+    playtestPick = { ...playtestPick, ...next };
+    const points = playtestPick.mode === "climb" ? climbCheckpoints() : journeyCheckpoints();
+    if (!points.some((p) => p.id === playtestPick.id)) playtestPick.id = points[0].id;
+    const point = checkpointOf(playtestPick.id);
+    if (next.level == null && next.id) playtestPick.level = point.level;
+    show(
+      "plain bit playtest",
+      `<div class="sheet playtest-sheet"><h2>Playtest</h2>
+    <p>Jump to a segment with a ready party. Real saves stay untouched.</p>
+    <div class="row"><button data-do="mode" data-mode="climb" aria-pressed="${playtestPick.mode === "climb"}">Battle climb</button><button data-do="mode" data-mode="journey" aria-pressed="${playtestPick.mode === "journey"}">New journey</button></div>
+    <div class="playtest-list">${points.map((p) => `<button data-do="pick" data-id="${p.id}" class="${p.id === playtestPick.id ? "on" : ""}"><small>${p.group}</small><b>${p.label}</b></button>`).join("")}</div>
+    <div class="playtest-opts">
+      <label>Party level <input data-k="level" type="number" min="1" max="20" value="${playtestPick.level}"></label>
+      <label>Depth <select data-k="depth">${[0, 1, 2, 3, 4, 5].map((d) => `<option value="${d}" ${d === playtestPick.depth ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+      <label>Difficulty <select data-k="difficulty">${["gentle", "standard", "harsh"].map((d) => `<option value="${d}" ${d === playtestPick.difficulty ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+    </div>
+    <div class="row">${Object.entries(PRESETS).map(([k, v]) => `<button data-do="preset" data-preset="${k}" aria-pressed="${playtestPick.preset === k}"><b>${v.name}</b><small>${v.tip}</small></button>`).join("")}</div>
+    <div class="row"><button data-do="back">Back</button><button class="main" data-do="jump" data-first>Jump in</button></div></div>`,
+      {
+        mode: (el) => playtestMenu({ mode: el.dataset.mode, id: null }),
+        pick: (el) => playtestMenu({ id: el.dataset.id }),
+        preset: (el) => playtestMenu({ preset: el.dataset.preset }),
+        jump: () => {
+          const level = +screen.querySelector('[data-k="level"]').value;
+          const depth = +screen.querySelector('[data-k="depth"]').value;
+          const difficulty = screen.querySelector('[data-k="difficulty"]').value;
+          startPlaytest({ ...playtestPick, level, depth, difficulty });
+        },
+        back: () => isPlaytest() ? leavePlaytest() : title()
+      },
+      () => isPlaytest() ? leavePlaytest() : title()
+    );
   }
   function confirmArrive() {
     show(
@@ -13843,8 +14264,8 @@ main.retro #tip {
     ["?", "Field guide"]
   ];
   var sample = null;
-  function options(back, focusOn = null, walking = null) {
-    const level = (walking ?? save)?.level ?? "standard";
+  function options(back, focusOn = null, walking2 = null) {
+    const level = (walking2 ?? save)?.level ?? "standard";
     const slider = (k, name) => `<label><span>${name}</span>
     <input type="range" min="0" max="100" step="5" value="${settings[k]}" data-k="${k}" style="--v:${settings[k]}%">
     <output>${settings[k] || "Off"}</output></label>`;
@@ -13853,9 +14274,9 @@ main.retro #tip {
       "options",
       `<div class="panel"><h2>Settings</h2>
     <section><h3>Sound</h3>${slider("music", "Music")}${slider("sound", "Effects")}${slider("voice", "Voice")}</section>
-    ${walking || save ? `<section><h3>Difficulty</h3><div class="choices">${Object.entries(levels).map(([k, v]) => `<button data-do="level" data-k="${k}" aria-pressed="${k === level}"><b>${v.name}</b><small>${v.tip}</small></button>`).join("")}</div></section>` : ""}
+    ${walking2 || save ? `<section><h3>Difficulty</h3><div class="choices">${Object.entries(levels).map(([k, v]) => `<button data-do="level" data-k="${k}" aria-pressed="${k === level}"><b>${v.name}</b><small>${v.tip}</small></button>`).join("")}</div></section>` : ""}
     ${document.fullscreenEnabled ? `<section><h3>Screen</h3><div class="choices two"><button data-do="window" aria-pressed="${!full}"><b>Window</b></button><button data-do="full" aria-pressed="${full}"><b>Full screen</b></button></div></section>` : ""}
-    <section class="controls">${walking ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}<h3>${walking ? "Fighting" : "Controls"}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>
+    <section class="controls">${walking2 ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}<h3>${walking2 ? "Fighting" : "Controls"}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>
     <button class="done" data-do="back">Done</button></div>`,
       {
         back: () => {
@@ -13863,13 +14284,13 @@ main.retro #tip {
           back();
         },
         level: (el) => {
-          if (walking) walking.level = el.dataset.k;
+          if (walking2) walking2.level = el.dataset.k;
           else store({ ...save, level: el.dataset.k });
-          options(back, `[data-k="${el.dataset.k}"]`, walking);
+          options(back, `[data-k="${el.dataset.k}"]`, walking2);
         },
-        full: () => document.documentElement.requestFullscreen().then(() => options(back, "[data-do=full]", walking), () => {
+        full: () => document.documentElement.requestFullscreen().then(() => options(back, "[data-do=full]", walking2), () => {
         }),
-        window: () => document.fullscreenElement && document.exitFullscreen().then(() => options(back, "[data-do=window]", walking))
+        window: () => document.fullscreenElement && document.exitFullscreen().then(() => options(back, "[data-do=window]", walking2))
       },
       () => {
         sample?.pause();

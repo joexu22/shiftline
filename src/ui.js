@@ -26,6 +26,7 @@ import { arena, portrait, enemyX } from './arena.js'
 import { hear, play as sound } from './sfx.js'
 import { letter } from './letters.js'
 import { embers } from './world/data.js'
+import { deckSaveKey } from './playtest.js'
 const $ = (id) => document.getElementById(id)
 export const music = soundtrack($('music'))
 const dialog = document.querySelector('dialog')
@@ -87,10 +88,9 @@ function statusPanel() {
 }
 $('inspect').onclick = statusPanel
 
-const key = 'shiftline-deck-v1'
 let formations = deck
 try {
-  const stored = JSON.parse(localStorage.getItem(key))
+  const stored = JSON.parse(localStorage.getItem(deckSaveKey()))
   if (validDeck(stored)) formations = stored
 } catch {}
 let s,
@@ -683,7 +683,7 @@ $('edit').onclick = () => {
       roles: party.map((_, j) => inputs[i * party.length + j].value),
     }))
     try {
-      localStorage.setItem(key, JSON.stringify(formations))
+      localStorage.setItem(deckSaveKey(), JSON.stringify(formations))
     } catch {}
     dialog.close()
     reset()

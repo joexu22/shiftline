@@ -49,12 +49,25 @@ import { novelHtml, perform } from './novel.js'
 import { journey, readSave } from './world/world.js'
 import { fresh as freshJourney } from './world/state.js'
 import { maps } from './world/maps.js'
+import {
+  PRESETS,
+  beginPlaytest,
+  checkpointOf,
+  climbCheckpoints,
+  climbSaveKey,
+  endPlaytest,
+  isPlaytest,
+  journeyCheckpoints,
+  makeSave,
+  parsePlaytestQuery,
+  worldSaveKey,
+  writeStore,
+} from './playtest.js'
 
 // The acted tales are still a draft. Set this to false for the original prose prologues.
 const ACTED = true
 
 const screen = document.getElementById('screen')
-const key = 'shiftline-climb-v1'
 const art = (name) => window.SHIFTLINE_ART?.[name] ?? 'art/' + name + '.jpg'
 // Io and Nia stand further back in their dark portraits.
 const likeness = (id, up) =>
@@ -64,13 +77,20 @@ const role = (r) => `<span class="role" style="color:${roles[r].color}" title="$
 
 let save = null
 try {
-  save = restore(localStorage.getItem(key))
+  save = restore(localStorage.getItem(climbSaveKey()))
 } catch {}
 function store(next) {
   save = next
   try {
-    localStorage.setItem(key, JSON.stringify(save))
+    localStorage.setItem(climbSaveKey(), JSON.stringify(save))
   } catch {}
+}
+function reloadRealClimb() {
+  try {
+    save = restore(localStorage.getItem(climbSaveKey()))
+  } catch {
+    save = null
+  }
 }
 let escape = null
 let acting = null
@@ -122,17 +142,21 @@ function title() {
       ${walked ? `<button data-do="walk" data-first>Continue<small>${maps[walked.map].name}</small></button>` : ''}
       <button data-do="arrive" ${walked ? '' : 'data-first'}>New journey</button>
       <button data-do="arena">Battle climb${save ? `<small>${place}</small>` : ''}</button>
+      <button data-do="playtest">Playtest</button>
       <button data-do="settings">Settings</button></div>`
         : '<button class="press" data-do="press" data-first>Press start</button>'
     }`,
     {
       press: () => {
         started = true
+        const jump = parsePlaytestQuery(location.search)
+        if (jump) return startPlaytest(jump)
         title()
       },
       walk: () => travel(walked),
       arrive: () => (walked ? confirmArrive() : travel(freshJourney())),
       arena: climbMenu,
+      playtest: () => playtestMenu(),
       settings: () => options(title),
     },
   )
@@ -140,13 +164,93 @@ function title() {
   if (!started) screen.querySelector('.scan').onclick = () => screen.querySelector('.press').click()
 }
 // The walking game: towns, roads and what is under them.
+let walking = null
+function stopWalk() {
+  walking?.leave?.()
+  walking = null
+}
 function travel(from) {
+  stopWalk()
   closeBattle()
   acting?.stop()
   acting = null
   escape = null
   document.title = 'Shiftline'
-  journey({ screen, save: from, hum, art, fightOn, fightOff: closeBattle, onTitle: title, options: (back) => options(back, null, from) })
+  walking = journey({ screen, save: from, hum, art, fightOn, fightOff: closeBattle, onTitle: title, options: (back) => options(back, null, from) })
+}
+let playtestPick = { mode: 'climb', id: 'climb:gate', preset: 'baseline', level: 1, depth: 0, difficulty: 'standard' }
+function playtestBar(showBar) {
+  let bar = document.getElementById('playtest-bar')
+  if (!bar) {
+    bar = document.createElement('div')
+    bar.id = 'playtest-bar'
+    bar.innerHTML = '<b>PLAYTEST</b><button type="button" data-play="jump">Jump</button><button type="button" data-play="exit">Exit</button>'
+    document.body.append(bar)
+    bar.onclick = (ev) => {
+      const act = ev.target.closest('[data-play]')?.dataset.play
+      if (act === 'jump') playtestMenu()
+      if (act === 'exit') leavePlaytest()
+    }
+  }
+  bar.hidden = !showBar
+}
+function leavePlaytest() {
+  stopWalk()
+  endPlaytest()
+  playtestBar(false)
+  reloadRealClimb()
+  title()
+}
+function startPlaytest(opts) {
+  const point = checkpointOf(opts.id)
+  if (!point) return playtestMenu()
+  playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? 'baseline', level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? 'standard' }
+  stopWalk()
+  beginPlaytest()
+  playtestBar(true)
+  const made = makeSave(point, playtestPick)
+  if (point.mode === 'journey') {
+    writeStore(localStorage, worldSaveKey(), JSON.stringify(made))
+    return travel(made)
+  }
+  store(made)
+  if (point.trial) return fight(point.s, point.n, field(made, point.s, point.n).ids)
+  enter(point.s, point.n)
+}
+function playtestMenu(next = {}) {
+  stopWalk()
+  playtestPick = { ...playtestPick, ...next }
+  const points = playtestPick.mode === 'climb' ? climbCheckpoints() : journeyCheckpoints()
+  if (!points.some((p) => p.id === playtestPick.id)) playtestPick.id = points[0].id
+  const point = checkpointOf(playtestPick.id)
+  if (next.level == null && next.id) playtestPick.level = point.level
+  show(
+    'plain bit playtest',
+    `<div class="sheet playtest-sheet"><h2>Playtest</h2>
+    <p>Jump to a segment with a ready party. Real saves stay untouched.</p>
+    <div class="row"><button data-do="mode" data-mode="climb" aria-pressed="${playtestPick.mode === 'climb'}">Battle climb</button><button data-do="mode" data-mode="journey" aria-pressed="${playtestPick.mode === 'journey'}">New journey</button></div>
+    <div class="playtest-list">${points.map((p) => `<button data-do="pick" data-id="${p.id}" class="${p.id === playtestPick.id ? 'on' : ''}"><small>${p.group}</small><b>${p.label}</b></button>`).join('')}</div>
+    <div class="playtest-opts">
+      <label>Party level <input data-k="level" type="number" min="1" max="20" value="${playtestPick.level}"></label>
+      <label>Depth <select data-k="depth">${[0, 1, 2, 3, 4, 5].map((d) => `<option value="${d}" ${d === playtestPick.depth ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <label>Difficulty <select data-k="difficulty">${['gentle', 'standard', 'harsh'].map((d) => `<option value="${d}" ${d === playtestPick.difficulty ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+    </div>
+    <div class="row">${Object.entries(PRESETS).map(([k, v]) => `<button data-do="preset" data-preset="${k}" aria-pressed="${playtestPick.preset === k}"><b>${v.name}</b><small>${v.tip}</small></button>`).join('')}</div>
+    <div class="row"><button data-do="back">Back</button><button class="main" data-do="jump" data-first>Jump in</button></div></div>`,
+    {
+      mode: (el) => playtestMenu({ mode: el.dataset.mode, id: null }),
+      pick: (el) => playtestMenu({ id: el.dataset.id }),
+      preset: (el) => playtestMenu({ preset: el.dataset.preset }),
+      jump: () => {
+        const level = +screen.querySelector('[data-k="level"]').value
+        const depth = +screen.querySelector('[data-k="depth"]').value
+        const difficulty = screen.querySelector('[data-k="difficulty"]').value
+        startPlaytest({ ...playtestPick, level, depth, difficulty })
+      },
+      back: () => (isPlaytest() ? leavePlaytest() : title()),
+    },
+    () => (isPlaytest() ? leavePlaytest() : title()),
+  )
 }
 function confirmArrive() {
   show(

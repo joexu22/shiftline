@@ -1021,6 +1021,11 @@ main.retro #tip {
   color: #1a132e;
   background: #ffcf65;
 }
+#screen.bit .playtest-sheet button[aria-pressed='true'],
+#screen.bit .playtest-list button.on {
+  color: #1a132e;
+  background: #ffcf65;
+}
 
 #screen.world .gain em {
   color: #8fd6ff;

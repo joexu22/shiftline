@@ -8,6 +8,7 @@ import { bake, paint, T } from './draw.js'
 import { figure, looks } from './people.js'
 import { menu, shopMenu } from './menu.js'
 import { play } from '../sfx.js'
+import { worldSaveKey } from '../playtest.js'
 
 const STEP_TIME = 0.17
 const RUN_TIME = 0.115
@@ -21,7 +22,7 @@ addEventListener('touchstart', touched, { once: true, passive: true })
 
 export function readSave() {
   try {
-    return S.restore(localStorage.getItem(S.key), maps)
+    return S.restore(localStorage.getItem(worldSaveKey()), maps)
   } catch {
     return null
   }
@@ -75,7 +76,7 @@ export function journey(host) {
     // A reload puts everyone back at the door of the room, so no puzzle can be saved half pushed.
     const kept = { ...save, map: room.id, at: room.entry.at, face: room.entry.face }
     try {
-      localStorage.setItem(S.key, JSON.stringify(kept))
+      localStorage.setItem(worldSaveKey(), JSON.stringify(kept))
     } catch {}
   }
   function resize() {
@@ -1037,6 +1038,7 @@ export function journey(host) {
   }
   function hint() {
     const el = $('.hint')
+    if (!el) return
     const t = facing(room)
     const verbs = { npc: 'Talk', sign: 'Read', chest: 'Open', pot: 'Search', lamp: 'Rest', lever: 'Pull', herb: 'Pick', ember: 'Take', silt: 'Dig', shrine: 'Touch', sprout: 'Look', gate: 'Look', decor: 'Look', echo: 'Touch', spot2: 'Look', hermit: 'Look', foe: 'Surprise' }
     let text = t && verbs[t.type]
@@ -1092,6 +1094,7 @@ export function journey(host) {
     },
     cast,
     go,
+    leave,
     unit: () => unit,
   }
   window.shiftlineWorld = self

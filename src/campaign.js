@@ -43,6 +43,7 @@ import { validRuns } from './analytics.js'
 import { validRecords } from './gauntlet.js'
 import { validMastery, masteryBonus } from './mastery.js'
 import { validRuneBag, normalizeRunes, rollRune, addRune, gildedBonus } from './runes.js'
+import { validBossBests, validHall } from './records.js'
 
 const person = (name, home, second, third, max, attack, charge, color, cloth, hair, shadow, look) => ({
   name,
@@ -809,6 +810,8 @@ export const fresh = () => ({
   requests: { done: {}, claimed: {}, thanks: '' },
   banterSeen: [],
   setTokens: 0,
+  bossBests: {},
+  records: { dummyDps: 0, burst: 0, depth: 0, sovereignTime: null, gauntletWave: 0 },
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
 export const cleared = (save, s, n) => {
@@ -1111,6 +1114,8 @@ export function restore(text) {
   save.gauntletRecords = validRecords(raw.gauntletRecords)
   save.trialBest = Number.isFinite(raw.trialBest) ? Math.max(0, Math.round(raw.trialBest)) : 0
   save.mastery = validMastery(raw.mastery)
+  save.bossBests = validBossBests(raw.bossBests)
+  save.records = validHall(raw.records)
   save.runes = validRuneBag(raw.runes)
   for (const item of save.loot) normalizeRunes(item)
   for (const id of order) {

@@ -38,6 +38,7 @@ import { ascensionForecast, ascensionForecastHtml } from '../forecast.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 import { contributionHtml } from '../contrib.js'
 import { gearPowerHtml, isUpgradeFor } from '../pwr.js'
+import { applySalvageDowngrades, noteHall, personalBestsHtml, salvageDowngradeLabel, salvageDowngradePlan } from '../records.js'
 import { profileHtml } from '../profile.js'
 import { synergyChipsHtml } from '../synergy.js'
 import { allocateSpecs, specPresetHtml } from '../specpreset.js'
@@ -207,7 +208,7 @@ export function menu(el, ctx) {
       const diff = (k) => deltaHtml(sheetDelta(now, S.fighter(save, who, { ...worn, [slot]: k })))
       return `${people()}<div class="split"><section><h3>${names[who]}</h3>${rows}${lootRows}${optimizeHtml(optimizePreview, deltaHtml)}
         <p class="fine">HP ${now.max} · Power ${Math.round(now.attack * 100)} · Speed ${Math.round(now.charge * 100)}</p></section>
-        <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3>${lootSlot ? stashControls(stashFilter, stashSort, upgradesOnly) : ''}${
+        <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3><button data-do="salvagedown" data-k="salvage-down" ${salvageDowngradePlan(save, S.fighter).count ? '' : 'disabled'}>${salvageDowngradeLabel(salvageDowngradePlan(save, S.fighter))}</button>${lootSlot ? stashControls(stashFilter, stashSort, upgradesOnly) : ''}${
           lootSlot
             ? spare.map((item) => {
                 const wearer = Object.keys(save.wornLoot ?? {}).find((id) => Object.values(save.wornLoot[id] ?? {}).includes(item.id))
@@ -257,7 +258,7 @@ export function menu(el, ctx) {
         return `<button data-do="bulk" data-rarity="${rarity}" data-k="bulk-${rarity}" ${plan.count ? '' : 'disabled'}>Salvage ${RARITY[rarity].name} · ${plan.count} · +${plan.shards} shards</button>`
       }).join('')
       return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards · ${save.setTokens ?? 0} set tokens. Compare against ${names[who]}’s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
-        <div class="who">${bulk}</div>
+        <div class="who">${bulk}<button data-do="salvagedown" data-k="salvage-down" ${salvageDowngradePlan(save, S.fighter).count ? '' : 'disabled'}>${salvageDowngradeLabel(salvageDowngradePlan(save, S.fighter))}</button></div>
         <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join('')}${fuseReadyCount(save) ? `<button data-do="fuseall" data-k="fuse-all">Fuse All Ready · ${fuseReadyCount(save)}</button>` : ''}</p>
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
@@ -310,14 +311,14 @@ export function menu(el, ctx) {
       return guideHtml()
     },
     mastery() {
-      return masteryHtml(save)
+      return personalBestsHtml(save) + masteryHtml(save)
     },
     camp() {
       const ids = (save.met ?? save.party).filter((id) => names[id])
       return `<p class="lead">Camp. Each line follows how that person is built right now.</p>${campHtml(save, ids.length ? ids : save.party)}`
     },
     codex() {
-      return `${codexSearchBox(codexQuery)}<div class="who">${codexTabs(codexTab, codexQuery ? codexCounts(save, codexQuery, codexDepth) : null)}</div>${codexSearchHtml(save, codexTab, codexDepth, codexQuery)}`
+      return `${personalBestsHtml(save)}${codexSearchBox(codexQuery)}<div class="who">${codexTabs(codexTab, codexQuery ? codexCounts(save, codexQuery, codexDepth) : null)}</div>${codexSearchHtml(save, codexTab, codexDepth, codexQuery)}`
     },
     runs() {
       return sessionHtml() + runsHtml(save.runs)
@@ -724,6 +725,17 @@ export function menu(el, ctx) {
         ctx.changed()
         return plan.count ? 'coin' : false
       },
+      salvagedown: () => {
+        const plan = salvageDowngradePlan(save, S.fighter)
+        if (!plan.count) return false
+        if (settings.confirmSalvage && plan.items.some((item) => item.rarity === 'rare') && !confirm(`Salvage ${plan.items.filter((item) => item.rarity === 'rare').length} Rare downgrade(s)?`)) return false
+        const next = applySalvageDowngrades(save, S.fighter)
+        save.loot = next.loot
+        save.shards = next.shards
+        note = `Salvaged ${plan.count} · +${plan.shards} shards.`
+        ctx.changed()
+        return 'coin'
+      },
       saveloadout: (b) => {
         const name = prompt('Name this loadout', save.loadouts?.[who]?.[+b.dataset.slot]?.name || names[who] + ' build')
         if (name == null) return false
@@ -809,6 +821,7 @@ export function menu(el, ctx) {
       dummyrun: () => {
         dummyReport = dummyFromWorld(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge })
         noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
+        Object.assign(save, noteHall(save, { dummyDps: dummyReport.dps ?? 0 }))
         ctx.changed()
         noteDummy(save)
         ctx.changed()

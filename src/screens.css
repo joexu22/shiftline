@@ -1204,6 +1204,8 @@ textarea[data-save-json] {
 .align-meter { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 6px 0; font-size: 12px; }
 .align-meter i { display: block; height: 10px; background: #7dcea0; }
 .align-meter u { display: block; height: 100%; background: #c47a7a; }
+.best-badge { display: inline-block; margin-left: 6px; font-style: normal; font-size: 11px; color: #7e3412; }
+.hall-records { margin: 0 0 12px; }
 .pwr-pill.up { color: #7dcea0; }
 .pwr-pill.down { color: #c47a7a; }
 .pwr-pill.same, .pwr-pill.new { color: #c9b48a; }

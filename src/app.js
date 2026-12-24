@@ -95,6 +95,7 @@ import { victoryCue } from './sfx.js'
 import { contributionHtml } from './contrib.js'
 import { nextMastery, nextMasteryHtml } from './mastery.js'
 import { gearPowerHtml, isUpgradeFor } from './pwr.js'
+import { applySalvageDowngrades, bossBadge, noteBossClear, noteHall, peakBurst, personalBestsHtml, salvageDowngradeLabel, salvageDowngradePlan } from './records.js'
 import { profileHtml } from './profile.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
 import { letter } from './letters.js'
@@ -570,7 +571,7 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
       const can = open(save, i, 0),
         done = cleared(save, i, s.nodes.length - 1)
       return `<button data-do="stop" data-at="${i}" class="stop ${done ? 'done' : ''} ${i === at ? 'on' : ''}" ${can ? '' : 'disabled'} aria-current="${i === at}">
-        ${face(s, i)}<span><b>${s.name}</b><small>${can ? s.place : 'Shut'}</small></span><em>${done ? '✓' : can ? '●' : ''}</em></button>`
+        ${face(s, i)}<span><b>${s.name}</b><small>${can ? s.place : 'Shut'}</small>${bossBadge(save, s.key)}</span><em>${done ? '✓' : can ? '●' : ''}</em></button>`
     })
     .reverse()
     .join('')
@@ -586,7 +587,7 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
       if (next) first = true
       return `<button data-do="node" data-n="${i}" class="node ${next ? 'next' : ''}" ${next ? 'data-first' : ''} ${can ? '' : 'disabled'}>
         <i>${icons[n.type]}</i><span><small>${kinds[n.type]}</small><b>${can ? n.title : '· · ·'}</b></span>
-        <em>${best ? clock(best) : done ? '✓' : next ? 'Next' : ''}</em>${n.enemy && (save.depth ?? 0) >= 2 ? `<span class="affixes">${affixBadges(scaleEnemy({ ...n.enemy, level: levelAt(at, i) }, save.depth))}</span>` : ''}</button>${n.enemy && can ? `<button data-do="inspect" data-n="${i}">Inspect</button>` : ''}`
+        <em>${best ? clock(best) : done ? '✓' : next ? 'Next' : ''}</em>${n.type === 'boss' || stops[at]?.key === 'sovereign' ? bossBadge(save, stops[at].key) : ''}${n.enemy && (save.depth ?? 0) >= 2 ? `<span class="affixes">${affixBadges(scaleEnemy({ ...n.enemy, level: levelAt(at, i) }, save.depth))}</span>` : ''}</button>${n.enemy && can ? `<button data-do="inspect" data-n="${i}">Inspect</button>` : ''}`
     })
     .join('')
   const road = t.nodes.at(-1).enemy?.road
@@ -853,7 +854,7 @@ function masteryPanel(back) {
   show(
     'party',
     `<header><h2></h2><button data-do="back">Back</button></header>
-    <div class="sheet bounty-sheet"><h2>Mastery</h2>${masteryHtml(save)}</div>`,
+    <div class="sheet bounty-sheet"><h2>Mastery</h2>${personalBestsHtml(save)}${masteryHtml(save)}</div>`,
     { back },
     back,
   )
@@ -869,6 +870,7 @@ function codex(back) {
     'party',
     `<header><h2></h2><button data-do="back">Back</button></header>
     <div class="sheet bounty-sheet"><h2>Codex</h2>
+    ${personalBestsHtml(save)}
     ${codexSearchBox(codexQuery)}
     <div class="choices">${codexTabs(codexTab, codexQuery ? codexCounts(save, codexQuery, codexDepth) : null)}</div>
     ${codexSearchHtml(save, codexTab, codexDepth, codexQuery)}</div>`,
@@ -1184,6 +1186,13 @@ function party(back, id = met(save)[0]) {
         store(bulkSalvage(save, el.dataset.rarity))
         party(back, id)
       },
+      salvagedown: () => {
+        const plan = salvageDowngradePlan(save, fighter)
+        if (!plan.count) return
+        if (settings.confirmSalvage && plan.items.some((item) => item.rarity === 'rare') && !confirm(`Salvage ${plan.items.filter((item) => item.rarity === 'rare').length} Rare downgrade(s)?`)) return
+        store(applySalvageDowngrades(save, fighter))
+        party(back, id)
+      },
       saveloadout: (el) => {
         const name = prompt('Name this loadout', save.loadouts?.[id]?.[+el.dataset.slot]?.name || cast[id].name + ' build')
         if (name == null) return
@@ -1301,6 +1310,7 @@ function party(back, id = met(save)[0]) {
         dummyShootout = null
         dummyCompShootout = null
         const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
+        save = noteHall(save, { dummyDps: dummyReport.dps ?? 0 })
         if (unlocked.length) masteryBanner = masteryToast(unlocked)
         store(save)
         store(noteDummy(structuredClone(save)))
@@ -1487,11 +1497,11 @@ function climbBuild(id) {
     ${specPresetHtml()}
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
-    <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort, upgradesOnly)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
+    <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort, upgradesOnly)}<button data-do="salvagedown">${salvageDowngradeLabel(salvageDowngradePlan(save, fighter))}</button>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
     ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
     ${stashControls(stashFilter, stashSort, upgradesOnly)}
-    <div class="choices">${bulk}</div>
+    <div class="choices">${bulk}<button data-do="salvagedown" ${salvageDowngradePlan(save, fighter).count ? '' : 'disabled'}>${salvageDowngradeLabel(salvageDowngradePlan(save, fighter))}</button></div>
     <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${fuseHtml(save)}</p>
     <h3>Auto-salvage</h3>
     <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
@@ -1750,7 +1760,7 @@ function fight(s, n, ids) {
     onEdit: gate || alone ? null : () => prepare(s, n, ids),
     onLeave: (state) => {
       if (state?.result === 'defeat' || state?.result === 'timeout') {
-        const next = noteFight(structuredClone(save), { win: false })
+        const next = noteHall(noteFight(structuredClone(save), { win: false }), { burst: peakBurst(state.events) })
         recordRun(next, summarizeFight(state, { title: node.title, depth: save.depth ?? 0, win: false }))
         store(next)
         return defeat(() => map(s))
@@ -1768,6 +1778,15 @@ function fight(s, n, ids) {
       const opened = first && node.type === 'boss' ? who : null
       const won = award(save, s, n, ids ?? field(save, s, n).ids)
       next = record({ ...next, xp: won.save.xp }, s, n, state.time)
+      if (node.type === 'boss' || stops[s]?.key === 'sovereign') {
+        next = noteBossClear(next, stops[s].key, { grade: tacticalGrade(state, { boss: node.type === 'boss', sovereign: stops[s].key === 'sovereign' }).grade, time: state.time, depth: save.depth ?? 0 })
+      }
+      next = noteHall(next, {
+        burst: peakBurst(state.events),
+        depth: save.depth ?? 0,
+        sovereignTime: stops[s]?.key === 'sovereign' ? state.time : undefined,
+        gauntletWave: next.gauntletRecords?.bestWave ?? 0,
+      })
       const haul = harvest(next, s, n, ids ?? field(save, s, n).ids)
       const grade = tacticalGrade(state, { boss: node.type === 'boss', sovereign: stops[s].key === 'sovereign' })
       const gained = Math.max(0, (haul.save.shards ?? 0) - (next.shards ?? 0))

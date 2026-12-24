@@ -250,7 +250,7 @@
 
 #playtest-bar {
   position: fixed;
-  right: 10px;
+  left: 10px;
   top: 10px;
   z-index: 40;
   display: flex;
@@ -1014,6 +1014,7 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
+  padding-top: 28px;
 }
 .party header .letter {
   height: 54px;

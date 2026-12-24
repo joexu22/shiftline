@@ -1543,7 +1543,7 @@ select {
 
 #playtest-bar {
   position: fixed;
-  right: 10px;
+  left: 10px;
   top: 10px;
   z-index: 40;
   display: flex;
@@ -2307,6 +2307,7 @@ select {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
+  padding-top: 28px;
 }
 .party header .letter {
   height: 54px;
@@ -3336,7 +3337,10 @@ select {
   min-width: 0;
 }
 .world .tab-sheet .stat {
-  grid-template-columns: 8.6em 1fr 7.2em;
+  grid-template-columns: 8.6em minmax(0, 1fr) 8.4em;
+}
+.world .tab-sheet .stat span:last-child {
+  overflow-wrap: anywhere;
 }
 #screen.world .tab-sheet .jobs {
   white-space: normal;
@@ -4148,7 +4152,7 @@ main.retro #tip {
         s2.stats.refreshes++;
       }
       emit(s2, "shift", { name: s2.deck[index].name, refill });
-      for (const p of s2.team) if (p.hp && p.shiftBonus) onShift(s2, p);
+      for (const p of s2.team) if (p.hp && (p.shiftBonus || p.shiftStrike)) onShift(s2, p);
     }
     s2.team.forEach((p, i) => {
       const role3 = s2.deck[index].roles[i];
@@ -4318,7 +4322,11 @@ main.retro #tip {
     const timers = enemy ? s2.foe.ailments : s2.buffs;
     timers[key2] = duration;
     emit(s2, "effect", { source: p.id, name: statuses[key2].name, enemy, duration });
-    if (enemy) buildChain(s2, 2, 1.35);
+    if (enemy) {
+      buildChain(s2, 2, 1.35);
+      if (p.debuffStagger && s2.foe.stagger) s2.foe.stagger = Math.round((s2.foe.stagger + p.debuffStagger) * 1e3) / 1e3;
+      else if (p.debuffStagger) s2.foe.stability = Math.min(rules.stabilityCap, s2.foe.stability + p.debuffStagger);
+    }
   }
   function medic(s2, p) {
     const target = s2.team.reduce((a, b2) => ratio(a) <= ratio(b2) ? a : b2);
@@ -4353,14 +4361,20 @@ main.retro #tip {
   }
   function onShift(s2, p) {
     const bonus = p.shiftBonus;
-    if (!bonus) return;
-    if (bonus.haste) s2.buffs.haste = Math.max(s2.buffs.haste, bonus.haste);
-    if (bonus.protect) s2.buffs.protect = Math.max(s2.buffs.protect, bonus.protect);
-    if (bonus.shell) s2.buffs.shell = Math.max(s2.buffs.shell, bonus.shell);
-    if (bonus.bravery) s2.buffs.bravery = Math.max(s2.buffs.bravery, bonus.bravery);
-    if (bonus.faith) s2.buffs.faith = Math.max(s2.buffs.faith, bonus.faith);
-    if (bonus.chain) buildChain(s2, bonus.chain, 1.2);
-    emit(s2, "effect", { source: p.id, name: "Shift", enemy: false, duration: 6 });
+    if (bonus) {
+      if (bonus.haste) s2.buffs.haste = Math.max(s2.buffs.haste, bonus.haste);
+      if (bonus.protect) s2.buffs.protect = Math.max(s2.buffs.protect, bonus.protect);
+      if (bonus.shell) s2.buffs.shell = Math.max(s2.buffs.shell, bonus.shell);
+      if (bonus.bravery) s2.buffs.bravery = Math.max(s2.buffs.bravery, bonus.bravery);
+      if (bonus.faith) s2.buffs.faith = Math.max(s2.buffs.faith, bonus.faith);
+      if (bonus.chain) buildChain(s2, bonus.chain, 1.2);
+      emit(s2, "effect", { source: p.id, name: "Shift", enemy: false, duration: 6 });
+    }
+    if (p.shiftStrike) hit(s2, p, "Shift strike", p.shiftStrike, 2, 0.8);
+  }
+  function bonusSpend(s2, p) {
+    if (!p.fullSpend || p.flawed || !s2.foe.hp) return;
+    hit(s2, p, "Full spend", p.fullSpend, 2, 0.6, p.role === "RAV" || p.role === "SAB" ? "magic" : "physical");
   }
   var actions = {
     COM(s2, p) {
@@ -4480,7 +4494,7 @@ main.retro #tip {
     if (!f.move.all) f.aim++;
     nextMove(s2);
     for (const p of counters) {
-      hit(s2, p, "Counter", 82, 1, 1);
+      hit(s2, p, "Counter", 82, 1 + (p.counterChain ?? 0), 1);
       if (!f.hp) break;
     }
   }
@@ -4570,6 +4584,7 @@ main.retro #tip {
         p.atb = Math.max(0, p.atb - 1);
         p.queued--;
         p.delay = rules.interval;
+        if (!p.queued) bonusSpend(s2, p);
         if (p.gauges) p.gauges[p.role] = p.atb;
         if (f.hp <= 0) return finish(s2, "victory");
       }
@@ -5284,8 +5299,8 @@ main.retro #tip {
     rare: { name: "Rare", affixes: 3, color: "#7ecbff", shards: 4 },
     mythic: { name: "Mythic", affixes: 3, unique: true, color: "#ffcf65", shards: 8 }
   };
-  var DEPTHS = [0, 1, 2, 3, 4, 5];
-  var MAX_ILVL = 20;
+  var DEPTHS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  var MAX_ILVL = 30;
   var BAG = 40;
   function rng(seed) {
     let s2 = seed >>> 0;
@@ -5325,12 +5340,19 @@ main.retro #tip {
   var ROLES = ["COM", "RAV", "SEN", "MED", "SYN", "SAB"];
   var BUFFS = ["haste", "bravery", "faith", "protect", "shell"];
   var UNIQUES = {
-    afterimage: { name: "Afterimage", tip: "Shifting grants Haste for 6 seconds.", shiftBonus: { haste: 6 } },
-    overflow: { name: "Mercy overflow", tip: "Overhealing builds chain.", overheal: true },
-    openwound: { name: "Open wound", tip: "ATB charges 20% faster during stagger.", staggerCharge: 0.2 },
-    heldbreath: { name: "Held breath", tip: "Stagger lasts 1.5 seconds longer.", stagger: 1.5 },
-    barb: { name: "Barbed chorus", tip: "Chain gain +18%.", chain: 0.18 },
-    firstshift: { name: "First shift", tip: "The first shift of a fight adds 20% chain.", shiftBonus: { chain: 20 } }
+    afterimage: { name: "Pell's Second Hour", tip: "Shifting grants Haste for 6 seconds.", shiftBonus: { haste: 6 } },
+    overflow: { name: "Sef's Mercy", tip: "Overhealing builds chain.", overheal: true },
+    openwound: { name: "Open Wound", tip: "ATB charges 20% faster during stagger.", staggerCharge: 0.2 },
+    heldbreath: { name: "Held Breath", tip: "Stagger lasts 1.5 seconds longer.", stagger: 1.5 },
+    barb: { name: "Barbed Chorus", tip: "Chain gain +18%.", chain: 0.18 },
+    firstshift: { name: "First Shift", tip: "Shifting adds 20% chain.", shiftBonus: { chain: 20 } },
+    lastwatch: { name: "Unfallen Arch", tip: "Shifting strikes once for free.", shiftStrike: 70 },
+    rewritten: { name: "Rewritten Line", tip: "Saboteur debuffs extend stagger by 1s.", debuffStagger: 1 },
+    cleanorder: { name: "Clean Order", tip: "Full ATB spends strike again.", fullSpend: 36 },
+    dryletter: { name: "Dry Letter", tip: "Ravager is 18% stronger. Stagger ATB +12%.", fit: ["RAV", 0.18], staggerCharge: 0.12 },
+    secondroom: { name: "Second Room Key", tip: "Overheal builds chain. Medic is 12% stronger.", overheal: true, fit: ["MED", 0.12] },
+    lockedkitchen: { name: "Locked Kitchen", tip: "Sentinel counters add 10 chain.", counterChain: 10 },
+    fouropenings: { name: "Fourth Opening", tip: "Shifting strikes for free and adds 12% chain.", shiftStrike: 76, chain: 0.12 }
   };
   var UNIQUE_KEYS = Object.keys(UNIQUES);
   var NAMES = {
@@ -5355,6 +5377,10 @@ main.retro #tip {
       overheal: false,
       staggerCharge: 0,
       shiftBonus: null,
+      shiftStrike: 0,
+      counterChain: 0,
+      debuffStagger: 0,
+      fullSpend: 0,
       traits: []
     };
   }
@@ -5372,6 +5398,10 @@ main.retro #tip {
     into.stagger += part3.stagger ?? 0;
     into.overheal = into.overheal || !!part3.overheal;
     into.staggerCharge += part3.staggerCharge ?? 0;
+    into.shiftStrike += part3.shiftStrike ?? 0;
+    into.counterChain += part3.counterChain ?? 0;
+    into.debuffStagger += part3.debuffStagger ?? 0;
+    into.fullSpend += part3.fullSpend ?? 0;
     if (part3.fit) {
       const [role3, n] = Array.isArray(part3.fit) ? part3.fit : [part3.fit.role, part3.fit.n];
       if (role3) into.fit[role3] = (into.fit[role3] ?? 0) + n;
@@ -5417,20 +5447,21 @@ main.retro #tip {
     if (!item) return mods;
     for (const affix of item.affixes ?? []) addMods(mods, affixMods(affix));
     if (item.unique && UNIQUES[item.unique]) addMods(mods, { ...UNIQUES[item.unique], unique: true });
+    if (item.set) mods.traits.push(item.set);
     return mods;
   }
   function validItem(item) {
     return item && typeof item === "object" && typeof item.id === "string" && item.id.length > 0 && item.id.length < 40 && Object.hasOwn(SLOTS, item.slot) && Object.hasOwn(RARITY, item.rarity) && Number.isInteger(item.ilvl) && item.ilvl >= 1 && item.ilvl <= MAX_ILVL && typeof item.name === "string" && Array.isArray(item.affixes) && item.affixes.length <= 4 && item.affixes.every(
       (a) => a && Object.hasOwn(AFFIXES, a.key) && Number.isFinite(a.value) && (a.key !== "fit" || ROLES.includes(a.role)) && (a.key !== "begin" || BUFFS.includes(a.buff))
-    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique));
+    ) && (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) && (item.set == null || typeof item.set === "string");
   }
   function rarityFor(rand, depth, boss2) {
-    const d = Math.max(0, Math.min(5, depth | 0));
+    const d = Math.max(0, Math.min(10, depth | 0));
     const weights = [
-      ["common", Math.max(8, 62 - d * 10)],
-      ["uncommon", 26 + d * 3],
-      ["rare", 10 + d * 5 + (boss2 ? 6 : 0)],
-      ["mythic", 2 + d * 2 + (boss2 ? 4 : 0)]
+      ["common", Math.max(4, 62 - d * 6)],
+      ["uncommon", 26 + d * 2],
+      ["rare", 10 + d * 4 + (boss2 ? 6 : 0)],
+      ["mythic", 2 + d * 2 + (boss2 ? 4 : 0) + (d >= 6 ? 4 : 0)]
     ];
     const total2 = weights.reduce((n, [, w]) => n + w, 0);
     let roll = rand() * total2;
@@ -5450,18 +5481,21 @@ main.retro #tip {
     const n = RARITY[chosenRarity].affixes;
     for (let i = 0; i < n; i++) affixes.push(rollAffix(rand, level, chosenRarity, used));
     const unique = RARITY[chosenRarity].unique ? pick(rand, UNIQUE_KEYS) : null;
+    const setRoll = chosenRarity === "mythic" || chosenRarity === "rare" && rand() < 0.28 + depth * 0.03;
+    const set = setRoll ? pick(rand, ["watch", "infirmary", "market", "cistern", "embercourt"]) : null;
     return {
       id: id ?? `loot-${Math.floor(rand() * 1e9).toString(36)}`,
-      name: NAMES[chosenSlot][chosenRarity],
+      name: unique ? UNIQUES[unique].name : NAMES[chosenSlot][chosenRarity],
       slot: chosenSlot,
       rarity: chosenRarity,
       ilvl: level,
       affixes,
-      unique
+      unique,
+      set
     };
   }
   function dropChance(depth, boss2) {
-    return Math.min(0.95, 0.42 + depth * 0.08 + (boss2 ? 0.2 : 0));
+    return Math.min(0.95, 0.42 + Math.max(0, Math.min(10, depth | 0)) * 0.05 + (boss2 ? 0.2 : 0));
   }
   function rollDrop({ seed = 1, id, foeLevel: foeLevel2 = 1, depth = 0, boss: boss2 = false, force: force2 = false } = {}) {
     const rand = typeof seed === "function" ? seed : rng(seed);
@@ -5492,7 +5526,7 @@ main.retro #tip {
     return next;
   }
   function scaleEnemy(enemy, depth = 0) {
-    const d = Math.max(0, Math.min(5, depth | 0));
+    const d = Math.max(0, Math.min(10, depth | 0));
     if (!d) return enemy;
     const ward = enemy.ward ? Object.fromEntries(Object.entries(enemy.ward).map(([k, v]) => [k, v < 1 ? Math.max(0.15, v - d * 0.05) : v + d * 0.04])) : enemy.ward;
     const phases = (enemy.phases ?? []).map((phase) => {
@@ -5514,12 +5548,13 @@ main.retro #tip {
       depth: d
     };
   }
-  var depthPower = (depth = 0) => 1 + 0.11 * Math.max(0, Math.min(5, depth | 0));
-  var depthCoins = (coins, depth = 0) => Math.round(coins * (1 + 0.18 * Math.max(0, Math.min(5, depth | 0))));
+  var depthPower = (depth = 0) => 1 + 0.11 * Math.max(0, Math.min(10, depth | 0));
+  var depthCoins = (coins, depth = 0) => Math.round(coins * (1 + 0.18 * Math.max(0, Math.min(10, depth | 0))));
   function describeItem(item) {
     if (!validItem(item)) return "";
     const bits = item.affixes.map(affixTip);
     if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip);
+    if (item.set) bits.push("Set: " + item.set);
     return bits.join(" \xB7 ");
   }
   function emptyWornLoot(ids) {
@@ -5542,7 +5577,9 @@ main.retro #tip {
         { id: "ash-s4", branch: "sin", name: "Unfallen", tip: "Shifting grants Protect for 8s.", cost: 2, req: ["ash-s3"], shiftBonus: { protect: 8 } },
         { id: "ash-f1", branch: "feat", name: "Field hands", tip: "Medic is 12% stronger.", cost: 1, req: [], fit: ["MED", 0.12] },
         { id: "ash-f2", branch: "feat", name: "Drawn steel", tip: "Commando is 12% stronger.", cost: 1, req: [], fit: ["COM", 0.12] },
-        { id: "ash-f3", branch: "feat", name: "Second hour", tip: "+8% speed.", cost: 2, req: ["ash-f1"], chg: 8 }
+        { id: "ash-f3", branch: "feat", name: "Second hour", tip: "+8% speed.", cost: 2, req: ["ash-f1"], chg: 8 },
+        { id: "ash-f4", branch: "feat", name: "Cover the fallen", tip: "Tank-Medic: Medic is 18% stronger and overheal builds chain.", cost: 2, req: ["ash-f1"], fit: ["MED", 0.18], overheal: true },
+        { id: "ash-s5", branch: "sin", name: "Alone on the stair", tip: "Shifting strikes once for free. High risk, high reward.", cost: 3, req: ["ash-s4"], shiftStrike: 72, hpPct: -6 }
       ]
     },
     io: {
@@ -5559,7 +5596,9 @@ main.retro #tip {
         { id: "io-s4", branch: "sin", name: "Near the star", tip: "Fights open with Faith.", cost: 2, req: ["io-s3"], begin: { faith: 12 } },
         { id: "io-f1", branch: "feat", name: "Plain speech", tip: "Ravager is 14% stronger.", cost: 1, req: [], fit: ["RAV", 0.14] },
         { id: "io-f2", branch: "feat", name: "Chorus lead", tip: "Synergist is 10% stronger.", cost: 1, req: [], fit: ["SYN", 0.1] },
-        { id: "io-f3", branch: "feat", name: "Low part", tip: "Chain holds 0.4s longer.", cost: 2, req: ["io-f1"], hold: 0.4 }
+        { id: "io-f3", branch: "feat", name: "Low part", tip: "Chain holds 0.4s longer.", cost: 2, req: ["io-f1"], hold: 0.4 },
+        { id: "io-f4", branch: "feat", name: "Hyper-saboteur", tip: "Saboteur is 20% stronger. Debuffs extend stagger.", cost: 2, req: ["io-f1"], fit: ["SAB", 0.2], debuffStagger: 0.8 },
+        { id: "io-s5", branch: "sin", name: "Rewrite the room", tip: "Full ATB spends hit again. Costs 6% HP.", cost: 3, req: ["io-s4"], fullSpend: 28, hpPct: -6 }
       ]
     },
     cal: {
@@ -5576,7 +5615,9 @@ main.retro #tip {
         { id: "cal-s4", branch: "sin", name: "Late order", tip: "Fights open with Bravery.", cost: 2, req: ["cal-s3"], begin: { bravery: 12 } },
         { id: "cal-f1", branch: "feat", name: "Shield arm", tip: "Sentinel is 12% stronger.", cost: 1, req: [], fit: ["SEN", 0.12] },
         { id: "cal-f2", branch: "feat", name: "Doubt", tip: "Saboteur is 16% stronger.", cost: 1, req: [], fit: ["SAB", 0.16] },
-        { id: "cal-f3", branch: "feat", name: "Market watch", tip: "+10% power.", cost: 2, req: ["cal-f2"], atk: 10 }
+        { id: "cal-f3", branch: "feat", name: "Market watch", tip: "+10% power.", cost: 2, req: ["cal-f2"], atk: 10 },
+        { id: "cal-f4", branch: "feat", name: "Ugly break", tip: "Break-carry: chain gain +16% and stagger ATB +12%.", cost: 2, req: ["cal-f2"], chain: 0.16, staggerCharge: 0.12 },
+        { id: "cal-s5", branch: "sin", name: "Spend the ugly chain", tip: "Full ATB spends strike again. Costs 5% speed.", cost: 3, req: ["cal-s4"], fullSpend: 34, chg: -5 }
       ]
     },
     vex: {
@@ -5593,7 +5634,9 @@ main.retro #tip {
         { id: "vex-s4", branch: "sin", name: "Late letter", tip: "Cannot be Jammed.", cost: 2, req: ["vex-s3"], calm: true },
         { id: "vex-f1", branch: "feat", name: "Side work", tip: "Synergist is 12% stronger.", cost: 1, req: [], fit: ["SYN", 0.12] },
         { id: "vex-f2", branch: "feat", name: "Spark notes", tip: "+9% power.", cost: 1, req: [], atk: 9 },
-        { id: "vex-f3", branch: "feat", name: "Early copy", tip: "Shifting grants Haste for 6s.", cost: 2, req: ["vex-f1"], shiftBonus: { haste: 6 } }
+        { id: "vex-f3", branch: "feat", name: "Early copy", tip: "Shifting grants Haste for 6s.", cost: 2, req: ["vex-f1"], shiftBonus: { haste: 6 } },
+        { id: "vex-f4", branch: "feat", name: "Overdrive", tip: "Overdrive-Ravager: Ravager is 20% stronger and stagger ATB +15%.", cost: 2, req: ["vex-f2"], fit: ["RAV", 0.2], staggerCharge: 0.15 },
+        { id: "vex-s5", branch: "sin", name: "Dry forever", tip: "Debuffs extend stagger by 1.2s. Costs 6% HP.", cost: 3, req: ["vex-s4"], debuffStagger: 1.2, hpPct: -6 }
       ]
     },
     nia: {
@@ -5610,7 +5653,9 @@ main.retro #tip {
         { id: "nia-s4", branch: "sin", name: "Need", tip: "Fights open with Protect.", cost: 2, req: ["nia-s3"], begin: { protect: 12 } },
         { id: "nia-f1", branch: "feat", name: "Bitter dose", tip: "Saboteur is 12% stronger.", cost: 1, req: [], fit: ["SAB", 0.12] },
         { id: "nia-f2", branch: "feat", name: "House call", tip: "+7% speed.", cost: 1, req: [], chg: 7 },
-        { id: "nia-f3", branch: "feat", name: "Stay near", tip: "Fights open with Shell.", cost: 2, req: ["nia-f1"], begin: { shell: 10 } }
+        { id: "nia-f3", branch: "feat", name: "Stay near", tip: "Fights open with Shell.", cost: 2, req: ["nia-f1"], begin: { shell: 10 } },
+        { id: "nia-f4", branch: "feat", name: "Open the second room", tip: "Medic is 18% stronger. Overheal builds chain.", cost: 2, req: ["nia-f2"], fit: ["MED", 0.18], overheal: true },
+        { id: "nia-s5", branch: "sin", name: "Keep the key", tip: "Full ATB spends hit again. Costs 6% HP.", cost: 3, req: ["nia-s4"], fullSpend: 26, hpPct: -6 }
       ]
     },
     rue: {
@@ -5627,7 +5672,9 @@ main.retro #tip {
         { id: "rue-s4", branch: "sin", name: "Feast", tip: "Chain gain +12%.", cost: 2, req: ["rue-s3"], chain: 0.12 },
         { id: "rue-f1", branch: "feat", name: "Keys", tip: "Sentinel is 12% stronger.", cost: 1, req: [], fit: ["SEN", 0.12] },
         { id: "rue-f2", branch: "feat", name: "Quiet work", tip: "+8% speed.", cost: 1, req: [], chg: 8 },
-        { id: "rue-f3", branch: "feat", name: "Open the door", tip: "Shifting adds 16% chain.", cost: 2, req: ["rue-f2"], shiftBonus: { chain: 16 } }
+        { id: "rue-f3", branch: "feat", name: "Open the door", tip: "Shifting adds 16% chain.", cost: 2, req: ["rue-f2"], shiftBonus: { chain: 16 } },
+        { id: "rue-f4", branch: "feat", name: "Keys and broth", tip: "Sentinel counters add chain. Medic is 12% stronger.", cost: 2, req: ["rue-f1"], counterChain: 8, fit: ["MED", 0.12] },
+        { id: "rue-s5", branch: "sin", name: "The feast", tip: "Full ATB spends hit again. Costs 5% speed.", cost: 3, req: ["rue-s4"], fullSpend: 30, chg: -5 }
       ]
     },
     len: {
@@ -5644,7 +5691,9 @@ main.retro #tip {
         { id: "len-s4", branch: "sin", name: "Open wound", tip: "ATB charges 18% faster during stagger.", cost: 2, req: ["len-s3"], staggerCharge: 0.18 },
         { id: "len-f1", branch: "feat", name: "Guard joke", tip: "Sentinel is 12% stronger.", cost: 1, req: [], fit: ["SEN", 0.12] },
         { id: "len-f2", branch: "feat", name: "Wrong words", tip: "+8% HP.", cost: 1, req: [], hp: 80 },
-        { id: "len-f3", branch: "feat", name: "First step", tip: "Shifting grants Haste for 5s.", cost: 2, req: ["len-f1"], shiftBonus: { haste: 5 } }
+        { id: "len-f3", branch: "feat", name: "First step", tip: "Shifting grants Haste for 5s.", cost: 2, req: ["len-f1"], shiftBonus: { haste: 5 } },
+        { id: "len-f4", branch: "feat", name: "Break-carry", tip: "Commando is 18% stronger. Full ATB spends hit again.", cost: 2, req: ["len-f1"], fit: ["COM", 0.18], fullSpend: 32 },
+        { id: "len-s5", branch: "sin", name: "Stolen opening", tip: "Shifting strikes once for free. Costs 6% HP.", cost: 3, req: ["len-s4"], shiftStrike: 80, hpPct: -6 }
       ]
     }
   };
@@ -5657,17 +5706,17 @@ main.retro #tip {
     horn: { name: "Horn keystone", tip: "+140 HP. Fights open with Protect.", hp: 140, begin: { protect: 10 } }
   };
   var nodeOf = (id, nodeId) => TREES[id]?.nodes.find((n) => n.id === nodeId) ?? null;
-  var specPoints = (level) => Math.max(0, Math.min(19, (level | 0) - 1));
+  var specPoints = (level, stacks = 0) => Math.max(0, Math.min(19, (level | 0) - 1) + Math.max(0, stacks | 0) * 2);
   var spentPoints = (id, taken = []) => taken.reduce((n, nodeId) => n + (nodeOf(id, nodeId)?.cost ?? 0), 0);
-  var freePoints = (id, level, taken = []) => specPoints(level) - spentPoints(id, taken);
-  function canTake(id, nodeId, taken, level) {
+  var freePoints = (id, level, taken = [], stacks = 0) => specPoints(level, stacks) - spentPoints(id, taken);
+  function canTake(id, nodeId, taken, level, stacks = 0) {
     const node = nodeOf(id, nodeId);
     if (!node || taken.includes(nodeId)) return false;
     if (node.req.some((r) => !taken.includes(r))) return false;
-    return freePoints(id, level, taken) >= node.cost;
+    return freePoints(id, level, taken, stacks) >= node.cost;
   }
-  function takeNode(id, nodeId, taken, level) {
-    if (!canTake(id, nodeId, taken, level)) return taken;
+  function takeNode(id, nodeId, taken, level, stacks = 0) {
+    if (!canTake(id, nodeId, taken, level, stacks)) return taken;
     return [...taken, nodeId];
   }
   function validTaken(id, taken) {
@@ -5697,6 +5746,10 @@ main.retro #tip {
       overheal: false,
       staggerCharge: 0,
       shiftBonus: null,
+      shiftStrike: 0,
+      counterChain: 0,
+      debuffStagger: 0,
+      fullSpend: 0,
       traits: []
     };
     for (const nodeId of validTaken(id, taken)) {
@@ -5713,6 +5766,10 @@ main.retro #tip {
       mods.stagger += node.stagger ?? 0;
       mods.overheal = mods.overheal || !!node.overheal;
       mods.staggerCharge += node.staggerCharge ?? 0;
+      mods.shiftStrike += node.shiftStrike ?? 0;
+      mods.counterChain += node.counterChain ?? 0;
+      mods.debuffStagger += node.debuffStagger ?? 0;
+      mods.fullSpend += node.fullSpend ?? 0;
       if (node.fit) mods.fit[node.fit[0]] = (mods.fit[node.fit[0]] ?? 0) + node.fit[1];
       if (node.begin) for (const [k, v] of Object.entries(node.begin)) mods.begin[k] = Math.max(mods.begin[k] ?? 0, v);
       if (node.shiftBonus) {
@@ -5733,7 +5790,102 @@ main.retro #tip {
     return Object.fromEntries(ids.map((id) => [id, null]));
   }
 
+  // src/sets.js
+  var SETS = {
+    watch: {
+      name: "Last Watch",
+      slots: { hand: ["worn", "door", "bronze"], coat: ["mail"], charm: ["rambell", "glass"] },
+      two: { tip: "2pc: Shifting grants Protect for 6s.", shiftBonus: { protect: 6 } },
+      three: { tip: "3pc: Sentinel counters add 8 chain.", counterChain: 8 }
+    },
+    infirmary: {
+      name: "Second Room",
+      slots: { hand: ["wardbook", "blank", "hymnal"], coat: ["quilt"], charm: ["thread"] },
+      two: { tip: "2pc: Overhealing builds chain.", overheal: true },
+      three: { tip: "3pc: Medic is 15% stronger.", fit: ["MED", 0.15] }
+    },
+    market: {
+      name: "Clean Order",
+      slots: { hand: ["watch", "falchion", "order"], coat: ["sail"], charm: ["clock"] },
+      two: { tip: "2pc: Chain gain +10%.", chain: 0.1 },
+      three: { tip: "3pc: Full ATB spends strike again.", fullSpend: 30 }
+    },
+    cistern: {
+      name: "Salt Bell",
+      slots: { hand: ["bronze", "hymnal", "order"], coat: ["mail"], charm: ["clock", "glass"] },
+      two: { tip: "2pc: Stagger lasts 1s longer.", stagger: 1 },
+      three: { tip: "3pc: Saboteur debuffs extend stagger.", debuffStagger: 1 }
+    },
+    embercourt: {
+      name: "Ember Court",
+      slots: { hand: ["door", "blank", "falchion"], coat: ["quilt", "sail"], charm: ["penny", "thread"] },
+      two: { tip: "2pc: +8% power.", atk: 8 },
+      three: { tip: "3pc: Shifting strikes once for free.", shiftStrike: 64 }
+    }
+  };
+  var RESONANCE = {
+    cinder: { role: "COM", set: "embercourt", tip: "Cinder + Commando or Ember Court: chain +10%.", chain: 0.1 },
+    thistle: { role: "SYN", set: "market", tip: "Thistle + Synergist or Clean Order: shift grants Haste.", shiftBonus: { haste: 4 } },
+    dew: { role: "MED", set: "infirmary", tip: "Dew + Medic or Second Room: overheal builds chain.", overheal: true },
+    toll: { role: "RAV", set: "cistern", tip: "Toll + Ravager or Salt Bell: chain holds 0.4s longer.", hold: 0.4 },
+    rime: { role: "SAB", set: "cistern", tip: "Rime + Saboteur or Salt Bell: debuffs extend stagger.", debuffStagger: 0.8 },
+    horn: { role: "SEN", set: "watch", tip: "Horn + Sentinel or Last Watch: counters add chain.", counterChain: 6 }
+  };
+  var ASCEND_CAP = 5;
+  var ascendGrowth = (stacks = 0) => 1 + 0.08 * Math.max(0, stacks | 0);
+  var maxDepthFor = (stacks = 0) => stacks > 0 ? 10 : 5;
+  var LOOT_SLOT = { weapon: "hand", armor: "coat", relic: "charm" };
+  function wornSetPieces(worn = {}, lootWorn = []) {
+    const counts = {};
+    for (const [setId, set] of Object.entries(SETS)) {
+      let n = 0;
+      for (const [slot, keys] of Object.entries(set.slots)) if (keys.includes(worn[slot])) n++;
+      for (const item of lootWorn) {
+        if (item?.set === setId && LOOT_SLOT[item.slot]) n++;
+      }
+      if (n) counts[setId] = Math.min(3, n);
+    }
+    return counts;
+  }
+  function setMods(worn = {}, lootWorn = []) {
+    const mods = [];
+    const active = [];
+    for (const [setId, n] of Object.entries(wornSetPieces(worn, lootWorn))) {
+      const set = SETS[setId];
+      if (n >= 2) {
+        mods.push({ ...set.two, name: set.name + " 2pc" });
+        active.push(`${set.name} 2pc`);
+      }
+      if (n >= 3) {
+        mods.push({ ...set.three, name: set.name + " 3pc" });
+        active.push(`${set.name} 3pc`);
+      }
+    }
+    return { mods, active, counts: wornSetPieces(worn, lootWorn) };
+  }
+  function resonanceMods({ ember, home, second, specs = [], sets = [] } = {}) {
+    const rule = RESONANCE[ember];
+    if (!rule) return null;
+    const roleMatch = home === rule.role || second === rule.role;
+    const setMatch = sets.some((name) => name.startsWith(SETS[rule.set]?.name ?? "---"));
+    const specMatch = specs.length > 0;
+    if (!roleMatch && !setMatch && !specMatch) return null;
+    return { ...rule, name: rule.tip };
+  }
+  function emptyAscend(ids) {
+    return Object.fromEntries(ids.map((id) => [id, 0]));
+  }
+
   // src/build.js
+  var ROLES2 = {
+    ash: { home: "SEN", second: "MED" },
+    io: { home: "SYN", second: "MED" },
+    cal: { home: "COM", second: "SEN" },
+    vex: { home: "RAV", second: "SAB" },
+    nia: { home: "MED", second: "SYN" },
+    rue: { home: "SAB", second: "SEN" },
+    len: { home: "COM", second: "RAV" }
+  };
   function sheetOf(fighter3) {
     const fit3 = fighter3.fit ?? {};
     const roles2 = ["COM", "RAV", "SEN", "MED", "SYN", "SAB"];
@@ -5755,6 +5907,13 @@ main.retro #tip {
       staggerCharge: fighter3.staggerCharge ?? 1,
       begin: fighter3.begin ?? {},
       shiftBonus: fighter3.shiftBonus ?? null,
+      shiftStrike: fighter3.shiftStrike ?? 0,
+      counterChain: fighter3.counterChain ?? 0,
+      debuffStagger: fighter3.debuffStagger ?? 0,
+      fullSpend: fighter3.fullSpend ?? 0,
+      sets: fighter3.sets ?? [],
+      resonance: fighter3.resonance ?? [],
+      ascend: fighter3.ascend ?? 0,
       traits: fighter3.traits ?? [],
       purse: fighter3.purse ?? 0
     };
@@ -5783,6 +5942,12 @@ main.retro #tip {
       overheal: !!(base.overheal || mods.overheal),
       staggerCharge: (base.staggerCharge ?? 1) + (mods.staggerCharge ?? 0),
       shiftBonus: mergeShift(base.shiftBonus, mods.shiftBonus),
+      shiftStrike: (base.shiftStrike ?? 0) + (mods.shiftStrike ?? 0),
+      counterChain: (base.counterChain ?? 0) + (mods.counterChain ?? 0),
+      debuffStagger: (base.debuffStagger ?? 0) + (mods.debuffStagger ?? 0),
+      fullSpend: (base.fullSpend ?? 0) + (mods.fullSpend ?? 0),
+      sets: [...base.sets ?? [], ...mods.sets ?? []],
+      resonance: [...base.resonance ?? [], ...mods.resonance ?? []],
       traits: [...base.traits ?? [], ...mods.traits ?? []]
     };
   }
@@ -5799,9 +5964,29 @@ main.retro #tip {
   function buildMods(save2, id) {
     const mods = emptyMods();
     addMods(mods, specMods(id, save2.specs?.[id] ?? []));
-    for (const item of wornLootOf(save2, id)) addMods(mods, itemMods(item));
+    const lootWorn = wornLootOf(save2, id);
+    for (const item of lootWorn) addMods(mods, itemMods(item));
     const socket = save2.sockets?.[id];
     if (socket) addMods(mods, keystoneMods(socket));
+    const sets = setMods(save2.worn?.[id] ?? {}, lootWorn);
+    for (const part3 of sets.mods) addMods(mods, part3);
+    mods.sets = sets.active;
+    const person4 = ROLES2[id];
+    const carried2 = Object.keys(save2.embers ?? {}).filter((k) => save2.embers[k] === id);
+    mods.resonance = [];
+    for (const ember of carried2) {
+      const hit2 = resonanceMods({
+        ember,
+        home: person4?.home,
+        second: person4?.second,
+        specs: save2.specs?.[id] ?? [],
+        sets: sets.active
+      });
+      if (hit2) {
+        addMods(mods, hit2);
+        mods.resonance.push(hit2.tip);
+      }
+    }
     return mods;
   }
 
@@ -6514,7 +6699,8 @@ main.retro #tip {
     loot: [],
     wornLoot: emptyWornLoot(order),
     specs: emptySpecs(order),
-    sockets: emptySockets(order)
+    sockets: emptySockets(order),
+    ascend: emptyAscend(order)
   });
   var before = (a, b2) => a[0] < b2[0] || a[0] === b2[0] && a[1] < b2[1];
   var cleared = (save2, s2, n) => save2.done || before([s2, n], save2.at);
@@ -6586,14 +6772,15 @@ main.retro #tip {
     return save2.xp[id] ?? total(pace(ladder.filter((k) => cleared(save2, ...k.split(".").map(Number))).length));
   }
   function fighter(save2, id) {
-    const p = cast[id], level = levelOf(xpOf(save2, id));
+    const p = cast[id], level = levelOf(xpOf(save2, id)), stacks = save2.ascend?.[id] ?? 0, grown = ascendGrowth(stacks);
     return applyBuild(
       {
         ...p,
         id,
         level,
-        max: Math.round(p.max * vigor(level)),
-        attack: p.attack * force(level),
+        ascend: stacks,
+        max: Math.round(p.max * vigor(level) * grown),
+        attack: p.attack * force(level) * grown,
         charge: p.charge,
         mend: vigor(level),
         // Two slots at the gate, a third with the mark, and a fourth for climbing your own terrace.
@@ -6607,8 +6794,9 @@ main.retro #tip {
       buildMods(save2, id)
     );
   }
-  var openSpecs = (save2, id) => freePoints(id, fighter(save2, id).level, save2.specs?.[id] ?? []);
-  var specCap = (save2, id) => specPoints(fighter(save2, id).level);
+  var openSpecs = (save2, id) => freePoints(id, fighter(save2, id).level, save2.specs?.[id] ?? [], save2.ascend?.[id] ?? 0);
+  var specCap = (save2, id) => specPoints(fighter(save2, id).level, save2.ascend?.[id] ?? 0);
+  var depthCap = (save2) => Math.max(5, ...order.map((id) => maxDepthFor(save2.ascend?.[id] ?? 0)));
   function award(save2, s2, n, ids) {
     const first = !cleared(save2, s2, n);
     const prize2 = worth(rung(s2, n), first);
@@ -6688,6 +6876,8 @@ main.retro #tip {
         save2.wornLoot[id][slot] = validItem(item) && item.slot === slot ? itemId : null;
       }
       save2.sockets[id] = null;
+      const stacks = raw.ascend?.[id];
+      save2.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0;
     }
     save2.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.min(99999, Math.round(raw.coins))) : 0;
     save2.shards = Number.isFinite(raw.shards) ? Math.max(0, Math.min(9999, Math.round(raw.shards))) : 0;
@@ -6771,15 +6961,28 @@ main.retro #tip {
   }
   function spendSpec(save2, id, nodeId) {
     const specs = { ...save2.specs ?? emptySpecs(order), [id]: validTaken(id, save2.specs?.[id] ?? []) };
-    if (!canTake(id, nodeId, specs[id], fighter(save2, id).level)) return save2;
-    specs[id] = takeNode(id, nodeId, specs[id], fighter(save2, id).level);
+    if (!canTake(id, nodeId, specs[id], fighter(save2, id).level, save2.ascend?.[id] ?? 0)) return save2;
+    specs[id] = takeNode(id, nodeId, specs[id], fighter(save2, id).level, save2.ascend?.[id] ?? 0);
     return { ...save2, specs };
   }
   function resetSpecs(save2, id) {
     return { ...save2, specs: { ...save2.specs ?? emptySpecs(order), [id]: [] } };
   }
-  function setDepth(save2, depth) {
-    return DEPTHS.includes(depth) ? { ...save2, depth } : save2;
+  function setDepth(save2, depth, { force: force2 = false } = {}) {
+    if (!DEPTHS.includes(depth)) return save2;
+    if (!force2 && depth > depthCap(save2)) return save2;
+    return { ...save2, depth };
+  }
+  function canAscend(save2, id) {
+    return order.includes(id) && fighter(save2, id).level >= CAP && (save2.ascend?.[id] ?? 0) < ASCEND_CAP;
+  }
+  function ascend(save2, id) {
+    if (!canAscend(save2, id)) return save2;
+    return {
+      ...save2,
+      ascend: { ...save2.ascend ?? emptyAscend(order), [id]: (save2.ascend?.[id] ?? 0) + 1 },
+      xp: { ...save2.xp, [id]: 0 }
+    };
   }
 
   // src/letters.js
@@ -8586,6 +8789,7 @@ main.retro #tip {
     wornLoot: emptyWornLoot(people),
     specs: emptySpecs(people),
     sockets: emptySockets(people),
+    ascend: emptyAscend(people),
     grace: 12,
     lamp: null,
     level: "standard",
@@ -8597,7 +8801,7 @@ main.retro #tip {
   var carried = (save2, id) => Object.keys(embers).filter((e) => save2.embers[e] === id);
   var found = (save2) => Object.keys(embers).filter((e) => e in save2.embers);
   function fighter2(save2, id, worn = save2.worn[id]) {
-    const p = cast[id], level = levelIn(save2, id);
+    const p = cast[id], level = levelIn(save2, id), stacks = save2.ascend?.[id] ?? 0, grown = ascendGrowth(stacks);
     const parts = [
       ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
       ...carried(save2, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp }))
@@ -8614,15 +8818,16 @@ main.retro #tip {
       for (const [k, v] of Object.entries(part3.begin ?? {})) begin2[k] = Math.max(begin2[k] ?? 0, v);
       if (part3.fit) fit3[part3.fit[0]] = (fit3[part3.fit[0]] ?? 0.75) + part3.fit[1];
     }
-    const max = Math.round((p.max * vigor(level) + sum(parts, "hp") + (save2.flags.supper ? 60 : 0)) * (1 + sum(sworn, "hp") / 100));
+    const max = Math.round((p.max * vigor(level) * grown + sum(parts, "hp") + (save2.flags.supper ? 60 : 0)) * (1 + sum(sworn, "hp") / 100));
     return applyBuild(
       {
         ...p,
         id,
         level,
+        ascend: stacks,
         max,
         now: Math.min(max, save2.hp[id] ?? max),
-        attack: p.attack * force(level) * (1 + (sum(parts, "atk") + sum(sworn, "atk")) / 100),
+        attack: p.attack * force(level) * grown * (1 + (sum(parts, "atk") + sum(sworn, "atk")) / 100),
         charge: p.charge * (1 + (sum(parts, "chg") + sum(sworn, "chg")) / 100),
         mend: vigor(level),
         regen: sum(parts, "mend"),
@@ -8638,8 +8843,9 @@ main.retro #tip {
   function openVows(save2, id) {
     return vowLevels.filter((n, i) => levelIn(save2, id) >= n && save2.vows[id][i] == null).length;
   }
-  var openSpecs2 = (save2, id) => freePoints(id, levelIn(save2, id), save2.specs?.[id] ?? []);
-  var specCap2 = (save2, id) => specPoints(levelIn(save2, id));
+  var openSpecs2 = (save2, id) => freePoints(id, levelIn(save2, id), save2.specs?.[id] ?? [], save2.ascend?.[id] ?? 0);
+  var specCap2 = (save2, id) => specPoints(levelIn(save2, id), save2.ascend?.[id] ?? 0);
+  var depthCap2 = (save2) => Math.max(...save2.party.map((id) => maxDepthFor(save2.ascend?.[id] ?? 0)), 5);
   var deckKey2 = (ids) => ids.join("-");
   function deckOf(save2) {
     const kept = save2.decks[deckKey2(save2.party)];
@@ -8817,8 +9023,8 @@ main.retro #tip {
   function spendSpec2(save2, id, nodeId) {
     if (!people.includes(id) && !save2.specs?.[id]) return false;
     save2.specs[id] = validTaken(id, save2.specs[id] ?? []);
-    if (!canTake(id, nodeId, save2.specs[id], levelIn(save2, id))) return false;
-    save2.specs[id] = takeNode(id, nodeId, save2.specs[id], levelIn(save2, id));
+    if (!canTake(id, nodeId, save2.specs[id], levelIn(save2, id), save2.ascend?.[id] ?? 0)) return false;
+    save2.specs[id] = takeNode(id, nodeId, save2.specs[id], levelIn(save2, id), save2.ascend?.[id] ?? 0);
     return true;
   }
   function resetSpecs2(save2, id) {
@@ -8832,9 +9038,20 @@ main.retro #tip {
     save2.sockets[id] = key2 || null;
     return true;
   }
-  function setDepth2(save2, depth) {
+  function setDepth2(save2, depth, { force: force2 = false } = {}) {
     if (!DEPTHS.includes(depth)) return false;
+    if (!force2 && depth > depthCap2(save2)) return false;
     save2.depth = depth;
+    return true;
+  }
+  function canAscend2(save2, id) {
+    return people.includes(id) && levelIn(save2, id) >= CAP && (save2.ascend?.[id] ?? 0) < ASCEND_CAP;
+  }
+  function ascend2(save2, id) {
+    if (!canAscend2(save2, id)) return false;
+    save2.ascend[id] = (save2.ascend[id] ?? 0) + 1;
+    save2.xp[id] = 0;
+    save2.hp[id] = fighter2(save2, id).max;
     return true;
   }
   function give(save2, k, n = 1) {
@@ -8896,6 +9113,8 @@ main.retro #tip {
       }
       const socket = raw.sockets?.[id];
       save2.sockets[id] = typeof socket === "string" && Object.hasOwn(embers, socket) && save2.embers[socket] === id ? socket : null;
+      const stacks = raw.ascend?.[id];
+      save2.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0;
     }
     save2.grace = Math.round(num2(raw.grace, 0, graceMax(save2)) ?? 12);
     save2.time = num2(raw.time, 0, 1e8) ?? 0;
@@ -9701,6 +9920,8 @@ main.retro #tip {
     for (const id of known) save2.xp[id] = total(level);
     if (stops[point.s].who && point.n > 0) save2.told[stops[point.s].who] = true;
     applyPreset(save2, order, opts.preset ?? "baseline", level, 1e3 + point.s * 20 + point.n);
+    const stacks = Math.max(0, Math.min(5, opts.ascend | 0));
+    for (const id of order) save2.ascend[id] = stacks;
     return restore(JSON.stringify(save2));
   }
   var journeyFlags = {
@@ -9783,6 +10004,8 @@ main.retro #tip {
     journeyGear(save2, stage, opts.preset ?? "baseline");
     journeyEmbers(save2, stage, opts.preset ?? "baseline");
     applyPreset(save2, people, opts.preset ?? "baseline", level, 2e3 + point.level * 11);
+    const stacks = Math.max(0, Math.min(5, opts.ascend | 0));
+    for (const id of people) save2.ascend[id] = stacks;
     const ready2 = restore2(JSON.stringify(save2), maps);
     for (const id of ready2.party) ready2.hp[id] = 99999;
     return restore2(JSON.stringify(ready2), maps);
@@ -12357,15 +12580,19 @@ main.retro #tip {
         ${row("Stagger", "+" + sheet2.stagger.toFixed(1) + "s")}
         ${row("Stagger ATB", pct(sheet2.staggerCharge))}
         ${row("Regen", sheet2.regen + " / s")}
-        ${row("Jam", sheet2.calm ? "Immune" : "Can be Jammed")}
+        ${row("Jam", sheet2.calm ? "Immune" : "Open")}
         ${row("Overheal", sheet2.overheal ? "Builds chain" : "None")}
         <p class="jobs">${Object.entries(sheet2.fit).map(([r, v]) => `${role(r)} ${pct(v)}`).join(" &nbsp; ")}</p>
         <p class="fine">Opens with ${Object.keys(sheet2.begin).length ? Object.entries(sheet2.begin).map(([k, v]) => `${k} ${v}s`).join(", ") : "no buffs"}.</p>
         <p class="fine">${sheet2.traits.length ? sheet2.traits.join(" \xB7 ") : "No spec or unique traits yet."}</p>
+        <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."}</p>
+        <p class="fine">${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."}</p>
+        <p class="fine">Ascension ${sheet2.ascend ?? 0}${canAscend2(save2, who) ? " \xB7 ready to ascend" : (sheet2.ascend ?? 0) >= 5 ? " \xB7 capped" : sheet2.level >= 20 ? "" : " \xB7 reach level 20 to ascend"}.</p>
+        ${canAscend2(save2, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ""}
         </section><section>
         <h3>Depth</h3>
-        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot.</p>
-        <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save2.depth ?? 0) === d}">Depth ${d}</button>`).join("")}</div>
+        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 6\u201310 opens after an Ascension.</p>
+        <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save2.depth ?? 0) === d}" ${d > depthCap2(save2) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
         <p class="fine">Current Depth ${save2.depth ?? 0}. Higher Depth repeats fights harder, with better loot.</p>
         </section></div>`;
       },
@@ -12487,9 +12714,14 @@ main.retro #tip {
           return ok ? "coin" : false;
         },
         depth: (b2) => {
-          const ok = setDepth2(save2, +b2.dataset.depth);
+          const ok = setDepth2(save2, +b2.dataset.depth, { force: isPlaytest() });
           ctx2.changed();
           return ok ? "ui" : false;
+        },
+        ascend: () => {
+          const ok = ascend2(save2, who);
+          ctx2.changed();
+          return ok ? "effect" : false;
         },
         carry: (b2) => {
           save2.embers[b2.dataset.ember] = b2.dataset.id;
@@ -13716,7 +13948,7 @@ main.retro #tip {
   function startPlaytest(opts) {
     const point = checkpointOf(opts.id);
     if (!point) return playtestMenu();
-    playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? "baseline", level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? "standard" };
+    playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? "baseline", level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? "standard", ascend: opts.ascend ?? 0 };
     stopWalk();
     beginPlaytest();
     playtestBar(true);
@@ -13744,7 +13976,8 @@ main.retro #tip {
     <div class="playtest-list">${points.map((p) => `<button data-do="pick" data-id="${p.id}" class="${p.id === playtestPick.id ? "on" : ""}"><small>${p.group}</small><b>${p.label}</b></button>`).join("")}</div>
     <div class="playtest-opts">
       <label>Party level <input data-k="level" type="number" min="1" max="20" value="${playtestPick.level}"></label>
-      <label>Depth <select data-k="depth">${[0, 1, 2, 3, 4, 5].map((d) => `<option value="${d}" ${d === playtestPick.depth ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+      <label>Depth <select data-k="depth">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((d) => `<option value="${d}" ${d === playtestPick.depth ? "selected" : ""}>${d}</option>`).join("")}</select></label>
+      <label>Ascension <input data-k="ascend" type="number" min="0" max="5" value="${playtestPick.ascend ?? 0}"></label>
       <label>Difficulty <select data-k="difficulty">${["gentle", "standard", "harsh"].map((d) => `<option value="${d}" ${d === playtestPick.difficulty ? "selected" : ""}>${d}</option>`).join("")}</select></label>
     </div>
     <div class="row">${Object.entries(PRESETS).map(([k, v]) => `<button data-do="preset" data-preset="${k}" aria-pressed="${playtestPick.preset === k}"><b>${v.name}</b><small>${v.tip}</small></button>`).join("")}</div>
@@ -13757,7 +13990,8 @@ main.retro #tip {
           const level = +screen.querySelector('[data-k="level"]').value;
           const depth = +screen.querySelector('[data-k="depth"]').value;
           const difficulty = screen.querySelector('[data-k="difficulty"]').value;
-          startPlaytest({ ...playtestPick, level, depth, difficulty });
+          const ascend3 = +screen.querySelector('[data-k="ascend"]').value;
+          startPlaytest({ ...playtestPick, level, depth, difficulty, ascend: ascend3 });
         },
         back: () => isPlaytest() ? leavePlaytest() : title()
       },
@@ -13858,7 +14092,7 @@ main.retro #tip {
       "map",
       `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
       <button data-do="party">Party</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
-    <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join("")}</div>
+    <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? "up" : ""}">
       <img src="${picture}" alt="${t.who ? cast[t.who].name : "The seven"}" class="${t.who ? "" : "broad"}">
@@ -13876,7 +14110,7 @@ main.retro #tip {
         settings: () => options(() => map(at2)),
         party: () => party2(() => map(at2)),
         depth: (el) => {
-          store(setDepth(save, +el.dataset.depth));
+          store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
           map(at2);
         },
         title,
@@ -13950,7 +14184,11 @@ main.retro #tip {
           party2(back, id);
         },
         depth: (el) => {
-          store(setDepth(save, +el.dataset.depth));
+          store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
+          party2(back, id);
+        },
+        ascend: () => {
+          store(ascend(save, id));
           party2(back, id);
         }
       },
@@ -13991,8 +14229,10 @@ main.retro #tip {
     <p class="fine">HP ${sheet2.hp} \xB7 ATK ${sheet2.atk.toFixed(3)}\xD7 \xB7 ATB ${sheet2.chargePerSec.toFixed(3)}/s \xB7 Chain ${pct2(sheet2.chain)} \xB7 Hold +${sheet2.hold.toFixed(2)}s \xB7 Stagger +${sheet2.stagger.toFixed(1)}s \xB7 Regen ${sheet2.regen}/s \xB7 ${sheet2.calm ? "Jam immune" : "Can be Jammed"}${sheet2.overheal ? " \xB7 Overheal builds chain" : ""}</p>
     <p class="fine">${Object.entries(sheet2.fit).map(([r, v]) => `${r} ${pct2(v)}`).join(" \xB7 ")}</p>
     <p class="fine">${sheet2.traits.length ? sheet2.traits.join(" \xB7 ") : "No spec traits yet."} \xB7 ${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards</p>
+    <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."} \xB7 ${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."} \xB7 Ascension ${sheet2.ascend ?? 0}</p>
+    ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ""}
     <h3>Depth</h3>
-    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join("")}</div>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <h3>Specs \xB7 ${left} of ${specCap(save, id)} left \xB7 ${tree2.virtue} / ${tree2.sin}</h3>
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
@@ -14145,8 +14385,8 @@ main.retro #tip {
     <div><h3>Formations</h3>${plan ? `<div class="plan head"><span></span>${ids.map((id) => `<b>${cast[id].name}</b>`).join("")}</div>` : ""}${rows2}
     <p class="fine">\u2605 home role, their strongest. \u2212 never learned, 25% weaker.${plan ? ' <button data-do="defaults">Restore defaults</button>' : ""}</p></div></div>
     <h3>Depth</h3>
-    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join("")}</div>
-    <p class="fine">Depth 0 is the climb as written. Higher Depth repeats the fight harder, with better loot.</p>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
+    <p class="fine">Depth 0 is the climb as written. Higher Depth repeats the fight harder, with better loot. Depth 6\u201310 opens after an Ascension.</p>
     <div class="row"><button data-do="back">Back</button><button class="main" data-do="start" data-first ${full ? "" : "disabled"}>To the fight</button></div></div>`,
       {
         pick: (el) => {
@@ -14160,7 +14400,7 @@ main.retro #tip {
           prepare(s2, n, ids);
         },
         depth: (el) => {
-          store(setDepth(save, +el.dataset.depth));
+          store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
           prepare(s2, n, ids);
         },
         back: () => map(s2),

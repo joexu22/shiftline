@@ -15,6 +15,8 @@ export const TREES = {
       { id: 'ash-f1', branch: 'feat', name: 'Field hands', tip: 'Medic is 12% stronger.', cost: 1, req: [], fit: ['MED', 0.12] },
       { id: 'ash-f2', branch: 'feat', name: 'Drawn steel', tip: 'Commando is 12% stronger.', cost: 1, req: [], fit: ['COM', 0.12] },
       { id: 'ash-f3', branch: 'feat', name: 'Second hour', tip: '+8% speed.', cost: 2, req: ['ash-f1'], chg: 8 },
+      { id: 'ash-f4', branch: 'feat', name: 'Cover the fallen', tip: 'Tank-Medic: Medic is 18% stronger and overheal builds chain.', cost: 2, req: ['ash-f1'], fit: ['MED', 0.18], overheal: true },
+      { id: 'ash-s5', branch: 'sin', name: 'Alone on the stair', tip: 'Shifting strikes once for free. High risk, high reward.', cost: 3, req: ['ash-s4'], shiftStrike: 72, hpPct: -6 },
     ],
   },
   io: {
@@ -32,6 +34,8 @@ export const TREES = {
       { id: 'io-f1', branch: 'feat', name: 'Plain speech', tip: 'Ravager is 14% stronger.', cost: 1, req: [], fit: ['RAV', 0.14] },
       { id: 'io-f2', branch: 'feat', name: 'Chorus lead', tip: 'Synergist is 10% stronger.', cost: 1, req: [], fit: ['SYN', 0.1] },
       { id: 'io-f3', branch: 'feat', name: 'Low part', tip: 'Chain holds 0.4s longer.', cost: 2, req: ['io-f1'], hold: 0.4 },
+      { id: 'io-f4', branch: 'feat', name: 'Hyper-saboteur', tip: 'Saboteur is 20% stronger. Debuffs extend stagger.', cost: 2, req: ['io-f1'], fit: ['SAB', 0.2], debuffStagger: 0.8 },
+      { id: 'io-s5', branch: 'sin', name: 'Rewrite the room', tip: 'Full ATB spends hit again. Costs 6% HP.', cost: 3, req: ['io-s4'], fullSpend: 28, hpPct: -6 },
     ],
   },
   cal: {
@@ -49,6 +53,8 @@ export const TREES = {
       { id: 'cal-f1', branch: 'feat', name: 'Shield arm', tip: 'Sentinel is 12% stronger.', cost: 1, req: [], fit: ['SEN', 0.12] },
       { id: 'cal-f2', branch: 'feat', name: 'Doubt', tip: 'Saboteur is 16% stronger.', cost: 1, req: [], fit: ['SAB', 0.16] },
       { id: 'cal-f3', branch: 'feat', name: 'Market watch', tip: '+10% power.', cost: 2, req: ['cal-f2'], atk: 10 },
+      { id: 'cal-f4', branch: 'feat', name: 'Ugly break', tip: 'Break-carry: chain gain +16% and stagger ATB +12%.', cost: 2, req: ['cal-f2'], chain: 0.16, staggerCharge: 0.12 },
+      { id: 'cal-s5', branch: 'sin', name: 'Spend the ugly chain', tip: 'Full ATB spends strike again. Costs 5% speed.', cost: 3, req: ['cal-s4'], fullSpend: 34, chg: -5 },
     ],
   },
   vex: {
@@ -66,6 +72,8 @@ export const TREES = {
       { id: 'vex-f1', branch: 'feat', name: 'Side work', tip: 'Synergist is 12% stronger.', cost: 1, req: [], fit: ['SYN', 0.12] },
       { id: 'vex-f2', branch: 'feat', name: 'Spark notes', tip: '+9% power.', cost: 1, req: [], atk: 9 },
       { id: 'vex-f3', branch: 'feat', name: 'Early copy', tip: 'Shifting grants Haste for 6s.', cost: 2, req: ['vex-f1'], shiftBonus: { haste: 6 } },
+      { id: 'vex-f4', branch: 'feat', name: 'Overdrive', tip: 'Overdrive-Ravager: Ravager is 20% stronger and stagger ATB +15%.', cost: 2, req: ['vex-f2'], fit: ['RAV', 0.2], staggerCharge: 0.15 },
+      { id: 'vex-s5', branch: 'sin', name: 'Dry forever', tip: 'Debuffs extend stagger by 1.2s. Costs 6% HP.', cost: 3, req: ['vex-s4'], debuffStagger: 1.2, hpPct: -6 },
     ],
   },
   nia: {
@@ -83,6 +91,8 @@ export const TREES = {
       { id: 'nia-f1', branch: 'feat', name: 'Bitter dose', tip: 'Saboteur is 12% stronger.', cost: 1, req: [], fit: ['SAB', 0.12] },
       { id: 'nia-f2', branch: 'feat', name: 'House call', tip: '+7% speed.', cost: 1, req: [], chg: 7 },
       { id: 'nia-f3', branch: 'feat', name: 'Stay near', tip: 'Fights open with Shell.', cost: 2, req: ['nia-f1'], begin: { shell: 10 } },
+      { id: 'nia-f4', branch: 'feat', name: 'Open the second room', tip: 'Medic is 18% stronger. Overheal builds chain.', cost: 2, req: ['nia-f2'], fit: ['MED', 0.18], overheal: true },
+      { id: 'nia-s5', branch: 'sin', name: 'Keep the key', tip: 'Full ATB spends hit again. Costs 6% HP.', cost: 3, req: ['nia-s4'], fullSpend: 26, hpPct: -6 },
     ],
   },
   rue: {
@@ -100,6 +110,8 @@ export const TREES = {
       { id: 'rue-f1', branch: 'feat', name: 'Keys', tip: 'Sentinel is 12% stronger.', cost: 1, req: [], fit: ['SEN', 0.12] },
       { id: 'rue-f2', branch: 'feat', name: 'Quiet work', tip: '+8% speed.', cost: 1, req: [], chg: 8 },
       { id: 'rue-f3', branch: 'feat', name: 'Open the door', tip: 'Shifting adds 16% chain.', cost: 2, req: ['rue-f2'], shiftBonus: { chain: 16 } },
+      { id: 'rue-f4', branch: 'feat', name: 'Keys and broth', tip: 'Sentinel counters add chain. Medic is 12% stronger.', cost: 2, req: ['rue-f1'], counterChain: 8, fit: ['MED', 0.12] },
+      { id: 'rue-s5', branch: 'sin', name: 'The feast', tip: 'Full ATB spends hit again. Costs 5% speed.', cost: 3, req: ['rue-s4'], fullSpend: 30, chg: -5 },
     ],
   },
   len: {
@@ -117,6 +129,8 @@ export const TREES = {
       { id: 'len-f1', branch: 'feat', name: 'Guard joke', tip: 'Sentinel is 12% stronger.', cost: 1, req: [], fit: ['SEN', 0.12] },
       { id: 'len-f2', branch: 'feat', name: 'Wrong words', tip: '+8% HP.', cost: 1, req: [], hp: 80 },
       { id: 'len-f3', branch: 'feat', name: 'First step', tip: 'Shifting grants Haste for 5s.', cost: 2, req: ['len-f1'], shiftBonus: { haste: 5 } },
+      { id: 'len-f4', branch: 'feat', name: 'Break-carry', tip: 'Commando is 18% stronger. Full ATB spends hit again.', cost: 2, req: ['len-f1'], fit: ['COM', 0.18], fullSpend: 32 },
+      { id: 'len-s5', branch: 'sin', name: 'Stolen opening', tip: 'Shifting strikes once for free. Costs 6% HP.', cost: 3, req: ['len-s4'], shiftStrike: 80, hpPct: -6 },
     ],
   },
 }
@@ -131,18 +145,18 @@ export const KEYSTONES = {
 }
 
 export const nodeOf = (id, nodeId) => TREES[id]?.nodes.find((n) => n.id === nodeId) ?? null
-export const specPoints = (level) => Math.max(0, Math.min(19, (level | 0) - 1))
+export const specPoints = (level, stacks = 0) => Math.max(0, Math.min(19, (level | 0) - 1) + Math.max(0, stacks | 0) * 2)
 export const spentPoints = (id, taken = []) => taken.reduce((n, nodeId) => n + (nodeOf(id, nodeId)?.cost ?? 0), 0)
-export const freePoints = (id, level, taken = []) => specPoints(level) - spentPoints(id, taken)
+export const freePoints = (id, level, taken = [], stacks = 0) => specPoints(level, stacks) - spentPoints(id, taken)
 
-export function canTake(id, nodeId, taken, level) {
+export function canTake(id, nodeId, taken, level, stacks = 0) {
   const node = nodeOf(id, nodeId)
   if (!node || taken.includes(nodeId)) return false
   if (node.req.some((r) => !taken.includes(r))) return false
-  return freePoints(id, level, taken) >= node.cost
+  return freePoints(id, level, taken, stacks) >= node.cost
 }
-export function takeNode(id, nodeId, taken, level) {
-  if (!canTake(id, nodeId, taken, level)) return taken
+export function takeNode(id, nodeId, taken, level, stacks = 0) {
+  if (!canTake(id, nodeId, taken, level, stacks)) return taken
   return [...taken, nodeId]
 }
 export function respec(id) {
@@ -177,6 +191,10 @@ export function specMods(id, taken = []) {
     overheal: false,
     staggerCharge: 0,
     shiftBonus: null,
+    shiftStrike: 0,
+    counterChain: 0,
+    debuffStagger: 0,
+    fullSpend: 0,
     traits: [],
   }
   for (const nodeId of validTaken(id, taken)) {
@@ -193,6 +211,10 @@ export function specMods(id, taken = []) {
     mods.stagger += node.stagger ?? 0
     mods.overheal = mods.overheal || !!node.overheal
     mods.staggerCharge += node.staggerCharge ?? 0
+    mods.shiftStrike += node.shiftStrike ?? 0
+    mods.counterChain += node.counterChain ?? 0
+    mods.debuffStagger += node.debuffStagger ?? 0
+    mods.fullSpend += node.fullSpend ?? 0
     if (node.fit) mods.fit[node.fit[0]] = (mods.fit[node.fit[0]] ?? 0) + node.fit[1]
     if (node.begin) for (const [k, v] of Object.entries(node.begin)) mods.begin[k] = Math.max(mods.begin[k] ?? 0, v)
     if (node.shiftBonus) {

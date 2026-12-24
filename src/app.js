@@ -33,6 +33,9 @@ import {
   setDepth,
   openSpecs,
   specCap,
+  canAscend,
+  ascend,
+  depthCap,
 } from './campaign.js'
 import { describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from './loot.js'
 import { TREES } from './specs.js'
@@ -204,7 +207,7 @@ function leavePlaytest() {
 function startPlaytest(opts) {
   const point = checkpointOf(opts.id)
   if (!point) return playtestMenu()
-  playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? 'baseline', level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? 'standard' }
+  playtestPick = { mode: point.mode, id: point.id, preset: opts.preset ?? 'baseline', level: opts.level ?? point.level, depth: opts.depth ?? 0, difficulty: opts.difficulty ?? 'standard', ascend: opts.ascend ?? 0 }
   stopWalk()
   beginPlaytest()
   playtestBar(true)
@@ -232,7 +235,8 @@ function playtestMenu(next = {}) {
     <div class="playtest-list">${points.map((p) => `<button data-do="pick" data-id="${p.id}" class="${p.id === playtestPick.id ? 'on' : ''}"><small>${p.group}</small><b>${p.label}</b></button>`).join('')}</div>
     <div class="playtest-opts">
       <label>Party level <input data-k="level" type="number" min="1" max="20" value="${playtestPick.level}"></label>
-      <label>Depth <select data-k="depth">${[0, 1, 2, 3, 4, 5].map((d) => `<option value="${d}" ${d === playtestPick.depth ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <label>Depth <select data-k="depth">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((d) => `<option value="${d}" ${d === playtestPick.depth ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <label>Ascension <input data-k="ascend" type="number" min="0" max="5" value="${playtestPick.ascend ?? 0}"></label>
       <label>Difficulty <select data-k="difficulty">${['gentle', 'standard', 'harsh'].map((d) => `<option value="${d}" ${d === playtestPick.difficulty ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
     </div>
     <div class="row">${Object.entries(PRESETS).map(([k, v]) => `<button data-do="preset" data-preset="${k}" aria-pressed="${playtestPick.preset === k}"><b>${v.name}</b><small>${v.tip}</small></button>`).join('')}</div>
@@ -245,7 +249,8 @@ function playtestMenu(next = {}) {
         const level = +screen.querySelector('[data-k="level"]').value
         const depth = +screen.querySelector('[data-k="depth"]').value
         const difficulty = screen.querySelector('[data-k="difficulty"]').value
-        startPlaytest({ ...playtestPick, level, depth, difficulty })
+        const ascend = +screen.querySelector('[data-k="ascend"]').value
+        startPlaytest({ ...playtestPick, level, depth, difficulty, ascend })
       },
       back: () => (isPlaytest() ? leavePlaytest() : title()),
     },
@@ -360,7 +365,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
     'map',
     `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
       <button data-do="party">Party</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
-    <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join('')}</div>
+    <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? 'up' : ''}">
       <img src="${picture}" alt="${t.who ? cast[t.who].name : 'The seven'}" class="${t.who ? '' : 'broad'}">
@@ -378,7 +383,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       settings: () => options(() => map(at)),
       party: () => party(() => map(at)),
       depth: (el) => {
-        store(setDepth(save, +el.dataset.depth))
+        store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
         map(at)
       },
       title,
@@ -464,7 +469,11 @@ function party(back, id = met(save)[0]) {
         party(back, id)
       },
       depth: (el) => {
-        store(setDepth(save, +el.dataset.depth))
+        store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
+        party(back, id)
+      },
+      ascend: () => {
+        store(ascend(save, id))
         party(back, id)
       },
     },
@@ -511,8 +520,10 @@ function climbBuild(id) {
     <p class="fine">HP ${sheet.hp} · ATK ${sheet.atk.toFixed(3)}× · ATB ${sheet.chargePerSec.toFixed(3)}/s · Chain ${pct(sheet.chain)} · Hold +${sheet.hold.toFixed(2)}s · Stagger +${sheet.stagger.toFixed(1)}s · Regen ${sheet.regen}/s · ${sheet.calm ? 'Jam immune' : 'Can be Jammed'}${sheet.overheal ? ' · Overheal builds chain' : ''}</p>
     <p class="fine">${Object.entries(sheet.fit).map(([r, v]) => `${r} ${pct(v)}`).join(' · ')}</p>
     <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec traits yet.'} · ${save.coins ?? 0} coins · ${save.shards ?? 0} shards</p>
+    <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'} · ${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'} · Ascension ${sheet.ascend ?? 0}</p>
+    ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
     <h3>Depth</h3>
-    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join('')}</div>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <h3>Specs · ${left} of ${specCap(save, id)} left · ${tree.virtue} / ${tree.sin}</h3>
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
@@ -685,8 +696,8 @@ function prepare(s, n, ids = field(save, s, n).ids) {
     <div><h3>Formations</h3>${plan ? `<div class="plan head"><span></span>${ids.map((id) => `<b>${cast[id].name}</b>`).join('')}</div>` : ''}${rows}
     <p class="fine">★ home role, their strongest. − never learned, 25% weaker.${plan ? ' <button data-do="defaults">Restore defaults</button>' : ''}</p></div></div>
     <h3>Depth</h3>
-    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join('')}</div>
-    <p class="fine">Depth 0 is the climb as written. Higher Depth repeats the fight harder, with better loot.</p>
+    <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
+    <p class="fine">Depth 0 is the climb as written. Higher Depth repeats the fight harder, with better loot. Depth 6–10 opens after an Ascension.</p>
     <div class="row"><button data-do="back">Back</button><button class="main" data-do="start" data-first ${full ? '' : 'disabled'}>To the fight</button></div></div>`,
     {
       pick: (el) => {
@@ -700,7 +711,7 @@ function prepare(s, n, ids = field(save, s, n).ids) {
         prepare(s, n, ids)
       },
       depth: (el) => {
-        store(setDepth(save, +el.dataset.depth))
+        store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
         prepare(s, n, ids)
       },
       back: () => map(s),

@@ -6,8 +6,8 @@ export const RARITY = {
   rare: { name: 'Rare', affixes: 3, color: '#7ecbff', shards: 4 },
   mythic: { name: 'Mythic', affixes: 3, unique: true, color: '#ffcf65', shards: 8 },
 }
-export const DEPTHS = [0, 1, 2, 3, 4, 5]
-export const MAX_ILVL = 20
+export const DEPTHS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+export const MAX_ILVL = 30
 export const BAG = 40
 
 // Mulberry32. Same seed, same stream, so loot tests stay deterministic.
@@ -51,12 +51,19 @@ const ROLES = ['COM', 'RAV', 'SEN', 'MED', 'SYN', 'SAB']
 const BUFFS = ['haste', 'bravery', 'faith', 'protect', 'shell']
 
 export const UNIQUES = {
-  afterimage: { name: 'Afterimage', tip: 'Shifting grants Haste for 6 seconds.', shiftBonus: { haste: 6 } },
-  overflow: { name: 'Mercy overflow', tip: 'Overhealing builds chain.', overheal: true },
-  openwound: { name: 'Open wound', tip: 'ATB charges 20% faster during stagger.', staggerCharge: 0.2 },
-  heldbreath: { name: 'Held breath', tip: 'Stagger lasts 1.5 seconds longer.', stagger: 1.5 },
-  barb: { name: 'Barbed chorus', tip: 'Chain gain +18%.', chain: 0.18 },
-  firstshift: { name: 'First shift', tip: 'The first shift of a fight adds 20% chain.', shiftBonus: { chain: 20 } },
+  afterimage: { name: "Pell's Second Hour", tip: 'Shifting grants Haste for 6 seconds.', shiftBonus: { haste: 6 } },
+  overflow: { name: "Sef's Mercy", tip: 'Overhealing builds chain.', overheal: true },
+  openwound: { name: 'Open Wound', tip: 'ATB charges 20% faster during stagger.', staggerCharge: 0.2 },
+  heldbreath: { name: 'Held Breath', tip: 'Stagger lasts 1.5 seconds longer.', stagger: 1.5 },
+  barb: { name: 'Barbed Chorus', tip: 'Chain gain +18%.', chain: 0.18 },
+  firstshift: { name: 'First Shift', tip: 'Shifting adds 20% chain.', shiftBonus: { chain: 20 } },
+  lastwatch: { name: 'Unfallen Arch', tip: 'Shifting strikes once for free.', shiftStrike: 70 },
+  rewritten: { name: 'Rewritten Line', tip: 'Saboteur debuffs extend stagger by 1s.', debuffStagger: 1 },
+  cleanorder: { name: 'Clean Order', tip: 'Full ATB spends strike again.', fullSpend: 36 },
+  dryletter: { name: 'Dry Letter', tip: 'Ravager is 18% stronger. Stagger ATB +12%.', fit: ['RAV', 0.18], staggerCharge: 0.12 },
+  secondroom: { name: 'Second Room Key', tip: 'Overheal builds chain. Medic is 12% stronger.', overheal: true, fit: ['MED', 0.12] },
+  lockedkitchen: { name: 'Locked Kitchen', tip: 'Sentinel counters add 10 chain.', counterChain: 10 },
+  fouropenings: { name: 'Fourth Opening', tip: 'Shifting strikes for free and adds 12% chain.', shiftStrike: 76, chain: 0.12 },
 }
 const UNIQUE_KEYS = Object.keys(UNIQUES)
 
@@ -83,6 +90,10 @@ export function emptyMods() {
     overheal: false,
     staggerCharge: 0,
     shiftBonus: null,
+    shiftStrike: 0,
+    counterChain: 0,
+    debuffStagger: 0,
+    fullSpend: 0,
     traits: [],
   }
 }
@@ -100,6 +111,10 @@ export function addMods(into, part) {
   into.stagger += part.stagger ?? 0
   into.overheal = into.overheal || !!part.overheal
   into.staggerCharge += part.staggerCharge ?? 0
+  into.shiftStrike += part.shiftStrike ?? 0
+  into.counterChain += part.counterChain ?? 0
+  into.debuffStagger += part.debuffStagger ?? 0
+  into.fullSpend += part.fullSpend ?? 0
   if (part.fit) {
     const [role, n] = Array.isArray(part.fit) ? part.fit : [part.fit.role, part.fit.n]
     if (role) into.fit[role] = (into.fit[role] ?? 0) + n
@@ -148,6 +163,7 @@ export function itemMods(item) {
   if (!item) return mods
   for (const affix of item.affixes ?? []) addMods(mods, affixMods(affix))
   if (item.unique && UNIQUES[item.unique]) addMods(mods, { ...UNIQUES[item.unique], unique: true })
+  if (item.set) mods.traits.push(item.set)
   return mods
 }
 
@@ -174,17 +190,18 @@ export function validItem(item) {
         (a.key !== 'fit' || ROLES.includes(a.role)) &&
         (a.key !== 'begin' || BUFFS.includes(a.buff)),
     ) &&
-    (item.unique == null || Object.hasOwn(UNIQUES, item.unique))
+    (item.unique == null || Object.hasOwn(UNIQUES, item.unique)) &&
+    (item.set == null || typeof item.set === 'string')
   )
 }
 
 function rarityFor(rand, depth, boss) {
-  const d = Math.max(0, Math.min(5, depth | 0))
+  const d = Math.max(0, Math.min(10, depth | 0))
   const weights = [
-    ['common', Math.max(8, 62 - d * 10)],
-    ['uncommon', 26 + d * 3],
-    ['rare', 10 + d * 5 + (boss ? 6 : 0)],
-    ['mythic', 2 + d * 2 + (boss ? 4 : 0)],
+    ['common', Math.max(4, 62 - d * 6)],
+    ['uncommon', 26 + d * 2],
+    ['rare', 10 + d * 4 + (boss ? 6 : 0)],
+    ['mythic', 2 + d * 2 + (boss ? 4 : 0) + (d >= 6 ? 4 : 0)],
   ]
   const total = weights.reduce((n, [, w]) => n + w, 0)
   let roll = rand() * total
@@ -205,19 +222,22 @@ export function rollItem({ seed = 1, id, slot, rarity, ilvl = 1, depth = 0, boss
   const n = RARITY[chosenRarity].affixes
   for (let i = 0; i < n; i++) affixes.push(rollAffix(rand, level, chosenRarity, used))
   const unique = RARITY[chosenRarity].unique ? pick(rand, UNIQUE_KEYS) : null
+  const setRoll = chosenRarity === 'mythic' || (chosenRarity === 'rare' && rand() < 0.28 + depth * 0.03)
+  const set = setRoll ? pick(rand, ['watch', 'infirmary', 'market', 'cistern', 'embercourt']) : null
   return {
     id: id ?? `loot-${Math.floor(rand() * 1e9).toString(36)}`,
-    name: NAMES[chosenSlot][chosenRarity],
+    name: unique ? UNIQUES[unique].name : NAMES[chosenSlot][chosenRarity],
     slot: chosenSlot,
     rarity: chosenRarity,
     ilvl: level,
     affixes,
     unique,
+    set,
   }
 }
 
 export function dropChance(depth, boss) {
-  return Math.min(0.95, 0.42 + depth * 0.08 + (boss ? 0.2 : 0))
+  return Math.min(0.95, 0.42 + Math.max(0, Math.min(10, depth | 0)) * 0.05 + (boss ? 0.2 : 0))
 }
 
 export function rollDrop({ seed = 1, id, foeLevel = 1, depth = 0, boss = false, force = false } = {}) {
@@ -252,7 +272,7 @@ export function upgradeItem(item, seed = 1) {
 }
 
 export function scaleEnemy(enemy, depth = 0) {
-  const d = Math.max(0, Math.min(5, depth | 0))
+  const d = Math.max(0, Math.min(10, depth | 0))
   if (!d) return enemy
   const ward = enemy.ward
     ? Object.fromEntries(Object.entries(enemy.ward).map(([k, v]) => [k, v < 1 ? Math.max(0.15, v - d * 0.05) : v + d * 0.04]))
@@ -276,13 +296,14 @@ export function scaleEnemy(enemy, depth = 0) {
     depth: d,
   }
 }
-export const depthPower = (depth = 0) => 1 + 0.11 * Math.max(0, Math.min(5, depth | 0))
-export const depthCoins = (coins, depth = 0) => Math.round(coins * (1 + 0.18 * Math.max(0, Math.min(5, depth | 0))))
+export const depthPower = (depth = 0) => 1 + 0.11 * Math.max(0, Math.min(10, depth | 0))
+export const depthCoins = (coins, depth = 0) => Math.round(coins * (1 + 0.18 * Math.max(0, Math.min(10, depth | 0))))
 
 export function describeItem(item) {
   if (!validItem(item)) return ''
   const bits = item.affixes.map(affixTip)
   if (item.unique && UNIQUES[item.unique]) bits.push(UNIQUES[item.unique].tip)
+  if (item.set) bits.push('Set: ' + item.set)
   return bits.join(' · ')
 }
 

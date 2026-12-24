@@ -8,6 +8,7 @@ import { play } from '../sfx.js'
 import { describeItem, DEPTHS, RARITY, rerollCost, SLOTS, upgradeCost } from '../loot.js'
 import { KEYSTONES, TREES } from '../specs.js'
 import { sheetOf } from '../build.js'
+import { isPlaytest } from '../playtest.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
 const part = (xp, level) => (level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level)))
@@ -181,15 +182,19 @@ export function menu(el, ctx) {
         ${row('Stagger', '+' + sheet.stagger.toFixed(1) + 's')}
         ${row('Stagger ATB', pct(sheet.staggerCharge))}
         ${row('Regen', sheet.regen + ' / s')}
-        ${row('Jam', sheet.calm ? 'Immune' : 'Can be Jammed')}
+        ${row('Jam', sheet.calm ? 'Immune' : 'Open')}
         ${row('Overheal', sheet.overheal ? 'Builds chain' : 'None')}
         <p class="jobs">${Object.entries(sheet.fit).map(([r, v]) => `${role(r)} ${pct(v)}`).join(' &nbsp; ')}</p>
         <p class="fine">Opens with ${Object.keys(sheet.begin).length ? Object.entries(sheet.begin).map(([k, v]) => `${k} ${v}s`).join(', ') : 'no buffs'}.</p>
         <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec or unique traits yet.'}</p>
+        <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'}</p>
+        <p class="fine">${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'}</p>
+        <p class="fine">Ascension ${sheet.ascend ?? 0}${S.canAscend(save, who) ? ' · ready to ascend' : (sheet.ascend ?? 0) >= 5 ? ' · capped' : sheet.level >= 20 ? '' : ' · reach level 20 to ascend'}.</p>
+        ${S.canAscend(save, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ''}
         </section><section>
         <h3>Depth</h3>
-        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot.</p>
-        <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save.depth ?? 0) === d}">Depth ${d}</button>`).join('')}</div>
+        <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 6–10 opens after an Ascension.</p>
+        <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > S.depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
         <p class="fine">Current Depth ${save.depth ?? 0}. Higher Depth repeats fights harder, with better loot.</p>
         </section></div>`
     },
@@ -330,9 +335,14 @@ export function menu(el, ctx) {
         return ok ? 'coin' : false
       },
       depth: (b) => {
-        const ok = S.setDepth(save, +b.dataset.depth)
+        const ok = S.setDepth(save, +b.dataset.depth, { force: isPlaytest() })
         ctx.changed()
         return ok ? 'ui' : false
+      },
+      ascend: () => {
+        const ok = S.ascend(save, who)
+        ctx.changed()
+        return ok ? 'effect' : false
       },
       carry: (b) => {
         save.embers[b.dataset.ember] = b.dataset.id

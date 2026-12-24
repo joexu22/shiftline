@@ -1,6 +1,17 @@
 // Turns gear, vows, specs, loot and keystones into the numbers a fight and the sheet both read.
 import { addMods, emptyMods, itemMods } from './loot.js'
 import { keystoneMods, specMods } from './specs.js'
+import { resonanceMods, setMods } from './sets.js'
+
+const ROLES = {
+  ash: { home: 'SEN', second: 'MED' },
+  io: { home: 'SYN', second: 'MED' },
+  cal: { home: 'COM', second: 'SEN' },
+  vex: { home: 'RAV', second: 'SAB' },
+  nia: { home: 'MED', second: 'SYN' },
+  rue: { home: 'SAB', second: 'SEN' },
+  len: { home: 'COM', second: 'RAV' },
+}
 
 export function gatherMods({ id = '', specs = [], loot = [], keystone = null, extra = [] } = {}) {
   const mods = emptyMods()
@@ -32,6 +43,13 @@ export function sheetOf(fighter) {
     staggerCharge: fighter.staggerCharge ?? 1,
     begin: fighter.begin ?? {},
     shiftBonus: fighter.shiftBonus ?? null,
+    shiftStrike: fighter.shiftStrike ?? 0,
+    counterChain: fighter.counterChain ?? 0,
+    debuffStagger: fighter.debuffStagger ?? 0,
+    fullSpend: fighter.fullSpend ?? 0,
+    sets: fighter.sets ?? [],
+    resonance: fighter.resonance ?? [],
+    ascend: fighter.ascend ?? 0,
     traits: fighter.traits ?? [],
     purse: fighter.purse ?? 0,
   }
@@ -61,6 +79,12 @@ export function applyBuild(base, mods) {
     overheal: !!(base.overheal || mods.overheal),
     staggerCharge: (base.staggerCharge ?? 1) + (mods.staggerCharge ?? 0),
     shiftBonus: mergeShift(base.shiftBonus, mods.shiftBonus),
+    shiftStrike: (base.shiftStrike ?? 0) + (mods.shiftStrike ?? 0),
+    counterChain: (base.counterChain ?? 0) + (mods.counterChain ?? 0),
+    debuffStagger: (base.debuffStagger ?? 0) + (mods.debuffStagger ?? 0),
+    fullSpend: (base.fullSpend ?? 0) + (mods.fullSpend ?? 0),
+    sets: [...(base.sets ?? []), ...(mods.sets ?? [])],
+    resonance: [...(base.resonance ?? []), ...(mods.resonance ?? [])],
     traits: [...(base.traits ?? []), ...(mods.traits ?? [])],
   }
 }
@@ -80,8 +104,28 @@ export function wornLootOf(save, id) {
 export function buildMods(save, id) {
   const mods = emptyMods()
   addMods(mods, specMods(id, save.specs?.[id] ?? []))
-  for (const item of wornLootOf(save, id)) addMods(mods, itemMods(item))
+  const lootWorn = wornLootOf(save, id)
+  for (const item of lootWorn) addMods(mods, itemMods(item))
   const socket = save.sockets?.[id]
   if (socket) addMods(mods, keystoneMods(socket))
+  const sets = setMods(save.worn?.[id] ?? {}, lootWorn)
+  for (const part of sets.mods) addMods(mods, part)
+  mods.sets = sets.active
+  const person = ROLES[id]
+  const carried = Object.keys(save.embers ?? {}).filter((k) => save.embers[k] === id)
+  mods.resonance = []
+  for (const ember of carried) {
+    const hit = resonanceMods({
+      ember,
+      home: person?.home,
+      second: person?.second,
+      specs: save.specs?.[id] ?? [],
+      sets: sets.active,
+    })
+    if (hit) {
+      addMods(mods, hit)
+      mods.resonance.push(hit.tip)
+    }
+  }
   return mods
 }

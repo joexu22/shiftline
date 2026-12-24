@@ -159,6 +159,8 @@ export function makeClimbSave(checkpoint, opts = {}) {
   for (const id of known) save.xp[id] = total(level)
   if (stops[point.s].who && point.n > 0) save.told[stops[point.s].who] = true
   applyPreset(save, order, opts.preset ?? 'baseline', level, 1000 + point.s * 20 + point.n)
+  const stacks = Math.max(0, Math.min(5, opts.ascend | 0))
+  for (const id of order) save.ascend[id] = stacks
   return restoreClimb(JSON.stringify(save))
 }
 
@@ -246,6 +248,8 @@ export function makeJourneySave(checkpoint, opts = {}) {
   journeyGear(save, stage, opts.preset ?? 'baseline')
   journeyEmbers(save, stage, opts.preset ?? 'baseline')
   applyPreset(save, people, opts.preset ?? 'baseline', level, 2000 + point.level * 11)
+  const stacks = Math.max(0, Math.min(5, opts.ascend | 0))
+  for (const id of people) save.ascend[id] = stacks
   const ready = restoreWorld(JSON.stringify(save), maps)
   for (const id of ready.party) ready.hp[id] = 99999
   return restoreWorld(JSON.stringify(ready), maps)

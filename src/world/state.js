@@ -6,6 +6,7 @@ import { items, gear, embers, vows, vowLevels, foes } from './data.js'
 import { applyBuild, buildMods } from '../build.js'
 import { BAG, DEPTHS, emptyWornLoot, rerollCost, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins } from '../loot.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from '../specs.js'
+import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from '../sets.js'
 
 export const key = 'shiftline-world-v1'
 export const people = ['ash', 'io', 'cal']
@@ -36,6 +37,7 @@ export const fresh = () => ({
   wornLoot: emptyWornLoot(people),
   specs: emptySpecs(people),
   sockets: emptySockets(people),
+  ascend: emptyAscend(people),
   grace: 12,
   lamp: null,
   level: 'standard',
@@ -50,7 +52,9 @@ export const found = (save) => Object.keys(embers).filter((e) => e in save.ember
 // Everything a person wears, carries and has sworn, added up.
 export function fighter(save, id, worn = save.worn[id]) {
   const p = cast[id],
-    level = levelIn(save, id)
+    level = levelIn(save, id),
+    stacks = save.ascend?.[id] ?? 0,
+    grown = ascendGrowth(stacks)
   const parts = [
     ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
     ...carried(save, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp })),
@@ -67,15 +71,16 @@ export function fighter(save, id, worn = save.worn[id]) {
     for (const [k, v] of Object.entries(part.begin ?? {})) begin[k] = Math.max(begin[k] ?? 0, v)
     if (part.fit) fit[part.fit[0]] = (fit[part.fit[0]] ?? 0.75) + part.fit[1]
   }
-  const max = Math.round((p.max * vigor(level) + sum(parts, 'hp') + (save.flags.supper ? 60 : 0)) * (1 + sum(sworn, 'hp') / 100))
+  const max = Math.round((p.max * vigor(level) * grown + sum(parts, 'hp') + (save.flags.supper ? 60 : 0)) * (1 + sum(sworn, 'hp') / 100))
   return applyBuild(
     {
       ...p,
       id,
       level,
+      ascend: stacks,
       max,
       now: Math.min(max, save.hp[id] ?? max),
-      attack: p.attack * force(level) * (1 + (sum(parts, 'atk') + sum(sworn, 'atk')) / 100),
+      attack: p.attack * force(level) * grown * (1 + (sum(parts, 'atk') + sum(sworn, 'atk')) / 100),
       charge: p.charge * (1 + (sum(parts, 'chg') + sum(sworn, 'chg')) / 100),
       mend: vigor(level),
       regen: sum(parts, 'mend'),
@@ -91,8 +96,9 @@ export function fighter(save, id, worn = save.worn[id]) {
 export function openVows(save, id) {
   return vowLevels.filter((n, i) => levelIn(save, id) >= n && save.vows[id][i] == null).length
 }
-export const openSpecs = (save, id) => freePoints(id, levelIn(save, id), save.specs?.[id] ?? [])
-export const specCap = (save, id) => specPoints(levelIn(save, id))
+export const openSpecs = (save, id) => freePoints(id, levelIn(save, id), save.specs?.[id] ?? [], save.ascend?.[id] ?? 0)
+export const specCap = (save, id) => specPoints(levelIn(save, id), save.ascend?.[id] ?? 0)
+export const depthCap = (save) => Math.max(...save.party.map((id) => maxDepthFor(save.ascend?.[id] ?? 0)), 5)
 
 const deckKey = (ids) => ids.join('-')
 export function deckOf(save) {
@@ -274,8 +280,8 @@ export function upgradeLoot(save, itemId, seed = Date.now()) {
 export function spendSpec(save, id, nodeId) {
   if (!people.includes(id) && !save.specs?.[id]) return false
   save.specs[id] = validTaken(id, save.specs[id] ?? [])
-  if (!canTake(id, nodeId, save.specs[id], levelIn(save, id))) return false
-  save.specs[id] = takeNode(id, nodeId, save.specs[id], levelIn(save, id))
+  if (!canTake(id, nodeId, save.specs[id], levelIn(save, id), save.ascend?.[id] ?? 0)) return false
+  save.specs[id] = takeNode(id, nodeId, save.specs[id], levelIn(save, id), save.ascend?.[id] ?? 0)
   return true
 }
 export function resetSpecs(save, id) {
@@ -289,9 +295,20 @@ export function socketEmber(save, id, key) {
   save.sockets[id] = key || null
   return true
 }
-export function setDepth(save, depth) {
+export function setDepth(save, depth, { force = false } = {}) {
   if (!DEPTHS.includes(depth)) return false
+  if (!force && depth > depthCap(save)) return false
   save.depth = depth
+  return true
+}
+export function canAscend(save, id) {
+  return people.includes(id) && levelIn(save, id) >= CAP && (save.ascend?.[id] ?? 0) < ASCEND_CAP
+}
+export function ascend(save, id) {
+  if (!canAscend(save, id)) return false
+  save.ascend[id] = (save.ascend[id] ?? 0) + 1
+  save.xp[id] = 0
+  save.hp[id] = fighter(save, id).max
   return true
 }
 export function give(save, k, n = 1) {
@@ -355,6 +372,8 @@ export function restore(text, maps = null) {
     }
     const socket = raw.sockets?.[id]
     save.sockets[id] = typeof socket === 'string' && Object.hasOwn(embers, socket) && save.embers[socket] === id ? socket : null
+    const stacks = raw.ascend?.[id]
+    save.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0
   }
   save.grace = Math.round(num(raw.grace, 0, graceMax(save)) ?? 12)
   save.time = num(raw.time, 0, 1e8) ?? 0

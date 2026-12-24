@@ -131,7 +131,7 @@ export function shift(s, index) {
       s.stats.refreshes++
     }
     emit(s, 'shift', { name: s.deck[index].name, refill })
-    for (const p of s.team) if (p.hp && p.shiftBonus) onShift(s, p)
+    for (const p of s.team) if (p.hp && (p.shiftBonus || p.shiftStrike)) onShift(s, p)
   }
   s.team.forEach((p, i) => {
     const role = s.deck[index].roles[i]
@@ -327,7 +327,11 @@ function apply(s, p, key, enemy = false) {
   const timers = enemy ? s.foe.ailments : s.buffs
   timers[key] = duration
   emit(s, 'effect', { source: p.id, name: statuses[key].name, enemy, duration })
-  if (enemy) buildChain(s, 2, 1.35)
+  if (enemy) {
+    buildChain(s, 2, 1.35)
+    if (p.debuffStagger && s.foe.stagger) s.foe.stagger = Math.round((s.foe.stagger + p.debuffStagger) * 1000) / 1000
+    else if (p.debuffStagger) s.foe.stability = Math.min(rules.stabilityCap, s.foe.stability + p.debuffStagger)
+  }
 }
 function medic(s, p) {
   // Resolve each cast against the live party so two Medics never queue the same revive.
@@ -363,14 +367,20 @@ function medic(s, p) {
 }
 function onShift(s, p) {
   const bonus = p.shiftBonus
-  if (!bonus) return
-  if (bonus.haste) s.buffs.haste = Math.max(s.buffs.haste, bonus.haste)
-  if (bonus.protect) s.buffs.protect = Math.max(s.buffs.protect, bonus.protect)
-  if (bonus.shell) s.buffs.shell = Math.max(s.buffs.shell, bonus.shell)
-  if (bonus.bravery) s.buffs.bravery = Math.max(s.buffs.bravery, bonus.bravery)
-  if (bonus.faith) s.buffs.faith = Math.max(s.buffs.faith, bonus.faith)
-  if (bonus.chain) buildChain(s, bonus.chain, 1.2)
-  emit(s, 'effect', { source: p.id, name: 'Shift', enemy: false, duration: 6 })
+  if (bonus) {
+    if (bonus.haste) s.buffs.haste = Math.max(s.buffs.haste, bonus.haste)
+    if (bonus.protect) s.buffs.protect = Math.max(s.buffs.protect, bonus.protect)
+    if (bonus.shell) s.buffs.shell = Math.max(s.buffs.shell, bonus.shell)
+    if (bonus.bravery) s.buffs.bravery = Math.max(s.buffs.bravery, bonus.bravery)
+    if (bonus.faith) s.buffs.faith = Math.max(s.buffs.faith, bonus.faith)
+    if (bonus.chain) buildChain(s, bonus.chain, 1.2)
+    emit(s, 'effect', { source: p.id, name: 'Shift', enemy: false, duration: 6 })
+  }
+  if (p.shiftStrike) hit(s, p, 'Shift strike', p.shiftStrike, 2, 0.8)
+}
+function bonusSpend(s, p) {
+  if (!p.fullSpend || p.flawed || !s.foe.hp) return
+  hit(s, p, 'Full spend', p.fullSpend, 2, 0.6, p.role === 'RAV' || p.role === 'SAB' ? 'magic' : 'physical')
 }
 const actions = {
   COM(s, p) {
@@ -501,7 +511,7 @@ function incoming(s) {
   if (!f.move.all) f.aim++
   nextMove(s)
   for (const p of counters) {
-    hit(s, p, 'Counter', 82, 1, 1)
+    hit(s, p, 'Counter', 82, 1 + (p.counterChain ?? 0), 1)
     if (!f.hp) break
   }
 }
@@ -594,6 +604,7 @@ export function step(s) {
       p.atb = Math.max(0, p.atb - 1)
       p.queued--
       p.delay = rules.interval
+      if (!p.queued) bonusSpend(s, p)
       if (p.gauges) p.gauges[p.role] = p.atb
       if (f.hp <= 0) return finish(s, 'victory')
     }

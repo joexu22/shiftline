@@ -20,6 +20,7 @@ import {
   validItem,
 } from './loot.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from './specs.js'
+import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
 
 const person = (name, home, second, third, max, attack, charge, color, cloth, hair, shadow, look) => ({
   name,
@@ -736,6 +737,7 @@ export const fresh = () => ({
   wornLoot: emptyWornLoot(order),
   specs: emptySpecs(order),
   sockets: emptySockets(order),
+  ascend: emptyAscend(order),
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
 export const cleared = (save, s, n) => save.done || before([s, n], save.at)
@@ -815,14 +817,17 @@ export function xpOf(save, id) {
 }
 export function fighter(save, id) {
   const p = cast[id],
-    level = levelOf(xpOf(save, id))
+    level = levelOf(xpOf(save, id)),
+    stacks = save.ascend?.[id] ?? 0,
+    grown = ascendGrowth(stacks)
   return applyBuild(
     {
       ...p,
       id,
       level,
-      max: Math.round(p.max * vigor(level)),
-      attack: p.attack * force(level),
+      ascend: stacks,
+      max: Math.round(p.max * vigor(level) * grown),
+      attack: p.attack * force(level) * grown,
       charge: p.charge,
       mend: vigor(level),
       // Two slots at the gate, a third with the mark, and a fourth for climbing your own terrace.
@@ -836,8 +841,9 @@ export function fighter(save, id) {
     buildMods(save, id),
   )
 }
-export const openSpecs = (save, id) => freePoints(id, fighter(save, id).level, save.specs?.[id] ?? [])
-export const specCap = (save, id) => specPoints(fighter(save, id).level)
+export const openSpecs = (save, id) => freePoints(id, fighter(save, id).level, save.specs?.[id] ?? [], save.ascend?.[id] ?? 0)
+export const specCap = (save, id) => specPoints(fighter(save, id).level, save.ascend?.[id] ?? 0)
+export const depthCap = (save) => Math.max(5, ...order.map((id) => maxDepthFor(save.ascend?.[id] ?? 0)))
 // Everyone met learns something. Those who fought learn most.
 export function award(save, s, n, ids) {
   const first = !cleared(save, s, n)
@@ -927,6 +933,8 @@ export function restore(text) {
       save.wornLoot[id][slot] = validItem(item) && item.slot === slot ? itemId : null
     }
     save.sockets[id] = null
+    const stacks = raw.ascend?.[id]
+    save.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0
   }
   save.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.min(99999, Math.round(raw.coins))) : 0
   save.shards = Number.isFinite(raw.shards) ? Math.max(0, Math.min(9999, Math.round(raw.shards))) : 0
@@ -1011,13 +1019,26 @@ export function upgradeLoot(save, itemId, seed = 1) {
 }
 export function spendSpec(save, id, nodeId) {
   const specs = { ...(save.specs ?? emptySpecs(order)), [id]: validTaken(id, save.specs?.[id] ?? []) }
-  if (!canTake(id, nodeId, specs[id], fighter(save, id).level)) return save
-  specs[id] = takeNode(id, nodeId, specs[id], fighter(save, id).level)
+  if (!canTake(id, nodeId, specs[id], fighter(save, id).level, save.ascend?.[id] ?? 0)) return save
+  specs[id] = takeNode(id, nodeId, specs[id], fighter(save, id).level, save.ascend?.[id] ?? 0)
   return { ...save, specs }
 }
 export function resetSpecs(save, id) {
   return { ...save, specs: { ...(save.specs ?? emptySpecs(order)), [id]: [] } }
 }
-export function setDepth(save, depth) {
-  return DEPTHS.includes(depth) ? { ...save, depth } : save
+export function setDepth(save, depth, { force = false } = {}) {
+  if (!DEPTHS.includes(depth)) return save
+  if (!force && depth > depthCap(save)) return save
+  return { ...save, depth }
+}
+export function canAscend(save, id) {
+  return order.includes(id) && fighter(save, id).level >= CAP && (save.ascend?.[id] ?? 0) < ASCEND_CAP
+}
+export function ascend(save, id) {
+  if (!canAscend(save, id)) return save
+  return {
+    ...save,
+    ascend: { ...(save.ascend ?? emptyAscend(order)), [id]: (save.ascend?.[id] ?? 0) + 1 },
+    xp: { ...save.xp, [id]: 0 },
+  }
 }

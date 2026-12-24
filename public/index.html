@@ -2700,6 +2700,22 @@ textarea[data-save-json] {
 .map-depth {
   margin: 0 0 12px;
 }
+.depth-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+.depth-stepper span,
+.ascend-forecast p {
+  margin: 0;
+}
+.ascend-forecast {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid #c9b48a;
+}
 .matrix {
   display: grid;
   gap: 6px;
@@ -6332,9 +6348,9 @@ main.retro #tip {
   function rollGrade(affix, item) {
     const [min, max] = affixBounds(affix.key, item.ilvl, item.rarity);
     const span = max - min;
-    const pct2 = span <= 0 ? 100 : Math.max(0, Math.min(100, Math.round((affix.value - min) / span * 100)));
-    const grade = pct2 >= 90 ? "S" : pct2 >= 75 ? "A" : pct2 >= 50 ? "B" : "C";
-    return { min, max, pct: pct2, grade };
+    const pct3 = span <= 0 ? 100 : Math.max(0, Math.min(100, Math.round((affix.value - min) / span * 100)));
+    const grade = pct3 >= 90 ? "S" : pct3 >= 75 ? "A" : pct3 >= 50 ? "B" : "C";
+    return { min, max, pct: pct3, grade };
   }
   function temperScale(item) {
     return 1 + 0.1 * Math.max(0, Math.min(5, item?.temper | 0));
@@ -6565,6 +6581,17 @@ main.retro #tip {
     const d = Math.max(0, Math.min(10, depth | 0));
     return d ? 1 + Math.floor(d / 2) : 0;
   };
+  function depthMultipliers(depth = 0) {
+    const d = Math.max(0, Math.min(10, depth | 0));
+    const mythic = rarityWeights(d).find(([key2]) => key2 === "mythic")[1];
+    const base = rarityWeights(0).find(([key2]) => key2 === "mythic")[1];
+    return { xp: 1 + 0.12 * d, shards: depthShards(d), mythic: mythic / base };
+  }
+  function depthStepperHtml(depth = 0, cap = 10) {
+    const d = Math.max(0, Math.min(10, depth | 0));
+    const mult = depthMultipliers(d);
+    return `<div class="depth-stepper"><button data-do="depthstep" data-dir="-1" ${d <= 0 ? "disabled" : ""}>\u2212</button><b>Depth ${d}</b><button data-do="depthstep" data-dir="1" ${d >= cap ? "disabled" : ""}>+</button><span>XP \xD7${mult.xp.toFixed(2)} \xB7 Shards +${mult.shards} \xB7 Mythic \xD7${mult.mythic.toFixed(1)}</span></div>`;
+  }
   function depthRewardTip(depth = 0) {
     const d = Math.max(0, Math.min(10, depth | 0));
     if (!d) return "Depth 0 is the fight as written. No enemy affixes.";
@@ -7442,7 +7469,7 @@ main.retro #tip {
   function sheetDelta(before2, after2) {
     const a = sheetOf(before2);
     const b2 = sheetOf(after2);
-    const pct2 = (x, y) => Math.round((y - x) * 1e3) / 10;
+    const pct3 = (x, y) => Math.round((y - x) * 1e3) / 10;
     const fit3 = {};
     for (const role3 of ROLE_KEYS) {
       const d = Math.round(((b2.fit[role3] ?? 0) - (a.fit[role3] ?? 0)) * 100);
@@ -7452,8 +7479,8 @@ main.retro #tip {
     const gained = (from, to) => to.filter((x) => !from.includes(x));
     return {
       hp: b2.hp - a.hp,
-      atk: pct2(a.atk, b2.atk),
-      charge: pct2(a.charge, b2.charge),
+      atk: pct3(a.atk, b2.atk),
+      charge: pct3(a.charge, b2.charge),
       chain: Math.round((b2.chain - a.chain) * 100),
       hold: Math.round((b2.hold - a.hold) * 100) / 100,
       stagger: Math.round((b2.stagger - a.stagger) * 10) / 10,
@@ -8819,6 +8846,16 @@ main.retro #tip {
     const s2 = stops.findIndex((t) => t.who === id);
     return cleared(save2, s2, stops[s2].nodes.length - 1);
   };
+  function nextFrontier(save2) {
+    for (let s2 = 0; s2 < stops.length; s2++) {
+      if (stops[s2].optional) continue;
+      if (!open(save2, s2, 0)) continue;
+      if (!cleared(save2, s2, stops[s2].nodes.length - 1)) return s2;
+    }
+    const sovereign = stops.findIndex((stop) => stop.key === "sovereign");
+    if (sovereign >= 0 && open(save2, sovereign, 0)) return sovereign;
+    return Math.max(0, Math.min(stops.length - 1, save2.at?.[0] ?? 0));
+  }
   function met(save2) {
     if (save2.playtestAll) return [...order];
     if (save2.unified) {
@@ -9282,6 +9319,43 @@ main.retro #tip {
       ascend: { ...save2.ascend ?? emptyAscend(order), [id]: (save2.ascend?.[id] ?? 0) + 1 },
       xp: { ...save2.xp, [id]: 0 }
     };
+  }
+
+  // src/forecast.js
+  var pct = (stacks) => Math.round((ascendGrowth(stacks) - 1) * 100);
+  function projected(save2, id, stacks, fighter3) {
+    const next = structuredClone(save2);
+    next.xp = { ...next.xp ?? {}, [id]: total(CAP) };
+    next.ascend = { ...next.ascend ?? {}, [id]: stacks };
+    const body = fighter3(next, id);
+    return { hp: body.max, atk: body.attack };
+  }
+  function ascensionForecast(save2, id, fighter3) {
+    const stacks = save2.ascend?.[id] ?? 0;
+    if (stacks >= ASCEND_CAP) return null;
+    const next = stacks + 1;
+    const before2 = projected(save2, id, stacks, fighter3);
+    const after2 = projected(save2, id, next, fighter3);
+    return {
+      from: stacks,
+      to: next,
+      growthFrom: pct(stacks),
+      growthTo: pct(next),
+      specPoints: 2,
+      depthFrom: maxDepthFor(stacks),
+      depthTo: maxDepthFor(next),
+      hpFrom: before2.hp,
+      hpTo: after2.hp,
+      atkFrom: before2.atk,
+      atkTo: after2.atk
+    };
+  }
+  function ascensionForecastHtml(forecast) {
+    if (!forecast) return '<p class="fine">Ascension is capped at 5 stacks.</p>';
+    return `<div class="ascend-forecast"><b>Ascension Forecast</b>
+    <p>Stack ${forecast.from} \u2192 ${forecast.to} \xB7 Growth +${forecast.growthFrom}% \u2192 +${forecast.growthTo}% \xB7 +${forecast.specPoints} Spec Points</p>
+    <p>Max Depth ${forecast.depthFrom} \u2192 ${forecast.depthTo}</p>
+    <p>Level 20 HP ${forecast.hpFrom} \u2192 ${forecast.hpTo} \xB7 ATK ${forecast.atkFrom.toFixed(3)} \u2192 ${forecast.atkTo.toFixed(3)}</p></div>`;
   }
 
   // src/bot.js
@@ -10799,10 +10873,10 @@ main.retro #tip {
   // src/compare.js
   function dummyDelta(baseline, current) {
     if (!baseline || !current) return null;
-    const pct2 = (from, to) => from ? Math.round((to - from) / from * 1e3) / 10 : 0;
+    const pct3 = (from, to) => from ? Math.round((to - from) / from * 1e3) / 10 : 0;
     const row = (key2, better = "high") => {
       const delta = Math.round(((current[key2] ?? 0) - (baseline[key2] ?? 0)) * 10) / 10;
-      const change = pct2(baseline[key2] ?? 0, current[key2] ?? 0);
+      const change = pct3(baseline[key2] ?? 0, current[key2] ?? 0);
       const up = better === "high" ? delta > 0 : delta < 0;
       return { delta, pct: change, up, flat: delta === 0 };
     };
@@ -16484,7 +16558,7 @@ main.retro #tip {
     ["tools", ["bounties", "relics", "mastery", "camp", "codex", "runs", "guide"]],
     ["more", ["embers", "formations", "bag", "journal", "system"]]
   ];
-  var pct = (n) => Math.round(n * 100) + "%";
+  var pct2 = (n) => Math.round(n * 100) + "%";
   var lootLine = (item) => item ? `${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
   var esc2 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
   var dummyHtml = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
@@ -16703,19 +16777,20 @@ main.retro #tip {
         ${row("HP", sheet2.hp)}
         ${row("ATK", sheet2.atk.toFixed(3) + "\xD7")}
         ${row("ATB / sec", sheet2.chargePerSec.toFixed(3))}
-        ${row("Chain gain", pct(sheet2.chain))}
+        ${row("Chain gain", pct2(sheet2.chain))}
         ${row("Chain hold", "+" + sheet2.hold.toFixed(2) + "s")}
         ${row("Stagger", "+" + sheet2.stagger.toFixed(1) + "s")}
-        ${row("Stagger ATB", pct(sheet2.staggerCharge))}
+        ${row("Stagger ATB", pct2(sheet2.staggerCharge))}
         ${row("Regen", sheet2.regen + " / s")}
         ${row("Jam", sheet2.calm ? "Immune" : "Open")}
         ${row("Overheal", sheet2.overheal ? "Builds chain" : "None")}
-        <p class="jobs">${Object.entries(sheet2.fit).map(([r, v]) => `<span class="job">${role(r)} ${pct(v)}</span>`).join("")}</p>
+        <p class="jobs">${Object.entries(sheet2.fit).map(([r, v]) => `<span class="job">${role(r)} ${pct2(v)}</span>`).join("")}</p>
         <p class="fine">Opens with ${Object.keys(sheet2.begin).length ? Object.entries(sheet2.begin).map(([k, v]) => `${k} ${v}s`).join(", ") : "no buffs"}.</p>
         <p class="fine">${sheet2.traits.length ? sheet2.traits.join(" \xB7 ") : "No spec or unique traits yet."}</p>
         <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."}</p>
         <p class="fine">${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."}</p>
         <p class="fine">Ascension ${sheet2.ascend ?? 0}${canAscend2(save2, who) ? " \xB7 ready to ascend" : (sheet2.ascend ?? 0) >= 5 ? " \xB7 capped" : sheet2.level >= 20 ? "" : " \xB7 reach level 20 to ascend"}.</p>
+        ${ascensionForecastHtml(ascensionForecast(save2, who, fighter2))}
         ${canAscend2(save2, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ""}
         ${loadoutHtml(save2, who)}
         </section><section>
@@ -18736,7 +18811,7 @@ main.retro #tip {
       <div class="map-tools"><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
       <div class="map-system"><button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
       </nav></header>
-    <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
+    <div class="choices map-depth"><button data-do="frontier">Next Frontier</button>${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? "up" : ""}">
@@ -18744,6 +18819,7 @@ main.retro #tip {
       <div class="about"><small class="kicker">${at2 && t.who ? "Terrace " + ["I", "II", "III", "IV", "V", "VI", "VII"][at2 - 1] + " \xB7 " + t.virtue : t.place}</small>
       <h2>${t.name}</h2><p>${t.line}</p>
       ${briefingHtml(nodeBriefing(at2, save.at?.[0] === at2 ? save.at[1] : Math.max(0, stops[at2].nodes.findIndex((node) => node.enemy || node.type === "boss")), save.depth ?? 0))}
+      ${depthStepperHtml(save.depth ?? 0, isPlaytest() ? 10 : depthCap(save))}
       ${road ? `<p class="roadline"><b>${isUp ? "The road taken" : "The road out"}</b> ${road.text}.</p>` : ""}
       <div class="nodes">${nodes}</div>
       ${ACTED && t.who && save.told[t.who] ? `<div class="again"><small>Watch again</small><button data-do="tale" data-id="${t.who}2">The Shade</button>${isUp ? `<button data-do="tale" data-id="${t.who}3">The Return</button>` : ""}</div>` : ""}
@@ -18777,6 +18853,13 @@ main.retro #tip {
         town: () => leaveClimbToTown(),
         depth: (el) => {
           store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
+          map(at2);
+        },
+        frontier: () => map(nextFrontier(save)),
+        depthstep: (el) => {
+          const cap = isPlaytest() ? 10 : depthCap(save);
+          const next = Math.max(0, Math.min(cap, (save.depth ?? 0) + Number(el.dataset.dir)));
+          store(setDepth(save, next, { force: isPlaytest() }));
           map(at2);
         },
         title,
@@ -19450,7 +19533,7 @@ main.retro #tip {
     const tree2 = TREES[id];
     const taken = save.specs?.[id] ?? [];
     const left = openSpecs(save, id);
-    const pct2 = (n) => Math.round(n * 100) + "%";
+    const pct3 = (n) => Math.round(n * 100) + "%";
     const nodes = tree2.nodes.map((n) => {
       const on = taken.includes(n.id);
       const ready2 = on || n.req.every((r) => taken.includes(r)) && left >= n.cost;
@@ -19503,11 +19586,12 @@ main.retro #tip {
       ${pack2 ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ""}</div>`;
     }).join("");
     return `<h3>Build sheet</h3>
-    <p class="fine">HP ${sheet2.hp} \xB7 ATK ${sheet2.atk.toFixed(3)}\xD7 \xB7 ATB ${sheet2.chargePerSec.toFixed(3)}/s \xB7 Chain ${pct2(sheet2.chain)} \xB7 Hold +${sheet2.hold.toFixed(2)}s \xB7 Stagger +${sheet2.stagger.toFixed(1)}s \xB7 Regen ${sheet2.regen}/s \xB7 ${sheet2.calm ? "Jam immune" : "Can be Jammed"}${sheet2.overheal ? " \xB7 Overheal builds chain" : ""}</p>
-    <p class="fine">${Object.entries(sheet2.fit).map(([r, v]) => `${r} ${pct2(v)}`).join(" \xB7 ")}</p>
+    <p class="fine">HP ${sheet2.hp} \xB7 ATK ${sheet2.atk.toFixed(3)}\xD7 \xB7 ATB ${sheet2.chargePerSec.toFixed(3)}/s \xB7 Chain ${pct3(sheet2.chain)} \xB7 Hold +${sheet2.hold.toFixed(2)}s \xB7 Stagger +${sheet2.stagger.toFixed(1)}s \xB7 Regen ${sheet2.regen}/s \xB7 ${sheet2.calm ? "Jam immune" : "Can be Jammed"}${sheet2.overheal ? " \xB7 Overheal builds chain" : ""}</p>
+    <p class="fine">${Object.entries(sheet2.fit).map(([r, v]) => `${r} ${pct3(v)}`).join(" \xB7 ")}</p>
     <p class="fine">${sheet2.traits.length ? sheet2.traits.join(" \xB7 ") : "No spec traits yet."} \xB7 ${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards</p>
     <p class="fine">Mastery ${save.mastery?.unlocked?.length ?? 0} \xB7 <button data-do="mastery">Open Mastery</button></p>
     <p class="fine">${sheet2.sets.length ? "Sets: " + sheet2.sets.join(" \xB7 ") : "No set bonuses."} \xB7 ${sheet2.resonance.length ? "Resonance: " + sheet2.resonance.join(" \xB7 ") : "No ember resonance."} \xB7 Ascension ${sheet2.ascend ?? 0}</p>
+    ${ascensionForecastHtml(ascensionForecast(save, id, fighter))}
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ""}
     <h3>Loadouts</h3>${loadouts}
     <h3>Build code</h3>

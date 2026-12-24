@@ -37,6 +37,7 @@ import {
   canAscend,
   ascend,
   depthCap,
+  nextFrontier,
   lockLoot,
   bulkSalvage,
   saveLoadout,
@@ -49,7 +50,8 @@ import {
   convertLoot,
   claimContract,
 } from './campaign.js'
-import { BAG, bulkSalvagePlan, BULK_RARITIES, convertCost, describeItem, DEPTHS, depthRewardTip, RARITY, rerollPrice, rollItem, scaleEnemy, SLOTS, spareSetPiece, temperCost, upgradeCost } from './loot.js'
+import { BAG, bulkSalvagePlan, BULK_RARITIES, convertCost, describeItem, DEPTHS, depthRewardTip, depthStepperHtml, RARITY, rerollPrice, rollItem, scaleEnemy, SLOTS, spareSetPiece, temperCost, upgradeCost } from './loot.js'
+import { ascensionForecast, ascensionForecastHtml } from './forecast.js'
 import { BOUNTIES, bountyReady, noteDummy, noteFight, rolesOf } from './bounties.js'
 import { affixBadges } from './foeaffix.js'
 import { TREES } from './specs.js'
@@ -533,7 +535,7 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
       <div class="map-tools"><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
       <div class="map-system"><button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
       </nav></header>
-    <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
+    <div class="choices map-depth"><button data-do="frontier">Next Frontier</button>${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
     <section class="${isUp ? 'up' : ''}">
@@ -541,6 +543,7 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
       <div class="about"><small class="kicker">${at && t.who ? 'Terrace ' + ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][at - 1] + ' · ' + t.virtue : t.place}</small>
       <h2>${t.name}</h2><p>${t.line}</p>
       ${briefingHtml(nodeBriefing(at, save.at?.[0] === at ? save.at[1] : Math.max(0, stops[at].nodes.findIndex((node) => node.enemy || node.type === 'boss')), save.depth ?? 0))}
+      ${depthStepperHtml(save.depth ?? 0, isPlaytest() ? 10 : depthCap(save))}
       ${road ? `<p class="roadline"><b>${isUp ? 'The road taken' : 'The road out'}</b> ${road.text}.</p>` : ''}
       <div class="nodes">${nodes}</div>
       ${ACTED && t.who && save.told[t.who] ? `<div class="again"><small>Watch again</small><button data-do="tale" data-id="${t.who}2">The Shade</button>${isUp ? `<button data-do="tale" data-id="${t.who}3">The Return</button>` : ''}</div>` : ''}
@@ -574,6 +577,13 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
       town: () => leaveClimbToTown(),
       depth: (el) => {
         store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
+        map(at)
+      },
+      frontier: () => map(nextFrontier(save)),
+      depthstep: (el) => {
+        const cap = isPlaytest() ? 10 : depthCap(save)
+        const next = Math.max(0, Math.min(cap, (save.depth ?? 0) + Number(el.dataset.dir)))
+        store(setDepth(save, next, { force: isPlaytest() }))
         map(at)
       },
       title,
@@ -1324,6 +1334,7 @@ function climbBuild(id) {
     <p class="fine">${sheet.traits.length ? sheet.traits.join(' · ') : 'No spec traits yet.'} · ${save.coins ?? 0} coins · ${save.shards ?? 0} shards</p>
     <p class="fine">Mastery ${save.mastery?.unlocked?.length ?? 0} · <button data-do="mastery">Open Mastery</button></p>
     <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'} · ${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'} · Ascension ${sheet.ascend ?? 0}</p>
+    ${ascensionForecastHtml(ascensionForecast(save, id, fighter))}
     ${canAscend(save, id) ? '<button data-do="ascend">Ascend</button>' : ''}
     <h3>Loadouts</h3>${loadouts}
     <h3>Build code</h3>

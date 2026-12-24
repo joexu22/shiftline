@@ -1191,6 +1191,22 @@ textarea[data-save-json] {
 .map-depth {
   margin: 0 0 12px;
 }
+.depth-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 12px;
+}
+.depth-stepper span,
+.ascend-forecast p {
+  margin: 0;
+}
+.ascend-forecast {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid #c9b48a;
+}
 .matrix {
   display: grid;
   gap: 6px;

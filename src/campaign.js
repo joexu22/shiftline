@@ -822,6 +822,16 @@ export const climbed = (save, id) => {
   const s = stops.findIndex((t) => t.who === id)
   return cleared(save, s, stops[s].nodes.length - 1)
 }
+export function nextFrontier(save) {
+  for (let s = 0; s < stops.length; s++) {
+    if (stops[s].optional) continue
+    if (!open(save, s, 0)) continue
+    if (!cleared(save, s, stops[s].nodes.length - 1)) return s
+  }
+  const sovereign = stops.findIndex((stop) => stop.key === 'sovereign')
+  if (sovereign >= 0 && open(save, sovereign, 0)) return sovereign
+  return Math.max(0, Math.min(stops.length - 1, save.at?.[0] ?? 0))
+}
 export function met(save) {
   if (save.playtestAll) return [...order]
   if (save.unified) {

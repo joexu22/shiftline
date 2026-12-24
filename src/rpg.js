@@ -154,14 +154,4 @@ export function loadCampaign(storage, mapTable = maps, key = RPG_KEY) {
   return migrateLegacy({ world, climb }, mapTable)
 }
 
-export function migrateSlot1(storage) {
-  try {
-    if (storage.getItem(RPG_KEY)) return false
-    const legacy = storage.getItem(LEGACY_WORLD_KEY) || storage.getItem(LEGACY_CLIMB_KEY)
-    return !!legacy
-  } catch {
-    return false
-  }
-}
-
 export { freshClimb }

@@ -449,6 +449,17 @@ export const depthShards = (depth = 0) => {
   const d = Math.max(0, Math.min(10, depth | 0))
   return d ? 1 + Math.floor(d / 2) : 0
 }
+export function depthMultipliers(depth = 0) {
+  const d = Math.max(0, Math.min(10, depth | 0))
+  const mythic = rarityWeights(d).find(([key]) => key === 'mythic')[1]
+  const base = rarityWeights(0).find(([key]) => key === 'mythic')[1]
+  return { xp: 1 + 0.12 * d, shards: depthShards(d), mythic: mythic / base }
+}
+export function depthStepperHtml(depth = 0, cap = 10) {
+  const d = Math.max(0, Math.min(10, depth | 0))
+  const mult = depthMultipliers(d)
+  return `<div class="depth-stepper"><button data-do="depthstep" data-dir="-1" ${d <= 0 ? 'disabled' : ''}>−</button><b>Depth ${d}</b><button data-do="depthstep" data-dir="1" ${d >= cap ? 'disabled' : ''}>+</button><span>XP ×${mult.xp.toFixed(2)} · Shards +${mult.shards} · Mythic ×${mult.mythic.toFixed(1)}</span></div>`
+}
 export function depthRewardTip(depth = 0) {
   const d = Math.max(0, Math.min(10, depth | 0))
   if (!d) return 'Depth 0 is the fight as written. No enemy affixes.'

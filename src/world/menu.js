@@ -34,6 +34,7 @@ import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from '
 import { IMPRINTS, imprintCost } from '../loot.js'
 import { guideHtml } from '../guide.js'
 import { settings, keep, allowSalvage } from '../settings.js'
+import { ascensionForecast, ascensionForecastHtml } from '../forecast.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
@@ -329,6 +330,7 @@ export function menu(el, ctx) {
         <p class="fine">${sheet.sets.length ? 'Sets: ' + sheet.sets.join(' · ') : 'No set bonuses.'}</p>
         <p class="fine">${sheet.resonance.length ? 'Resonance: ' + sheet.resonance.join(' · ') : 'No ember resonance.'}</p>
         <p class="fine">Ascension ${sheet.ascend ?? 0}${S.canAscend(save, who) ? ' · ready to ascend' : (sheet.ascend ?? 0) >= 5 ? ' · capped' : sheet.level >= 20 ? '' : ' · reach level 20 to ascend'}.</p>
+        ${ascensionForecastHtml(ascensionForecast(save, who, S.fighter))}
         ${S.canAscend(save, who) ? '<button data-do="ascend" data-k="ascend" class="row"><b>Ascend</b><span>Reset to level 1. Keep a permanent stack: stronger growth, +2 spec points, Depth up to 10.</span></button>' : ''}
         ${loadoutHtml(save, who)}
         </section><section>

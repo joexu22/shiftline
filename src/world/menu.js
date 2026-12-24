@@ -31,7 +31,7 @@ import { masteryHtml, noteMastery } from '../mastery.js'
 import { campHtml, markBanter, nextBanter } from '../camp.js'
 import { templateDeck } from '../paradigm.js'
 import { autoSocketBest, autoSocketPreview, fuseRunes, runeName, socketCount, socketRune, unsocketRune } from '../runes.js'
-import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from '../forge.js'
+import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, runeMatchesFilter, runeSatchelHtml, temperPlan } from '../forge.js'
 import { IMPRINTS, imprintCost } from '../loot.js'
 import { guideHtml } from '../guide.js'
 import { settings, keep, allowSalvage } from '../settings.js'
@@ -151,6 +151,7 @@ export function menu(el, ctx) {
   let note = ''
   let inspect = null
   let stashFilter = 'all'
+  let runeTypeFilter = null
   let stashSort = 'newest'
   let upgradesOnly = false
   let profileOpen = false
@@ -262,7 +263,8 @@ export function menu(el, ctx) {
       }).join('')
       return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards · ${save.setTokens ?? 0} set tokens. Compare against ${names[who]}’s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}<button data-do="salvagedown" data-k="salvage-down" ${salvageDowngradePlan(save, S.fighter).count ? '' : 'disabled'}>${salvageDowngradeLabel(salvageDowngradePlan(save, S.fighter))}</button></div>
-        <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join('')}${fuseReadyCount(save) ? `<button data-do="fuseall" data-k="fuse-all">Fuse All Ready · ${fuseReadyCount(save)}</button>` : ''} <button data-do="autosocket" data-k="auto-socket">${autoSocketPreview(save, who)}</button></p>
+        ${runeSatchelHtml(save, runeTypeFilter)}
+        <p class="fine">${Object.entries(save.runes ?? {}).filter(([id]) => runeMatchesFilter(id, runeTypeFilter)).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${Object.entries(save.runes ?? {}).filter(([id, n]) => n >= 3 && runeMatchesFilter(id, runeTypeFilter)).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join('')}${fuseReadyCount(save) ? `<button data-do="fuseall" data-k="fuse-all">Fuse All Ready · ${fuseReadyCount(save)}</button>` : ''} <button data-do="autosocket" data-k="auto-socket">${autoSocketPreview(save, who)}</button></p>
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -290,7 +292,7 @@ export function menu(el, ctx) {
                   ${(item.temper | 0) >= 5 ? Object.entries(IMPRINTS).map(([key, imprint]) => `<button data-do="imprint" data-item="${item.id}" data-imprint="${key}" data-k="imprint-${item.id}-${key}">${item.imprint === key ? 'Imprinted ' : 'Imprint '}${imprint.name} · ${imprintCost().coins}c + ${imprintCost().shards}s</button>`).join('') : ''}
                   ${item.set ? Object.keys(SLOTS).filter((slot) => slot !== item.slot).map((slot) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot}" data-k="convert-${item.id}-${slot}" ${convertible ? '' : 'disabled'}>To ${SLOTS[slot]} · ${(save.setTokens ?? 0) >= 1 ? '1 token' : convert.coins + 'c +' + convert.shards + 's'}${convertible ? '' : ' · needs spare or token'}</button>`).join('') : ''}
                   <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? 'disabled' : ''}>Salvage</button>
-                  ${socketCount(item) ? (item.runes ?? []).map((rune, slot) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot}" data-k="pull-${item.id}-${slot}">Unsocket ${runeName(rune)}</button>` : Object.keys(save.runes ?? {}).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot}" data-rune="${id}" data-k="set-${item.id}-${slot}-${id}">Socket ${runeName(id)}</button>`).join('')).join('') : ''}
+                  ${socketCount(item) ? (item.runes ?? []).map((rune, slot) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot}" data-k="pull-${item.id}-${slot}">Unsocket ${runeName(rune)}</button>` : Object.keys(save.runes ?? {}).filter((id) => runeMatchesFilter(id, runeTypeFilter)).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot}" data-rune="${id}" data-k="set-${item.id}-${slot}-${id}">Socket ${runeName(id)}</button>`).join('')).join('') : ''}
                 </div></div>`
             })
             .join('') || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'
@@ -738,6 +740,10 @@ export function menu(el, ctx) {
         const n = fuseAllReady(save)
         ctx.changed()
         return n ? 'effect' : false
+      },
+      runefilter: (b) => {
+        const key = b.dataset.runeType
+        runeTypeFilter = runeTypeFilter === key ? null : key
       },
       autosocket: () => {
         const n = autoSocketBest(save, who)

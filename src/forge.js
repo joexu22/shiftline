@@ -1,7 +1,7 @@
 // Forge batch helpers and HUD badge counts. No DOM.
 import { BOUNTIES, bountyReady } from './bounties.js'
 import { temperCost } from './loot.js'
-import { fuseRunes, parseRune } from './runes.js'
+import { fuseRunes, parseRune, RUNE_TIERS, RUNES, runeId } from './runes.js'
 
 export function fuseReadyCount(save) {
   const bag = { ...(save.runes ?? {}) }
@@ -21,6 +21,46 @@ export function fuseReadyCount(save) {
     }
   }
   return fusions
+}
+
+export function runeSatchel(save) {
+  return Object.keys(RUNES).map((key) => ({
+    key,
+    name: RUNES[key].name,
+    tiers: RUNE_TIERS.map((tier) => {
+      const id = runeId(key, tier)
+      const count = save?.runes?.[id] ?? 0
+      return {
+        id,
+        tier,
+        count,
+        fuseReady: count >= 3 && tier !== 'radiant',
+      }
+    }),
+  }))
+}
+
+export function runeSatchelHtml(save, filter = null) {
+  const rows = runeSatchel(save)
+  const head = `<span></span>${RUNE_TIERS.map((tier) => `<b>${tier[0].toUpperCase()}${tier.slice(1)}</b>`).join('')}`
+  const body = rows
+    .map((row) => {
+      const on = filter === row.key ? ' on' : ''
+      const cells = row.tiers
+        .map(
+          (cell) =>
+            `<button type="button" data-do="runefilter" data-rune-type="${row.key}" class="${cell.fuseReady ? 'ready' : ''}${on}" aria-pressed="${filter === row.key}">${cell.count}</button>`,
+        )
+        .join('')
+      return `<button type="button" data-do="runefilter" data-rune-type="${row.key}" class="rune-type${on}" aria-pressed="${filter === row.key}">${row.name}</button>${cells}`
+    })
+    .join('')
+  return `<div class="rune-satchel" aria-label="Rune Satchel">${head}${body}</div>`
+}
+
+export function runeMatchesFilter(id, filter) {
+  if (!filter) return true
+  return parseRune(id)?.key === filter
 }
 
 export function fuseAllReady(save) {

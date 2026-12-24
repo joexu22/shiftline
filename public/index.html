@@ -1465,6 +1465,30 @@ select {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+.rune-satchel {
+  display: grid;
+  grid-template-columns: minmax(5.8rem, 1.1fr) repeat(3, minmax(3.1rem, 0.8fr));
+  gap: 4px;
+  margin: 8px 0;
+  align-items: center;
+}
+.rune-satchel b {
+  text-align: center;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.rune-satchel button {
+  min-height: 28px;
+  padding: 2px 6px;
+}
+.rune-satchel button.ready {
+  outline: 2px solid #1f7a52;
+  font-weight: 800;
+}
+.rune-satchel button.on {
+  background: #ffe08a;
+  color: #281c3f;
+}
 .shop-upgrade {
   display: block;
   margin: 4px 0;
@@ -2782,7 +2806,7 @@ textarea[data-save-json] {
   border: 1px solid #c9b48a;
 }
 .contrib { display: grid; gap: 8px; margin: 8px 0 0; padding-bottom: 6px; }
-#screen .row.rematch-row { margin-top: 0; padding-top: 28px; }
+#screen .row.rematch-row { margin-top: 0; padding-top: 28px; flex-wrap: wrap; gap: 8px; }
 .pwr-pill { display: inline-block; margin-right: 6px; padding: 1px 5px; font-style: normal; font-size: 11px; border: 1px solid currentColor; }
 .profile-drawer { margin: 8px 0 10px; }
 .profile-card { margin-top: 8px; padding: 8px 10px; border: 1px solid #c9b48a; }
@@ -11848,6 +11872,38 @@ main.retro #tip {
     }
     return fusions;
   }
+  function runeSatchel(save2) {
+    return Object.keys(RUNES).map((key2) => ({
+      key: key2,
+      name: RUNES[key2].name,
+      tiers: RUNE_TIERS.map((tier) => {
+        const id = runeId(key2, tier);
+        const count2 = save2?.runes?.[id] ?? 0;
+        return {
+          id,
+          tier,
+          count: count2,
+          fuseReady: count2 >= 3 && tier !== "radiant"
+        };
+      })
+    }));
+  }
+  function runeSatchelHtml(save2, filter = null) {
+    const rows2 = runeSatchel(save2);
+    const head = `<span></span>${RUNE_TIERS.map((tier) => `<b>${tier[0].toUpperCase()}${tier.slice(1)}</b>`).join("")}`;
+    const body = rows2.map((row) => {
+      const on = filter === row.key ? " on" : "";
+      const cells = row.tiers.map(
+        (cell) => `<button type="button" data-do="runefilter" data-rune-type="${row.key}" class="${cell.fuseReady ? "ready" : ""}${on}" aria-pressed="${filter === row.key}">${cell.count}</button>`
+      ).join("");
+      return `<button type="button" data-do="runefilter" data-rune-type="${row.key}" class="rune-type${on}" aria-pressed="${filter === row.key}">${row.name}</button>${cells}`;
+    }).join("");
+    return `<div class="rune-satchel" aria-label="Rune Satchel">${head}${body}</div>`;
+  }
+  function runeMatchesFilter(id, filter) {
+    if (!filter) return true;
+    return parseRune(id)?.key === filter;
+  }
   function fuseAllReady(save2) {
     let fused = 0;
     let guard = 0;
@@ -11882,6 +11938,53 @@ main.retro #tip {
   }
   function badgeHtml(count2) {
     return count2 > 0 ? `<i class="hud-badge">${count2}</i>` : "";
+  }
+
+  // src/advance.js
+  var TERRACE_KEYS = ["pride", "envy", "wrath", "sloth", "greed", "gluttony", "lust", "warden", "sovereign"];
+  function terraceBoss(key2) {
+    const s2 = stops.findIndex((stop) => stop.key === key2);
+    if (s2 < 0) return null;
+    const n = stops[s2].nodes.findIndex((node2) => node2.type === "boss");
+    if (n < 0) return null;
+    const node = stops[s2].nodes[n];
+    return { s: s2, n, key: key2, name: node.enemy?.name ?? node.title };
+  }
+  function nextUnclearedTerrace(save2) {
+    for (const key2 of TERRACE_KEYS) {
+      const boss2 = terraceBoss(key2);
+      if (!boss2) continue;
+      if (!open(save2, boss2.s, 0)) continue;
+      if (!cleared(save2, boss2.s, boss2.n)) return boss2;
+    }
+    return null;
+  }
+  function victoryAdvance(save2, { playtest = false } = {}) {
+    const next = nextUnclearedTerrace(save2);
+    if (next) {
+      return {
+        kind: "terrace",
+        label: `Next: ${next.name}`,
+        s: next.s,
+        n: next.n,
+        name: next.name
+      };
+    }
+    const depth = save2?.depth ?? 0;
+    const cap = playtest ? 10 : depthCap(save2);
+    if (depth < cap && depth < 10) {
+      return {
+        kind: "depth",
+        label: `Push Depth ${depth + 1}`,
+        depth: depth + 1
+      };
+    }
+    return null;
+  }
+  function victoryAdvanceHtml(save2, opts = {}) {
+    const plan = victoryAdvance(save2, opts);
+    if (!plan) return "";
+    return `<button data-do="quickadvance">${plan.label}</button>`;
   }
 
   // src/hotkeys.js
@@ -18079,6 +18182,7 @@ main.retro #tip {
     let note = "";
     let inspect = null;
     let stashFilter2 = "all";
+    let runeTypeFilter2 = null;
     let stashSort2 = "newest";
     let upgradesOnly2 = false;
     let profileOpen2 = false;
@@ -18164,7 +18268,8 @@ main.retro #tip {
         }).join("");
         return `${people2()}<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} salvage shards \xB7 ${save2.setTokens ?? 0} set tokens. Compare against ${names3[who]}\u2019s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}<button data-do="salvagedown" data-k="salvage-down" ${salvageDowngradePlan(save2, fighter2).count ? "" : "disabled"}>${salvageDowngradeLabel(salvageDowngradePlan(save2, fighter2))}</button></div>
-        <p class="fine">${Object.entries(save2.runes ?? {}).map(([id, n]) => `${runeName(id)} \xD7${n}`).join(" \xB7 ") || "No loose Runes."} ${Object.entries(save2.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join("")}${fuseReadyCount(save2) ? `<button data-do="fuseall" data-k="fuse-all">Fuse All Ready \xB7 ${fuseReadyCount(save2)}</button>` : ""} <button data-do="autosocket" data-k="auto-socket">${autoSocketPreview(save2, who)}</button></p>
+        ${runeSatchelHtml(save2, runeTypeFilter2)}
+        <p class="fine">${Object.entries(save2.runes ?? {}).filter(([id]) => runeMatchesFilter(id, runeTypeFilter2)).map(([id, n]) => `${runeName(id)} \xD7${n}`).join(" \xB7 ") || "No loose Runes."} ${Object.entries(save2.runes ?? {}).filter(([id, n]) => n >= 3 && runeMatchesFilter(id, runeTypeFilter2)).map(([id]) => `<button data-do="fuse" data-rune="${id}" data-k="fuse-${id}">Fuse 3 ${runeName(id)}</button>`).join("")}${fuseReadyCount(save2) ? `<button data-do="fuseall" data-k="fuse-all">Fuse All Ready \xB7 ${fuseReadyCount(save2)}</button>` : ""} <button data-do="autosocket" data-k="auto-socket">${autoSocketPreview(save2, who)}</button></p>
         <h3>Auto-salvage</h3>
         <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
         <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -18193,7 +18298,7 @@ main.retro #tip {
                   ${(item.temper | 0) >= 5 ? Object.entries(IMPRINTS).map(([key2, imprint]) => `<button data-do="imprint" data-item="${item.id}" data-imprint="${key2}" data-k="imprint-${item.id}-${key2}">${item.imprint === key2 ? "Imprinted " : "Imprint "}${imprint.name} \xB7 ${imprintCost().coins}c + ${imprintCost().shards}s</button>`).join("") : ""}
                   ${item.set ? Object.keys(SLOTS).filter((slot2) => slot2 !== item.slot).map((slot2) => `<button data-do="convert" data-item="${item.id}" data-slot="${slot2}" data-k="convert-${item.id}-${slot2}" ${convertible ? "" : "disabled"}>To ${SLOTS[slot2]} \xB7 ${(save2.setTokens ?? 0) >= 1 ? "1 token" : convert.coins + "c +" + convert.shards + "s"}${convertible ? "" : " \xB7 needs spare or token"}</button>`).join("") : ""}
                   <button data-do="salvage" data-item="${item.id}" data-k="salvage-${item.id}" ${item.locked || worn ? "disabled" : ""}>Salvage</button>
-                  ${socketCount(item) ? (item.runes ?? []).map((rune, slot2) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot2}" data-k="pull-${item.id}-${slot2}">Unsocket ${runeName(rune)}</button>` : Object.keys(save2.runes ?? {}).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot2}" data-rune="${id}" data-k="set-${item.id}-${slot2}-${id}">Socket ${runeName(id)}</button>`).join("")).join("") : ""}
+                  ${socketCount(item) ? (item.runes ?? []).map((rune, slot2) => rune ? `<button data-do="pullrune" data-item="${item.id}" data-slot="${slot2}" data-k="pull-${item.id}-${slot2}">Unsocket ${runeName(rune)}</button>` : Object.keys(save2.runes ?? {}).filter((id) => runeMatchesFilter(id, runeTypeFilter2)).map((id) => `<button data-do="setrune" data-item="${item.id}" data-slot="${slot2}" data-rune="${id}" data-k="set-${item.id}-${slot2}-${id}">Socket ${runeName(id)}</button>`).join("")).join("") : ""}
                 </div></div>`;
         }).join("") || '<p class="fine">No rolled gear yet. Repeat a fight, raise Depth on the Sheet, and loot will start to drop.</p>'}`;
       },
@@ -18628,6 +18733,10 @@ main.retro #tip {
           ctx2.changed();
           return n ? "effect" : false;
         },
+        runefilter: (b2) => {
+          const key2 = b2.dataset.runeType;
+          runeTypeFilter2 = runeTypeFilter2 === key2 ? null : key2;
+        },
         autosocket: () => {
           const n = autoSocketBest(save2, who);
           ctx2.changed();
@@ -18936,10 +19045,10 @@ main.retro #tip {
     if (save2?.climbAt || save2?.map || save2?.v === 2) return asClimb(save2);
     return save2;
   }
-  var TERRACE_KEYS = ["pride", "envy", "wrath", "sloth", "greed", "gluttony", "lust"];
+  var TERRACE_KEYS2 = ["pride", "envy", "wrath", "sloth", "greed", "gluttony", "lust"];
   function campaignProgress(save2 = {}) {
     const climb = climbView(save2);
-    const terraces = TERRACE_KEYS.filter((key2) => {
+    const terraces = TERRACE_KEYS2.filter((key2) => {
       const s2 = stops.findIndex((stop) => stop.key === key2);
       if (s2 < 0) return false;
       if (!climb?.done && !Array.isArray(climb?.at)) return false;
@@ -18950,11 +19059,11 @@ main.retro #tip {
     const mythics = mythicCount(save2);
     return {
       terraces,
-      terraceTotal: TERRACE_KEYS.length,
+      terraceTotal: TERRACE_KEYS2.length,
       depth,
       mythics: mythics.have,
       mythicTotal: mythics.need,
-      label: `Terraces ${terraces}/${TERRACE_KEYS.length} \xB7 Best Depth ${depth} \xB7 Mythics ${mythics.have}/${mythics.need}`
+      label: `Terraces ${terraces}/${TERRACE_KEYS2.length} \xB7 Best Depth ${depth} \xB7 Mythics ${mythics.have}/${mythics.need}`
     };
   }
   function campaignProgressHtml(save2) {
@@ -20204,6 +20313,7 @@ main.retro #tip {
   var dummySurge = false;
   var dummyReport = null;
   var stashFilter = "all";
+  var runeTypeFilter = null;
   var stashSort = "newest";
   var upgradesOnly = false;
   var profileOpen = false;
@@ -21061,9 +21171,10 @@ main.retro #tip {
       back
     );
   }
-  function rematchRow() {
+  function rematchRow({ victory = false } = {}) {
     if (!lastFight) return "";
-    return `<div class="row rematch-row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button></div>`;
+    const advance2 = victory ? victoryAdvanceHtml(save, { playtest: isPlaytest() }) : "";
+    return `<div class="row rematch-row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button>${advance2}</div>`;
   }
   function defeat(back) {
     show(
@@ -21270,6 +21381,11 @@ main.retro #tip {
         fuseall: () => {
           const next = structuredClone(save);
           if (fuseAllReady(next)) store(next);
+          party2(back, id);
+        },
+        runefilter: (el) => {
+          const key2 = el.dataset.runeType;
+          runeTypeFilter = runeTypeFilter === key2 ? null : key2;
           party2(back, id);
         },
         imprint: (el) => {
@@ -21503,12 +21619,12 @@ main.retro #tip {
     const slots2 = socketCount(item);
     if (!slots2) return "";
     const runes = item.runes ?? Array.from({ length: slots2 }, () => null);
-    const bag = Object.entries(save2.runes ?? {}).filter(([, n]) => n > 0);
+    const bag = Object.entries(save2.runes ?? {}).filter(([id, n]) => n > 0 && runeMatchesFilter(id, runeTypeFilter));
     return `<div class="fine">Runes ${runes.map((id, slot) => id ? `<button data-do="unsocket" data-item="${item.id}" data-slot="${slot}">Unsocket ${runeName(id)}</button>` : `<span>Empty ${slot + 1}</span> ${bag.map(([rune]) => `<button data-do="socket" data-item="${item.id}" data-slot="${slot}" data-rune="${rune}">Socket ${runeName(rune)}</button>`).join("")}`).join(" \xB7 ")}</div>`;
   }
   function fuseHtml(save2) {
     const ready2 = fuseReadyCount(save2);
-    const each = Object.entries(save2.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}">Fuse 3 ${runeName(id)}</button>`).join("");
+    const each = Object.entries(save2.runes ?? {}).filter(([id, n]) => n >= 3 && runeMatchesFilter(id, runeTypeFilter)).map(([id]) => `<button data-do="fuse" data-rune="${id}">Fuse 3 ${runeName(id)}</button>`).join("");
     return `${each}${ready2 ? `<button data-do="fuseall">Fuse All Ready \xB7 ${ready2}</button>` : ""}`;
   }
   function guidePanel(back) {
@@ -21623,7 +21739,8 @@ main.retro #tip {
     <h3>Forge</h3>
     ${stashControls(stashFilter, stashSort, upgradesOnly)}
     <div class="choices">${bulk}<button data-do="salvagedown" ${salvageDowngradePlan(save, fighter).count ? "" : "disabled"}>${salvageDowngradeLabel(salvageDowngradePlan(save, fighter))}</button></div>
-    <p class="fine">${Object.entries(save.runes ?? {}).map(([id2, n]) => `${runeName(id2)} \xD7${n}`).join(" \xB7 ") || "No loose Runes."} ${fuseHtml(save)} <button data-do="autosocket">${autoSocketPreview(save, id)}</button></p>
+    ${runeSatchelHtml(save, runeTypeFilter)}
+    <p class="fine">${Object.entries(save.runes ?? {}).filter(([id2]) => runeMatchesFilter(id2, runeTypeFilter)).map(([id2, n]) => `${runeName(id2)} \xD7${n}`).join(" \xB7 ") || "No loose Runes."} ${fuseHtml(save)} <button data-do="autosocket">${autoSocketPreview(save, id)}</button></p>
     <h3>Auto-salvage</h3>
     <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
     <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -21649,13 +21766,20 @@ main.retro #tip {
     ${haul ? `<p class="fine">+${haul.coins} coins${haul.shardBonus ? ` \xB7 +${haul.shardBonus} grade shards` : ""}${haul.rune ? ` \xB7 ${runeName(haul.rune)}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ""}
     ${gradeHtml(haul?.grade)}
     ${breakdownHtml(save.runs?.[0])}
-    ${rematchRow()}
+    ${rematchRow({ victory: true })}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
       {
         next: done,
         party: () => party2(() => spoils2(gains, opened, done, haul)),
         again: () => lastFight && fight3(lastFight.s, lastFight.n, lastFight.ids),
         adjust: () => lastFight && party2(() => fight3(lastFight.s, lastFight.n, lastFight.ids), lastFight.ids?.[0]),
+        quickadvance: () => {
+          const plan = victoryAdvance(save, { playtest: isPlaytest() });
+          if (!plan) return;
+          if (plan.kind === "terrace") return enter(plan.s, plan.n);
+          store(setDepth(save, plan.depth, { force: isPlaytest() }));
+          if (lastFight) fight3(lastFight.s, lastFight.n, lastFight.ids);
+        },
         victoryequip: (el) => {
           const item = save.loot.find((piece) => piece.id === el.dataset.item);
           if (item && el.dataset.who) store(wearLoot(save, el.dataset.who, item.slot, item.id));

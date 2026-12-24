@@ -77,7 +77,8 @@ import { templateDeck } from './paradigm.js'
 import { addRune, autoSocketBest, autoSocketPreview, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
 import { levelUpStripHtml } from './levelup.js'
 import { clearHunt, huntMatch, huntTarget, huntingPillHtml, lockHuntDrop, pinHunt } from './hunt.js'
-import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from './forge.js'
+import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, runeMatchesFilter, runeSatchelHtml, temperPlan } from './forge.js'
+import { victoryAdvance, victoryAdvanceHtml } from './advance.js'
 import { applyTrialMod, cleanSeed, noteTrial, noteTrialClear, randomSeed, rollTrial, trialLogHtml, trialScore } from './trial.js'
 import { typingInField } from './hotkeys.js'
 import { IMPRINTS, imprintCost } from './loot.js'
@@ -153,6 +154,7 @@ let dummyProfile = 'standard'
 let dummySurge = false
 let dummyReport = null
 let stashFilter = 'all'
+let runeTypeFilter = null
 let stashSort = 'newest'
 let upgradesOnly = false
 let profileOpen = false
@@ -1035,9 +1037,10 @@ function relics(back) {
     back,
   )
 }
-function rematchRow() {
+function rematchRow({ victory = false } = {}) {
   if (!lastFight) return ''
-  return `<div class="row rematch-row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button></div>`
+  const advance = victory ? victoryAdvanceHtml(save, { playtest: isPlaytest() }) : ''
+  return `<div class="row rematch-row"><button data-do="again">Fight Again</button><button data-do="adjust">Adjust Build</button>${advance}</div>`
 }
 function defeat(back) {
   show(
@@ -1254,6 +1257,11 @@ function party(back, id = met(save)[0]) {
       fuseall: () => {
         const next = structuredClone(save)
         if (fuseAllReady(next)) store(next)
+        party(back, id)
+      },
+      runefilter: (el) => {
+        const key = el.dataset.runeType
+        runeTypeFilter = runeTypeFilter === key ? null : key
         party(back, id)
       },
       imprint: (el) => {
@@ -1484,12 +1492,12 @@ function runeForgeHtml(save, item) {
   const slots = socketCount(item)
   if (!slots) return ''
   const runes = item.runes ?? Array.from({ length: slots }, () => null)
-  const bag = Object.entries(save.runes ?? {}).filter(([, n]) => n > 0)
+  const bag = Object.entries(save.runes ?? {}).filter(([id, n]) => n > 0 && runeMatchesFilter(id, runeTypeFilter))
   return `<div class="fine">Runes ${runes.map((id, slot) => id ? `<button data-do="unsocket" data-item="${item.id}" data-slot="${slot}">Unsocket ${runeName(id)}</button>` : `<span>Empty ${slot + 1}</span> ${bag.map(([rune]) => `<button data-do="socket" data-item="${item.id}" data-slot="${slot}" data-rune="${rune}">Socket ${runeName(rune)}</button>`).join('')}`).join(' · ')}</div>`
 }
 function fuseHtml(save) {
   const ready = fuseReadyCount(save)
-  const each = Object.entries(save.runes ?? {}).filter(([, n]) => n >= 3).map(([id]) => `<button data-do="fuse" data-rune="${id}">Fuse 3 ${runeName(id)}</button>`).join('')
+  const each = Object.entries(save.runes ?? {}).filter(([id, n]) => n >= 3 && runeMatchesFilter(id, runeTypeFilter)).map(([id]) => `<button data-do="fuse" data-rune="${id}">Fuse 3 ${runeName(id)}</button>`).join('')
   return `${each}${ready ? `<button data-do="fuseall">Fuse All Ready · ${ready}</button>` : ''}`
 }
 function guidePanel(back) {
@@ -1610,7 +1618,8 @@ function climbBuild(id) {
     <h3>Forge</h3>
     ${stashControls(stashFilter, stashSort, upgradesOnly)}
     <div class="choices">${bulk}<button data-do="salvagedown" ${salvageDowngradePlan(save, fighter).count ? '' : 'disabled'}>${salvageDowngradeLabel(salvageDowngradePlan(save, fighter))}</button></div>
-    <p class="fine">${Object.entries(save.runes ?? {}).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${fuseHtml(save)} <button data-do="autosocket">${autoSocketPreview(save, id)}</button></p>
+    ${runeSatchelHtml(save, runeTypeFilter)}
+    <p class="fine">${Object.entries(save.runes ?? {}).filter(([id]) => runeMatchesFilter(id, runeTypeFilter)).map(([id, n]) => `${runeName(id)} ×${n}`).join(' · ') || 'No loose Runes.'} ${fuseHtml(save)} <button data-do="autosocket">${autoSocketPreview(save, id)}</button></p>
     <h3>Auto-salvage</h3>
     <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
     <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
@@ -1640,11 +1649,18 @@ function spoils(gains, opened, done, haul = null) {
     ${haul ? `<p class="fine">+${haul.coins} coins${haul.shardBonus ? ` · +${haul.shardBonus} grade shards` : ''}${haul.rune ? ` · ${runeName(haul.rune)}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>${lootCardHtml(save, haul.loot, fighter, (who) => cast[who].name)}` : ''}
     ${gradeHtml(haul?.grade)}
     ${breakdownHtml(save.runs?.[0])}
-    ${rematchRow()}
+    ${rematchRow({ victory: true })}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
     { next: done, party: () => party(() => spoils(gains, opened, done, haul)),
       again: () => lastFight && fight(lastFight.s, lastFight.n, lastFight.ids),
       adjust: () => lastFight && party(() => fight(lastFight.s, lastFight.n, lastFight.ids), lastFight.ids?.[0]),
+      quickadvance: () => {
+        const plan = victoryAdvance(save, { playtest: isPlaytest() })
+        if (!plan) return
+        if (plan.kind === 'terrace') return enter(plan.s, plan.n)
+        store(setDepth(save, plan.depth, { force: isPlaytest() }))
+        if (lastFight) fight(lastFight.s, lastFight.n, lastFight.ids)
+      },
       victoryequip: (el) => {
         const item = save.loot.find((piece) => piece.id === el.dataset.item)
         if (item && el.dataset.who) store(wearLoot(save, el.dataset.who, item.slot, item.id))

@@ -84,6 +84,8 @@ import { saveSummary } from './summary.js'
 import { gradeHtml, shardBonus, tacticalGrade } from './grade.js'
 import { synergyChipsHtml } from './synergy.js'
 import { filterJumps, jumpHtml } from './jump.js'
+import { allocateSpecs, specPresetHtml } from './specpreset.js'
+import { loadoutDelta, loadoutDeltaHtml } from './loadoutdelta.js'
 import { noteSession, resetSession, sessionHtml } from './session.js'
 import { lootCardHtml } from './quickloot.js'
 import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from './shop.js'
@@ -780,6 +782,7 @@ function gauntletFight() {
       const unlocked = noteMastery(next, { win: true, depth: gauntletRun.depth, staggers: state.stats?.staggers ?? 0, boss: true, ids: save.party })
       if (unlocked.length) masteryBanner = masteryToast(unlocked)
       store(next)
+      play(grade.grade === 'S' ? 'sgrade' : 'victory')
       gauntletWave(reward, drop, last)
     },
   })
@@ -1047,6 +1050,12 @@ function party(back, id = met(save)[0]) {
       },
       respec: () => {
         store(resetSpecs(save, id))
+        party(back, id)
+      },
+      specpreset: (el) => {
+        const next = structuredClone(save)
+        next.specs = { ...(next.specs ?? {}), [id]: allocateSpecs(id, fighter(save, id).level, save.ascend?.[id] ?? 0, el.dataset.preset) }
+        store(next)
         party(back, id)
       },
       wearloot: (el) => {
@@ -1383,7 +1392,9 @@ function climbBuild(id) {
   }).join('')
   const loadouts = Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
     const pack = save.loadouts?.[id]?.[i]
+    const delta = pack ? loadoutDeltaHtml(loadoutDelta(save, id, i, fighter, { level: fighter(save, id).level, stacks: save.ascend?.[id] ?? 0, people: order })) : ''
     return `<div class="loot-slot"><b>${pack ? esc(pack.name) : 'Empty slot ' + (i + 1)}</b>
+      ${delta}
       <button data-do="saveloadout" data-slot="${i}">Save</button>
       ${pack ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ''}</div>`
   }).join('')
@@ -1426,6 +1437,7 @@ function climbBuild(id) {
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <h3>Specs · ${left} of ${specCap(save, id)} left · ${tree.virtue} / ${tree.sin}</h3>
+    ${specPresetHtml()}
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
     <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
@@ -1495,7 +1507,7 @@ function spoils(gains, opened, done, haul = null) {
     },
     done,
   )
-  play('victory')
+  play(haul?.grade?.grade === 'S' ? 'sgrade' : 'victory')
 }
 function enter(s, n) {
   const node = stops[s].nodes[n]

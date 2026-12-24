@@ -2740,6 +2740,19 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
+.spec-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+}
+.spec-presets button {
+  margin: 0 4px 4px 0;
+}
+.loadout-delta {
+  display: block;
+  font-size: 11px;
+}
 .synergy-chips {
   display: flex;
   flex-wrap: wrap;
@@ -10573,6 +10586,7 @@ main.retro #tip {
     into: () => (hiss(1600, 0.5, 0.25), run([196, 247, 294, 370, 440, 554], 0.05, 0.12, 0.08, "square")),
     bell: () => [220, 331, 442, 663, 887].forEach((f, i) => tone(f, f * 0.995, 3.2 - i * 0.4, 0.12 / (i + 1), "sine")),
     victory: () => run([523, 523, 523, 698, 880, 1047], 0.12, 0.34, 0.09, "square"),
+    sgrade: () => (run([659, 784, 988, 1319], 0.07, 0.22, 0.08, "triangle"), run([1319, 1568, 1976], 0.09, 0.4, 0.07, "sine")),
     defeat: () => run([392, 349, 311, 233], 0.2, 0.42, 0.09, "triangle")
   };
   function play(name, gap = 0.045) {
@@ -11263,6 +11277,75 @@ main.retro #tip {
     <div class="jump-list">${rows2.length ? rows2.map((row, i) => `<button type="button" data-jump="${row.id}" class="${i === at2 ? "on" : ""}">${row.label}</button>`).join("") : '<p class="fine">No screens match.</p>'}</div>
     <p class="fine">Ctrl+K or Cmd+K \xB7 arrows and Enter \xB7 Esc closes</p>
   </div>`;
+  }
+
+  // src/specpreset.js
+  var branchNodes = (id, branch) => (TREES[id]?.nodes ?? []).filter((node) => node.branch === branch);
+  function fill(id, taken, level, stacks, nodes) {
+    let next = taken;
+    let moved = true;
+    while (moved) {
+      moved = false;
+      for (const node of nodes) {
+        if (!canTake(id, node.id, next, level, stacks)) continue;
+        next = takeNode(id, node.id, next, level, stacks);
+        moved = true;
+        break;
+      }
+    }
+    return next;
+  }
+  function allocateSpecs(id, level, stacks = 0, mode2 = "reset") {
+    if (!TREES[id] || mode2 === "reset") return [];
+    const virtue = branchNodes(id, "virtue");
+    const sin = branchNodes(id, "sin");
+    const feats = branchNodes(id, "feat");
+    if (mode2 === "virtue") return fill(id, fill(id, [], level, stacks, virtue), level, stacks, feats);
+    if (mode2 === "sin") return fill(id, fill(id, [], level, stacks, sin), level, stacks, feats);
+    const hybrid = [];
+    const span = Math.max(virtue.length, sin.length);
+    for (let i = 0; i < span; i++) {
+      if (virtue[i]) hybrid.push(virtue[i]);
+      if (sin[i]) hybrid.push(sin[i]);
+    }
+    return fill(id, fill(id, [], level, stacks, hybrid), level, stacks, feats);
+  }
+  function specPresetHtml() {
+    return `<div class="spec-presets">
+    <button type="button" data-do="specpreset" data-preset="virtue">Auto: Virtue</button>
+    <button type="button" data-do="specpreset" data-preset="sin">Auto: Sin</button>
+    <button type="button" data-do="specpreset" data-preset="hybrid">Auto: Hybrid</button>
+    <button type="button" data-do="specpreset" data-preset="reset">Reset</button>
+  </div>`;
+  }
+
+  // src/loadoutdelta.js
+  var critOf = (sheet2) => Math.round((0.05 + Math.max(0, (sheet2.fit.RAV ?? 1) - 1) * 0.4 + Math.max(0, sheet2.chain - 1) * 0.15) * 100);
+  var signed = (n, digits = 0) => {
+    const value = digits ? n.toFixed(digits) : String(Math.round(n));
+    return (n > 0 ? "+" : "") + value;
+  };
+  function loadoutDelta(save2, id, index, fighterOf, { level = 1, stacks = 0, people: people2 = [] } = {}) {
+    const pack2 = save2.loadouts?.[id]?.[index];
+    if (!pack2) return null;
+    const before2 = sheetOf(fighterOf(save2, id));
+    const next = structuredClone(save2);
+    applyLoadout(next, id, pack2, { level, stacks, people: people2 });
+    const after2 = sheetOf(fighterOf(next, id));
+    return {
+      atk: after2.atk - before2.atk,
+      hp: after2.hp - before2.hp,
+      speed: after2.chargePerSec - before2.chargePerSec,
+      crit: critOf(after2) - critOf(before2),
+      setsBefore: before2.sets ?? [],
+      setsAfter: after2.sets ?? []
+    };
+  }
+  function loadoutDeltaHtml(delta) {
+    if (!delta) return "";
+    const sets = delta.setsAfter.join(", ") || "no set bonus";
+    const changed = delta.setsBefore.join("|") !== delta.setsAfter.join("|");
+    return `<span class="loadout-delta">ATK ${signed(delta.atk, 2)} \xB7 HP ${signed(delta.hp)} \xB7 Speed ${signed(delta.speed, 2)} \xB7 Crit ${signed(delta.crit)} \xB7 ${changed ? "Sets " : ""}${sets}</span>`;
   }
 
   // src/session.js
@@ -14138,7 +14221,7 @@ main.retro #tip {
   var timer = (n) => [Math.floor(n / 60), Math.floor(n % 60)].map((v) => String(v).padStart(2, "0")).join(":");
   var count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
   var num = (n) => n.toLocaleString("en-US");
-  var fill = (el, r) => {
+  var fill2 = (el, r) => {
     el.style.width = Math.max(0, Math.min(100, r * 100)) + "%";
   };
   var draw = arena($("arena"));
@@ -14481,8 +14564,8 @@ main.retro #tip {
     const percent = Math.ceil(f.hp / e.max * 100);
     $("hp").textContent = (e.level ? "Lv " + e.level + " \xB7 " : "HP ") + num(f.hp) + " / " + num(e.max) + (e.level ? "" : " \xB7 " + percent + "%");
     $("bossGauge").setAttribute("aria-valuenow", f.hp);
-    fill($("trail"), f.hp / e.max);
-    fill($("health"), f.hp / e.max);
+    fill2($("trail"), f.hp / e.max);
+    fill2($("health"), f.hp / e.max);
     const remaining = f.stagger || f.stability;
     const limit = f.stagger ? e.stagger : rules.stabilityCap;
     const critical = remaining > 0 && remaining <= 2;
@@ -14498,12 +14581,12 @@ main.retro #tip {
       "aria-label",
       f.stagger ? "Seconds of stagger left" : "Seconds until chain resets"
     );
-    fill($("hold"), remaining / limit);
+    fill2($("hold"), remaining / limit);
     $("staggerBar").hidden = !f.stagger;
     $("staggerRead").hidden = !f.stagger;
     if (f.stagger) {
       const window2 = Math.max(0.05, (e.stagger ?? 9) + (s.staggerBonus ?? 0));
-      fill($("staggerFill"), f.stagger / window2);
+      fill2($("staggerFill"), f.stagger / window2);
       $("staggerBar").setAttribute("aria-valuenow", f.stagger);
       $("staggerBar").setAttribute("aria-valuemax", window2);
       $("staggerRead").textContent = f.stagger.toFixed(1) + "s \xB7 " + (f.chain / 100).toFixed(2) + "\xD7";
@@ -14513,14 +14596,14 @@ main.retro #tip {
     $("surgePct").textContent = Math.round(surge) + "%";
     $("surgeLean").textContent = lean === "sin" ? "Sin" : "Virtue";
     $("surgeMeter").setAttribute("aria-valuenow", Math.round(surge));
-    fill($("surgeFill"), surge / (s.surgeMax ?? 100));
+    fill2($("surgeFill"), surge / (s.surgeMax ?? 100));
     $("surge").disabled = !surgeReady(s) || mode === "lesson" || !!s.result;
     $("surge").classList.toggle("ready", surgeReady(s) && !s.result);
     $("surge").innerHTML = (lean === "sin" ? "Sin Break" : "Virtue Surge") + " <kbd>G</kbd>";
     $("chainLabel").textContent = f.stagger ? "STAGGER" : "Chain";
     $("stability").textContent = f.stagger ? f.stagger.toFixed(1) + "s left" : f.stability ? (critical ? "Drop in " : "Hold ") + (Math.ceil(f.stability * 10) / 10).toFixed(1) + "s" : "Hold 0.0s";
     $("chain").textContent = f.chain + "%" + (f.stagger ? "" : " / " + e.threshold + "%");
-    fill($("progress"), f.stagger ? 1 : (f.chain - 100) / (e.threshold - 100));
+    fill2($("progress"), f.stagger ? 1 : (f.chain - 100) / (e.threshold - 100));
     const cast2 = $("cast");
     const formation = s.deck[s.active];
     const nameplate = $("activeName");
@@ -14532,7 +14615,7 @@ main.retro #tip {
     cast2.className = f.stagger ? "stagger" : f.move.danger ? "danger" : "";
     const aim = f.move.all && s.sentry === null ? "All" : targets(s)[0]?.name;
     cast2.firstElementChild.textContent = (f.stagger ? "Frozen \xB7 " : f.move.kind === "magic" ? "Magic \xB7 " : "Physical \xB7 ") + f.move.name + " \u2192 " + aim + "  \xB7  " + castTime(s).toFixed(1) + "s";
-    fill(cast2.lastElementChild, f.stagger ? f.stagger / e.stagger : 1 - f.cast / f.move.time);
+    fill2(cast2.lastElementChild, f.stagger ? f.stagger / e.stagger : 1 - f.cast / f.move.time);
     const shield = $("sentry"), opt = sentryOption(s), armed = s.sentry !== null;
     shield.hidden = !running || !f.move.danger || f.stagger && !armed;
     shield.disabled = !opt?.ready;
@@ -14572,8 +14655,8 @@ main.retro #tip {
       u.el.style.opacity = p.hp ? 1 : 0.52;
       u.hp.innerHTML = num(Math.round(p.hp)) + "<small> / " + num(p.max) + "</small>";
       u.bars[0].style.background = hp < 0.35 ? "#ff7069" : "";
-      fill(u.bars[0], hp);
-      for (let j = 1; j <= p.slots; j++) fill(u.bars[j], p.atb - j + 1);
+      fill2(u.bars[0], hp);
+      for (let j = 1; j <= p.slots; j++) fill2(u.bars[j], p.atb - j + 1);
     });
   }
   function describe(e) {
@@ -16952,7 +17035,9 @@ main.retro #tip {
   var buildNote = "";
   var loadoutHtml = (save2, who) => `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` + Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
     const pack2 = save2.loadouts?.[who]?.[i];
+    const delta = pack2 ? loadoutDeltaHtml(loadoutDelta(save2, who, i, fighter2, { level: levelIn(save2, who), stacks: save2.ascend?.[who] ?? 0, people: save2.met ?? save2.party })) : "";
     return `<div class="row loadout"><b>${pack2 ? esc2(pack2.name) : "Empty slot " + (i + 1)}</b>
+      ${delta}
       <button data-do="saveloadout" data-slot="${i}" data-k="save-loadout-${i}">Save</button>
       ${pack2 ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
       <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ""}</div>`;
@@ -17070,6 +17155,7 @@ main.retro #tip {
         }).join("");
         const carried2 = carried(save2, who);
         return `${people2()}<p class="lead">${names3[who]} \xB7 ${tree2.virtue} against ${tree2.sin}. ${left} of ${specCap2(save2, who)} points left. Respec is free.</p>
+        ${specPresetHtml()}
         <div class="split"><section>${branch("virtue", tree2.virtue)}${branch("feat", "Cross-role feats")}</section>
         <section>${branch("sin", tree2.sin)}
           <h3>Ember keystone</h3>
@@ -17328,6 +17414,11 @@ main.retro #tip {
         },
         respec: () => {
           resetSpecs2(save2, who);
+          ctx2.changed();
+          return "effect";
+        },
+        specpreset: (b2) => {
+          save2.specs[who] = allocateSpecs(who, levelIn(save2, who), save2.ascend?.[who] ?? 0, b2.dataset.preset);
           ctx2.changed();
           return "effect";
         },
@@ -19506,6 +19597,7 @@ main.retro #tip {
         const unlocked = noteMastery(next, { win: true, depth: gauntletRun.depth, staggers: state.stats?.staggers ?? 0, boss: true, ids: save.party });
         if (unlocked.length) masteryBanner2 = masteryToast(unlocked);
         store(next);
+        play(grade.grade === "S" ? "sgrade" : "victory");
         gauntletWave(reward, drop, last3);
       }
     });
@@ -19766,6 +19858,12 @@ main.retro #tip {
         },
         respec: () => {
           store(resetSpecs(save, id));
+          party2(back, id);
+        },
+        specpreset: (el) => {
+          const next = structuredClone(save);
+          next.specs = { ...next.specs ?? {}, [id]: allocateSpecs(id, fighter(save, id).level, save.ascend?.[id] ?? 0, el.dataset.preset) };
+          store(next);
           party2(back, id);
         },
         wearloot: (el) => {
@@ -20096,7 +20194,9 @@ main.retro #tip {
     }).join("");
     const loadouts = Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
       const pack2 = save.loadouts?.[id]?.[i];
+      const delta = pack2 ? loadoutDeltaHtml(loadoutDelta(save, id, i, fighter, { level: fighter(save, id).level, stacks: save.ascend?.[id] ?? 0, people: order })) : "";
       return `<div class="loot-slot"><b>${pack2 ? esc3(pack2.name) : "Empty slot " + (i + 1)}</b>
+      ${delta}
       <button data-do="saveloadout" data-slot="${i}">Save</button>
       ${pack2 ? `<button data-do="loadloadout" data-slot="${i}">Load</button><button data-do="nameloadout" data-slot="${i}">Rename</button>` : ""}</div>`;
     }).join("");
@@ -20139,6 +20239,7 @@ main.retro #tip {
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <h3>Specs \xB7 ${left} of ${specCap(save, id)} left \xB7 ${tree2.virtue} / ${tree2.sin}</h3>
+    ${specPresetHtml()}
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
     <h3>Rolled gear</h3>${stashControls(stashFilter, stashSort)}${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
@@ -20206,7 +20307,7 @@ main.retro #tip {
       },
       done
     );
-    play("victory");
+    play(haul?.grade?.grade === "S" ? "sgrade" : "victory");
   }
   function enter(s2, n) {
     const node = stops[s2].nodes[n];

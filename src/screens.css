@@ -1231,6 +1231,19 @@ textarea[data-save-json] {
   padding: 8px 10px;
   border: 1px solid #c9b48a;
 }
+.spec-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+}
+.spec-presets button {
+  margin: 0 4px 4px 0;
+}
+.loadout-delta {
+  display: block;
+  font-size: 11px;
+}
 .synergy-chips {
   display: flex;
   flex-wrap: wrap;

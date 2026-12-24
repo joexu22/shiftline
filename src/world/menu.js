@@ -37,6 +37,8 @@ import { settings, keep, allowSalvage } from '../settings.js'
 import { ascensionForecast, ascensionForecastHtml } from '../forecast.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 import { synergyChipsHtml } from '../synergy.js'
+import { allocateSpecs, specPresetHtml } from '../specpreset.js'
+import { loadoutDelta, loadoutDeltaHtml } from '../loadoutdelta.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
 const part = (xp, level) => (level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level)))
@@ -83,7 +85,9 @@ const loadoutHtml = (save, who) =>
   `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` +
   Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
     const pack = save.loadouts?.[who]?.[i]
+    const delta = pack ? loadoutDeltaHtml(loadoutDelta(save, who, i, S.fighter, { level: S.levelIn(save, who), stacks: save.ascend?.[who] ?? 0, people: save.met ?? save.party })) : ''
     return `<div class="row loadout"><b>${pack ? esc(pack.name) : 'Empty slot ' + (i + 1)}</b>
+      ${delta}
       <button data-do="saveloadout" data-slot="${i}" data-k="save-loadout-${i}">Save</button>
       ${pack ? `<button data-do="loadloadout" data-slot="${i}" data-k="load-loadout-${i}">Load</button>
       <button data-do="nameloadout" data-slot="${i}" data-k="name-loadout-${i}">Rename</button>` : ''}</div>`
@@ -228,6 +232,7 @@ export function menu(el, ctx) {
           .join('')
       const carried = S.carried(save, who)
       return `${people()}<p class="lead">${names[who]} · ${tree.virtue} against ${tree.sin}. ${left} of ${S.specCap(save, who)} points left. Respec is free.</p>
+        ${specPresetHtml()}
         <div class="split"><section>${branch('virtue', tree.virtue)}${branch('feat', 'Cross-role feats')}</section>
         <section>${branch('sin', tree.sin)}
           <h3>Ember keystone</h3>
@@ -504,6 +509,11 @@ export function menu(el, ctx) {
       },
       respec: () => {
         S.resetSpecs(save, who)
+        ctx.changed()
+        return 'effect'
+      },
+      specpreset: (b) => {
+        save.specs[who] = allocateSpecs(who, S.levelIn(save, who), save.ascend?.[who] ?? 0, b.dataset.preset)
         ctx.changed()
         return 'effect'
       },

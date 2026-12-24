@@ -97,6 +97,10 @@ For a future release, increment the version in patch.json, rebuild, run tests an
 
 Each of the seven has three acted scenes: the fall before their terrace, the shade before its boss, and the return after it. The script is in src/tales.js and the player is src/novel.js. The story is still a draft: set `ACTED` to false in src/app.js to go back to the original prose prologues. Only Virgil's lines in the opening are voiced. `npm run voice` records every line and bills the signed-in Google Cloud account, so leave it until the script is settled.
 
+## Build systems (prototype)
+
+The 2026-12-24 direction is in `design/BUILD-SYSTEMS.md`. Spec trees live in `src/specs.js`, rolled loot and the forge in `src/loot.js`, and the computed sheet in `src/build.js`. `src/combat.js` stays deterministic and only reads optional roster fields. Depth 0, empty specs and empty loot slots leave the original fights unchanged. Journey menus add Specs, Forge and Sheet. The climb party page and the prepare screen expose the same ladder.
+
 ## Levels and slots
 
 Curves and perks are in src/growth.js. Each fight has a level, and foes grow on the same curves as fighters. Those who fight earn full experience, others who have been met earn 70%, and a repeated fight pays half. As in Final Fantasy XIII, people begin with two ATB slots, gain a third when shifting opens (the third gate lesson), and a fourth by climbing their own terrace.

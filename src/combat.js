@@ -36,13 +36,14 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
   const custom = options.roster != null
   if (custom ? !rosterDeck(formations, roster) : !validDeck(formations))
     throw new Error('Invalid formations')
+  const start = Number.isInteger(options.start) && formations[options.start] ? options.start : 0
   const s = {
     deck: structuredClone(formations),
     enemy,
     time: 0,
     tick: 0,
     result: null,
-    active: 0,
+    active: start,
     lock: 0,
     recovery: 0,
     refresh: 0,
@@ -51,7 +52,7 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
       slots: rules.slots,
       ...p,
       id: i,
-      role: formations[0].roles[i],
+      role: formations[start].roles[i],
       hp: p.max,
       atb: 0,
       queued: 0,
@@ -65,7 +66,7 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
     })),
     foe: {
       ailments: { deprotect: 0, deshell: 0, slow: 0 },
-      barrier: 0,
+      barrier: enemy.startBarrier ?? 0,
       hp: enemy.max,
       chain: 100,
       stability: 0,
@@ -76,13 +77,16 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
     },
     sentry: null,
     schemaGauges: !!options.schemaGauges,
+    staggerBonus: roster.reduce((n, p) => n + (p.stagger ?? 0), 0),
     // Verbs learned on the climb. The Warden trial leaves both off.
     favorOn: !!options.favor,
     breakOn: !!options.break,
     focus: null,
     power: options.power ?? 1,
     road: enemy.road ? { ...enemy.road, value: 0, done: false, sealed: false } : null,
-    stats: { blocks: 0, shifts: 0, staggers: 0, refreshes: 0, peak: 100 },
+    stats: { blocks: 0, shifts: 0, staggers: 0, refreshes: 0, peak: 100, surges: 0 },
+    surge: 0,
+    surgeMax: 100,
     events: [],
     serial: 0,
   }
@@ -130,6 +134,8 @@ export function shift(s, index) {
       s.stats.refreshes++
     }
     emit(s, 'shift', { name: s.deck[index].name, refill })
+    chargeSurge(s, 8)
+    for (const p of s.team) if (p.hp && (p.shiftBonus || p.shiftStrike)) onShift(s, p)
   }
   s.team.forEach((p, i) => {
     const role = s.deck[index].roles[i]
@@ -164,6 +170,49 @@ function wound(s, damage) {
     s.road.sealed = true
     emit(s, 'sealed')
   }
+}
+function chargeSurge(s, amount) {
+  s.surge = Math.min(s.surgeMax ?? 100, (s.surge ?? 0) + amount)
+}
+export function partyLean(s) {
+  let virtue = 0
+  let sin = 0
+  for (const p of s.team ?? []) {
+    virtue += p.virtue ?? 0
+    sin += p.sin ?? 0
+  }
+  return sin > virtue ? 'sin' : 'virtue'
+}
+export function surgeReady(s) {
+  return !!s && !s.result && (s.surge ?? 0) >= (s.surgeMax ?? 100)
+}
+export function fireSurge(s) {
+  if (!surgeReady(s)) return false
+  const lean = partyLean(s)
+  s.surge = 0
+  s.stats.surges = (s.stats.surges ?? 0) + 1
+  if (lean === 'sin') {
+    const sin = s.team.reduce((n, p) => n + (p.sin ?? 0), 0)
+    const power = s.team.reduce((n, p) => n + (p.hp ? p.attack : 0), 0)
+    const damage = Math.round(power * 900 * (s.foe.chain / 100) * (1 + sin * 0.08))
+    wound(s, damage)
+    emit(s, 'surge', { name: 'Sin Break', lean, damage })
+    if (s.foe.hp <= 0) finish(s, 'victory')
+  } else {
+    let healed = 0
+    for (const p of s.team) {
+      if (!p.hp) continue
+      const gain = Math.min(p.max - p.hp, Math.round(p.max * 0.18))
+      p.hp += gain
+      healed += gain
+    }
+    s.buffs.protect = Math.max(s.buffs.protect, 12)
+    s.buffs.shell = Math.max(s.buffs.shell, 12)
+    s.buffs.haste = Math.max(s.buffs.haste, 10)
+    if (s.foe.stagger) s.foe.stagger = Math.round((s.foe.stagger + 2) * 1000) / 1000
+    emit(s, 'surge', { name: 'Virtue Surge', lean, heal: healed })
+  }
+  return true
 }
 export function leader(s) {
   const best = s.team.reduce((a, b) => (b.dealt > a.dealt ? b : a))
@@ -299,7 +348,8 @@ function hit(s, p, name, power, gain, stability, kind = 'physical') {
   }
   wound(s, damage)
   emit(s, 'hit', { source: p.id, role: p.role, name, damage, kind, parried })
-  buildChain(s, gain * (p.fit ? fit(p) : 1), stability)
+  if (damage > 0 && !parried) chargeSurge(s, 3)
+  buildChain(s, gain * (p.fit ? fit(p) : 1) * (p.chain ?? 1), stability + (p.hold ?? 0))
 }
 function buildChain(s, gain, stability) {
   const f = s.foe
@@ -312,10 +362,11 @@ function buildChain(s, gain, stability) {
   if (!f.stagger) {
     f.stability = Math.min(rules.stabilityCap, f.stability + stability)
     if (f.chain >= s.enemy.threshold) {
-      f.stagger = s.enemy.stagger
+      f.stagger = s.enemy.stagger + (s.staggerBonus ?? 0)
       f.chain = Math.min(rules.chainCap, f.chain + 100)
       s.stats.staggers++
       emit(s, 'stagger')
+      chargeSurge(s, 14)
     }
   }
   s.stats.peak = Math.max(s.stats.peak, f.chain)
@@ -325,7 +376,11 @@ function apply(s, p, key, enemy = false) {
   const timers = enemy ? s.foe.ailments : s.buffs
   timers[key] = duration
   emit(s, 'effect', { source: p.id, name: statuses[key].name, enemy, duration })
-  if (enemy) buildChain(s, 2, 1.35)
+  if (enemy) {
+    buildChain(s, 2, 1.35)
+    if (p.debuffStagger && s.foe.stagger) s.foe.stagger = Math.round((s.foe.stagger + p.debuffStagger) * 1000) / 1000
+    else if (p.debuffStagger) s.foe.stability = Math.min(rules.stabilityCap, s.foe.stability + p.debuffStagger)
+  }
 }
 function medic(s, p) {
   // Resolve each cast against the live party so two Medics never queue the same revive.
@@ -339,11 +394,16 @@ function medic(s, p) {
       return
     }
   }
-  if (target.hp === target.max) return false
-  const heal = Math.min(
-    target.max - target.hp,
-    revive ? Math.round(target.max * rules.revive) : Math.round(245 * (p.mend ?? 1) * fit(p)),
-  )
+  const raw = revive ? Math.round(target.max * rules.revive) : Math.round(245 * (p.mend ?? 1) * fit(p))
+  if (target.hp === target.max) {
+    if (!p.overheal) return false
+    const gain = Math.max(2, Math.round(raw / 50))
+    buildChain(s, gain, 0.45)
+    emit(s, 'heal', { source: p.id, target: target.id, heal: 0, revive: false, name: 'Overflow', overflow: raw })
+    return
+  }
+  const heal = Math.min(target.max - target.hp, raw)
+  const overflow = p.overheal && !revive ? raw - heal : 0
   target.hp += heal
   emit(s, 'heal', {
     source: p.id,
@@ -352,6 +412,24 @@ function medic(s, p) {
     revive,
     name: revive ? 'Raise' : 'Cure',
   })
+  if (overflow) buildChain(s, Math.max(1, Math.round(overflow / 50)), 0.35)
+}
+function onShift(s, p) {
+  const bonus = p.shiftBonus
+  if (bonus) {
+    if (bonus.haste) s.buffs.haste = Math.max(s.buffs.haste, bonus.haste)
+    if (bonus.protect) s.buffs.protect = Math.max(s.buffs.protect, bonus.protect)
+    if (bonus.shell) s.buffs.shell = Math.max(s.buffs.shell, bonus.shell)
+    if (bonus.bravery) s.buffs.bravery = Math.max(s.buffs.bravery, bonus.bravery)
+    if (bonus.faith) s.buffs.faith = Math.max(s.buffs.faith, bonus.faith)
+    if (bonus.chain) buildChain(s, bonus.chain, 1.2)
+    emit(s, 'effect', { source: p.id, name: 'Shift', enemy: false, duration: 6 })
+  }
+  if (p.shiftStrike) hit(s, p, 'Shift strike', p.shiftStrike, 2, 0.8)
+}
+function bonusSpend(s, p) {
+  if (!p.fullSpend || p.flawed || !s.foe.hp) return
+  hit(s, p, 'Full spend', p.fullSpend, 2, 0.6, p.role === 'RAV' || p.role === 'SAB' ? 'magic' : 'physical')
 }
 const actions = {
   COM(s, p) {
@@ -411,7 +489,7 @@ const actions = {
 export function castTime(s) {
   const { cast, ailments } = s.foe
   const slowed = Math.min(ailments.slow, cast / rules.slow)
-  return Math.round((cast + slowed * (1 - rules.slow)) * 1000) / 1000
+  return Math.round(((cast + slowed * (1 - rules.slow)) / (s.enemy.castRate ?? 1)) * 1000) / 1000
 }
 // Sentry is committed to the pending cast, even if stagger pauses that cast.
 // Prefer an existing Sentinel. Never shift to a formation with a KO tank.
@@ -449,7 +527,7 @@ function incoming(s) {
   const f = s.foe
   const cover = s.team.some((p) => p.hp && p.role === 'SEN')
   const defense = f.move.kind === 'magic' ? 'shell' : 'protect'
-  const power = f.move.power * s.power * (s.buffs[defense] ? rules[defense] : 1)
+  const power = f.move.power * s.power * (s.buffs[defense] ? rules[defense] : 1) * (f.move.danger ? (s.enemy.volatile ?? 1) : 1)
   const counters = []
   for (const p of targets(s)) {
     const taken = f.move.toll && p.name !== s.road?.who
@@ -472,6 +550,10 @@ function incoming(s) {
       ko: !p.hp,
       intercepted: s.sentry !== null,
     })
+    if (s.enemy.vamp && damage > 0 && f.hp) {
+      const drink = Math.max(1, Math.round(damage * s.enemy.vamp))
+      f.hp = Math.min(s.enemy.max, f.hp + drink)
+    }
   }
   if (s.sentry !== null) {
     emit(s, 'block', { source: s.sentry, name: f.move.name })
@@ -482,7 +564,7 @@ function incoming(s) {
   if (!f.move.all) f.aim++
   nextMove(s)
   for (const p of counters) {
-    hit(s, p, 'Counter', 82, 1, 1)
+    hit(s, p, 'Counter', 82, 1 + (p.counterChain ?? 0), 1)
     if (!f.hp) break
   }
 }
@@ -536,7 +618,7 @@ export function step(s) {
       f.chain = 100
       emit(s, 'drop')
     }
-    f.cast = Math.max(0, Math.round((f.cast - STEP * rate) * 1000) / 1000)
+    f.cast = Math.max(0, Math.round((f.cast - STEP * rate * (s.enemy.castRate ?? 1)) * 1000) / 1000)
   }
   for (const p of s.team) {
     if (!p.hp) continue
@@ -546,7 +628,7 @@ export function step(s) {
     p.favor = down(p.favor)
     p.delay = down(p.delay)
     if (s.schemaGauges && p.gauges) {
-      const gain = STEP * p.charge * (s.buffs.haste ? rules.haste : 1) * (p.jam ? rules.jam : 1)
+      const gain = STEP * p.charge * (s.buffs.haste ? rules.haste : 1) * (p.jam ? rules.jam : 1) * (f.stagger ? (p.staggerCharge ?? 1) : 1)
       for (const role of Object.keys(p.gauges)) {
         if (role === p.role) continue
         p.gauges[role] = Math.min(p.slots, p.gauges[role] + gain * 3)
@@ -559,7 +641,7 @@ export function step(s) {
     if (!p.queued && !p.delay) {
       p.atb = Math.min(
         p.slots,
-        p.atb + STEP * p.charge * (s.buffs.haste ? rules.haste : 1) * (p.jam ? rules.jam : 1),
+        p.atb + STEP * p.charge * (s.buffs.haste ? rules.haste : 1) * (p.jam ? rules.jam : 1) * (f.stagger ? (p.staggerCharge ?? 1) : 1),
       )
       if (p.atb >= p.slots) {
         p.queued = p.slots
@@ -575,6 +657,7 @@ export function step(s) {
       p.atb = Math.max(0, p.atb - 1)
       p.queued--
       p.delay = rules.interval
+      if (!p.queued) bonusSpend(s, p)
       if (p.gauges) p.gauges[p.role] = p.atb
       if (f.hp <= 0) return finish(s, 'victory')
     }

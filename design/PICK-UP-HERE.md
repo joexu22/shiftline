@@ -1,6 +1,42 @@
 # Shiftline: pick up here
 
-Written 2026-12-24. Story work is paused at this point. Nothing in the game has changed since 0.4.0.
+Written 2026-12-24. Story work is paused. The systems sprint through Milestone 42 is in `design/BUILD-SYSTEMS.md`.
+
+## Morning briefing
+
+The climb and New journey share one RPG save. Depth 0 with empty gear and empty specs still matches the original fights. `src/combat.js` stays deterministic. Playtest writes only `shiftline-playtest-*` keys.
+
+Milestones 1–42, in short:
+
+1–10 specs, loot, unified save, deltas, showcases, Forge grades, decks, Codex, Gauntlet, dummy compare
+11–20 Mastery, Runes, dummy A/B, item power, batch Forge, bench XP, pause, trials, roster, Surge
+21–30 stash filters, comps, Sovereign, shootouts, pity, rematch, slots, forecasts, Phase 2, grades, jump, presets, build URLs
+31–42 contribution bars, keybind footer, Next Mastery, victory spacing, Phase 2 tick, power pills, profile drawer, stagger burst, Upgrades Only, climb bests, Personal Bests, Salvage Downgrades, dummy profiles, trial seeds, hotkey guards, slot Rename/Clone/Delete, danger-cast counter pill, battle-engine barrel, paradigm role pills, Saltfoot campaign pill, Victory level-up strip, Auto-Socket Best, Bestiary hunter log, deck role coverage, Pinned Hunt, tactical pause banner, roster attention strip, hunt-target auto-lock, Relic Shop instant equip, Copy Summary, Inspect danger-cast cadence, Victory quick-advance, Forge Rune Satchel
+
+How to jump:
+
+- Playtest: `?playtest=journey:endgame`, `?playtest=climb:warden`, `?playtest=climb:sovereign`, `?playtest=climb:ember`, `?playtest=climb:pride:3&preset=mythic&depth=1`
+- Journey: `journey:shore`, `journey:saltfoot`, `journey:mouth`, `journey:pillars`, `journey:sluice`, `journey:cell`, `journey:breath`, `journey:garden`, `journey:matron`, `journey:stairwell`, `journey:ram`, `journey:hermit`, `journey:stair`
+- Climb: `climb:gate`, `climb:pride:1`, `climb:pride:3`, `climb:trial`, `climb:gauntlet`, `climb:warden`, `climb:sovereign`
+- Build URL: `?build=SL1...` opens an isolated sandbox. A bad code returns to the title
+- Title slots: Slot 1 / 2 / 3. Rename, Clone into an empty slot, Delete after Confirm Delete
+- Battle engine: import `src/battle-engine.js`. Drop-in notes are in `design/BATTLE-ENGINE.md`
+- Saltfoot: the campaign pill opens Mastery / Personal Bests
+- Victory: Level Up chips for active and bench fighters
+- Forge: Auto-Socket Best fills empty sockets from loose Runes
+- Codex Bestiary: boss rows show Clears, Best Grade, Fastest Clear, and Best Depth
+- Paradigm Deck: coverage pills and missing SEN/MED warnings
+- Codex: Pin Hunt a Mythic or Set. Climb map Hunting pill can Jump or Clear
+- Combat: Space pause shows the PAUSED action banner
+- Party Matrix: seven-character attention strip with Spec, Socket, and Ascend flags
+- Hunt: a matching Victory or Relic drop is auto-locked and marked HUNT TARGET FOUND
+- Relic Shop: a Weapon, Armor, Charm, or Mythic pull shows Best Upgrade and Equip on [Name]
+- Build Sheet: Copy Summary copies a plain-text card with party, power, sets, paradigms, dummy DPS, and the SL1 code
+- Inspect: Climb Map and combat Inspect show danger-cast cadence, Phase 2 cadence at Depth 1+, and the counter tip
+- Victory: Next: [Boss Name] or Push Depth N+1 sits beside Fight Again and Adjust Build
+- Forge: Rune Satchel shows 7 types × Minor / Greater / Radiant, highlights fuse-ready cells, and filters by type
+
+`npm test` and `npm run build`. Local preview is `npm run preview`.
 
 ## Start with this
 

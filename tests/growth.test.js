@@ -23,7 +23,8 @@ test('slots open the way the story does: two, then three, then four', () => {
 })
 test('a real climb, earning every level, is won fight by fight and never outgrown', () => {
   let save = fresh()
-  for (let s = 0; s < stops.length; s++)
+  for (let s = 0; s < stops.length; s++) {
+    if (stops[s].optional) continue
     for (let n = 0; n < stops[s].nodes.length; n++) {
       if (stops[s].nodes[n].enemy) {
         const { ids } = field(save, s, n)
@@ -35,7 +36,8 @@ test('a real climb, earning every level, is won fight by fight and never outgrow
         save = { ...advance(won.save, s, n) }
       } else save = advance(save, s, n)
     }
-  for (const id of order) assert.ok(fighter(save, id).level >= 11 && fighter(save, id).level < CAP)
+  }
+  for (const id of order) assert.ok(fighter(save, id).level >= 10 && fighter(save, id).level < CAP)
 })
 test('repeating a fight pays half, and the bench learns less', () => {
   const save = { ...fresh(), at: [4, 0], party: ['ash', 'io', 'cal'] }

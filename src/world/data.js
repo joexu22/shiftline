@@ -18,6 +18,10 @@ export const gear = {
   blank: { name: 'Blank ledger', slot: 'hand', who: 'io', price: 110, hp: 40, atk: 12, tip: 'Nobody is in it yet.' },
   hymnal: { name: 'Drowned hymnal', slot: 'hand', who: 'io', hp: 80, atk: 20, begin: { faith: 14 }, tip: 'The low parts are missing.' },
   watch: { name: 'Watch sword', slot: 'hand', who: 'cal', atk: 0 },
+  spark: { name: 'Letter knife', slot: 'hand', who: 'vex', atk: 0 },
+  kit: { name: 'House kit', slot: 'hand', who: 'nia', atk: 0 },
+  ringkeys: { name: 'Ring of keys', slot: 'hand', who: 'rue', atk: 0 },
+  foil: { name: 'Practice foil', slot: 'hand', who: 'len', atk: 0 },
   falchion: { name: 'Market falchion', slot: 'hand', who: 'cal', price: 150, atk: 12, tip: 'Good for rope.' },
   order: { name: 'Unsigned order', slot: 'hand', who: 'cal', atk: 24, chg: -4, tip: 'A heavy blade with a blank tag.' },
   sail: { name: 'Sailcloth coat', slot: 'coat', price: 80, hp: 130, tip: 'Three layers and a patch.' },
@@ -85,6 +89,62 @@ export const vows = {
     [
       { name: 'Loud', tip: 'Fights open with Bravery.', begin: { bravery: 14 } },
       { name: 'Doubt', tip: 'Saboteur is 30% stronger.', fit: ['SAB', 0.3] },
+    ],
+  ],
+  vex: [
+    [
+      { name: 'Margin', tip: '+8% speed.', chg: 8 },
+      { name: 'Ink', tip: '+10% power.', atk: 10 },
+    ],
+    [
+      { name: 'Aside', tip: 'Saboteur is 22% stronger.', fit: ['SAB', 0.22] },
+      { name: 'Spark', tip: 'Ravager is 20% stronger.', fit: ['RAV', 0.2] },
+    ],
+    [
+      { name: 'Draft', tip: 'Fights open with Faith.', begin: { faith: 12 } },
+      { name: 'Last word', tip: '+16% power.', atk: 16 },
+    ],
+  ],
+  nia: [
+    [
+      { name: 'Rounds', tip: '+14% HP.', hp: 14 },
+      { name: 'Dose', tip: 'Medic is 22% stronger.', fit: ['MED', 0.22] },
+    ],
+    [
+      { name: 'Steady', tip: '+8% speed.', chg: 8 },
+      { name: 'House call', tip: 'Synergist is 20% stronger.', fit: ['SYN', 0.2] },
+    ],
+    [
+      { name: 'Kit', tip: 'Fights open with Haste.', begin: { haste: 12 } },
+      { name: 'Watch', tip: '+16% HP.', hp: 16 },
+    ],
+  ],
+  rue: [
+    [
+      { name: 'Keys', tip: 'Saboteur is 20% stronger.', fit: ['SAB', 0.2] },
+      { name: 'Portion', tip: '+12% HP.', hp: 12 },
+    ],
+    [
+      { name: 'Larder', tip: 'Medic is 20% stronger.', fit: ['MED', 0.2] },
+      { name: 'Latch', tip: 'Sentinel is 18% stronger.', fit: ['SEN', 0.18] },
+    ],
+    [
+      { name: 'Broth', tip: 'Fights open with Protect.', begin: { protect: 12 } },
+      { name: 'Hunger', tip: '+16% power.', atk: 16 },
+    ],
+  ],
+  len: [
+    [
+      { name: 'Point', tip: '+10% power.', atk: 10 },
+      { name: 'Step', tip: '+8% speed.', chg: 8 },
+    ],
+    [
+      { name: 'Line', tip: 'Commando is 18% stronger.', fit: ['COM', 0.18] },
+      { name: 'Guard', tip: 'Sentinel is 18% stronger.', fit: ['SEN', 0.18] },
+    ],
+    [
+      { name: 'Open', tip: 'Fights open with Bravery.', begin: { bravery: 12 } },
+      { name: 'Fourth', tip: 'Ravager is 22% stronger.', fit: ['RAV', 0.22] },
     ],
   ],
 }

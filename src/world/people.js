@@ -114,6 +114,10 @@ export const looks = {
   ash: hero('ash', { tool: 'shield' }),
   io: hero('io', { style: 'bun', robe: true }),
   cal: hero('cal', { tool: 'sword' }),
+  vex: hero('vex', { tool: 'letter' }),
+  nia: hero('nia', { style: 'long', robe: true }),
+  rue: hero('rue', { style: 'bun', robe: true }),
+  len: hero('len', { tool: 'rapier' }),
   dov: person('#e8e4da', '#a9a396', '#3f6f86', '#2c5064', '#e0c890', { style: 'beard' }),
   odile: person('#b9b4c6', '#7d7690', '#4a3f74', '#342c56', '#ffcf65', { style: 'bun', robe: true }),
   wenna: person('#d9d3cc', '#9a928c', '#6b8f7a', '#4c6a59', '#f4ecd6', { style: 'long', robe: true }),
@@ -152,7 +156,7 @@ const bitmap = (w, h, make) => {
 export function figure(id, face, frame = 0) {
   const name = id + face + frame
   if (sheet.has(name)) return sheet.get(name)
-  const p = looks[id]
+  const p = looks[id] ?? looks.ash
   const side = face === 'left' ? 'right' : face,
     flip = face === 'left'
   const ink = '#1a132e'

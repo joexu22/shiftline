@@ -1,8 +1,13 @@
 import { party, roles, deck, rules, statuses } from './content.js'
+import { notableLog, pushLog } from './roster.js'
+import { fighterBadges } from './identity.js'
 import {
   createBattle,
   validDeck,
   shift,
+  fireSurge,
+  partyLean,
+  surgeReady,
   step,
   commit,
   targets,
@@ -23,15 +28,23 @@ import {
 import { beats, closing, setupBeat, beatStatus, coach } from './intro.js'
 import { soundtrack } from './music.js'
 import { arena, portrait, enemyX } from './arena.js'
-import { hear, play as sound } from './sfx.js'
+import { hear, play as sound, unlockAudio } from './sfx.js'
+import { settings, keep, toggleMute, motionReduced } from './settings.js'
+import { burstLogLine, burstReadout, emptyBurst, noteBurst } from './burst.js'
+import { typingInField } from './hotkeys.js'
+import { dangerCounterHint } from './counterhint.js'
+import { inspectHtml } from './codex.js'
+import { guideHtml } from './guide.js'
+import { advanceBattleClock, assistIndex, nextSpeed, validSpeed } from './farm.js'
 import { letter } from './letters.js'
 import { embers } from './world/data.js'
+import { deckSaveKey } from './playtest.js'
 const $ = (id) => document.getElementById(id)
 export const music = soundtrack($('music'))
 const dialog = document.querySelector('dialog')
 const color = (r) => roles[r].color
 const tag = (r) =>
-  `<span class="role" title="${roles[r].name}" style="color:${color(r)}">${r}</span>`
+  `<span class="role role-pill" title="${roles[r].name}" style="color:${color(r)};border-color:${color(r)}">${r}</span>`
 const timer = (n) =>
   [Math.floor(n / 60), Math.floor(n % 60)].map((v) => String(v).padStart(2, '0')).join(':')
 const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')
@@ -50,7 +63,7 @@ function badges(el, timers, side) {
     .map(([k, v]) => {
       const { name, tip } = statuses[k]
       const good = side === 'party' || k === 'barrier'
-      return `<span class="${good ? 'positive' : 'negative'}" title="${tip}">${good ? '↑' : '↓'} ${name} ${Math.ceil(v)}s</span>`
+      return `<span class="${good ? 'positive' : 'negative'}" tabindex="0" title="${tip}" aria-label="${name}. ${tip}">${good ? '↑' : '↓'} ${name} ${Math.ceil(v)}s</span>`
     })
     .join('')
 }
@@ -87,10 +100,9 @@ function statusPanel() {
 }
 $('inspect').onclick = statusPanel
 
-const key = 'shiftline-deck-v1'
 let formations = deck
 try {
-  const stored = JSON.parse(localStorage.getItem(key))
+  const stored = JSON.parse(localStorage.getItem(deckSaveKey()))
   if (validDeck(stored)) formations = stored
 } catch {}
 let s,
@@ -102,21 +114,31 @@ let s,
   beat = 0,
   flags = { armedEarly: false, auto: false, earlyHit: false },
   lesson = null,
-  speed = 1,
+  speed = validSpeed(settings.speed),
+  assistHold = 0,
   acc = 0,
   visual = 0,
   last = 0,
   seen = 0,
   notice = 0,
   warned = null,
-  resume = false
+  resume = false,
+  freeze = 0,
+  banner = 0
+const still = { get matches() { return motionReduced() } }
+const CAPSTONE = {
+  'Shift strike': 'Shift Strike',
+  'Full spend': 'Full-ATB',
+  Counter: 'Counter Chain',
+  Overflow: 'Overheal',
+}
 function mount(state) {
   $('team').replaceChildren()
   units = state.team.map((p, i) => {
     const el = document.createElement('div')
     el.className = 'unit'
     el.innerHTML = `<canvas width="36" height="36" class="face"></canvas>
-    <div><div class="line"><strong>${p.name}${p.level ? ` <small>Lv ${p.level}</small>` : ''}</strong><span class="role"></span><span class="status"></span><b></b></div>
+    <div><div class="line"><strong>${p.name}${p.level ? ` <small>Lv ${p.level}</small>` : ''}</strong><span class="role"></span>${fighterBadges({ home: p.home, second: p.second, third: p.third, virtue: p.virtue, sin: p.sin, ascend: p.ascend }).html}<span class="status"></span><b></b></div>
     <div class="bar"><i></i></div><div class="atb" style="grid-template-columns:repeat(${p.slots},1fr)">${'<div class="bar"><i></i></div>'.repeat(p.slots)}</div></div>`
     $('team').append(el)
     portrait(el.querySelector('canvas'), i, p)
@@ -189,6 +211,7 @@ function beginBeat(index) {
   lesson = null
   blankFlags()
   $('pop').replaceChildren()
+  freeze = banner = 0
   s = setupBeat(index)
   mode = 'ready'
   music(false, true)
@@ -226,7 +249,10 @@ function pop(words) {
 }
 const make = () => (cfg.make ? cfg.make() : createBattle(formations))
 function reset() {
+  combatFeed = []
+  burst = emptyBurst()
   $('pop').replaceChildren()
+  freeze = banner = 0
   s = make()
   mode = 'ready'
   music(false, true)
@@ -253,9 +279,12 @@ function hold(card) {
   render()
 }
 function choose(i) {
-  if (mode === 'paused' || mode === 'end' || mode === 'lesson') return
+  if (mode === 'end' || mode === 'lesson') return
   if (chapter === 'gate' && mode !== 'live') return
-  if (shift(s, i)) render()
+  if (shift(s, i)) {
+    assistHold = (s.time ?? 0) + 2
+    render()
+  }
 }
 function choosePerson(i) {
   if (mode !== 'live' && mode !== 'ready') return
@@ -375,6 +404,7 @@ function render() {
   $('pause').disabled = ready || end
   $('pause').textContent = running ? 'Ⅱ' : '▶'
   $('pause').ariaLabel = running ? 'Pause' : 'Resume'
+  paintKeybar()
   // A win belongs to the climb. Only Continue or leaving may follow it.
   const won = end && s.result === 'victory' && !!cfg.onWin
   $('edit').disabled = chapter !== 'fight' || (!ready && !end) || won
@@ -391,6 +421,8 @@ function render() {
     $('road').title = road.how
   }
   $('back').hidden = won || !(end || mode === 'paused' || (ready && chapter !== 'gate'))
+  const pauseBanner = $('pauseBanner')
+  if (pauseBanner) pauseBanner.hidden = mode !== 'paused' || !!end
   $('commit').disabled =
     !running || s.recovery > 0 || !s.team.some((p) => p.atb >= 1 && !p.delay && !p.queued)
   $('prompt').hidden = running
@@ -427,15 +459,28 @@ function render() {
               : ''
   $('advice').textContent = hint()
   $('phase').textContent = chapter === 'gate' ? 'GATE' : road && !road.done && road.sealed ? 'SEALED' : 'PHASE ' + (f.phase + 1)
+  $('foeAffixes').innerHTML = (s.enemy.affixes ?? []).map((affix) => `<span class="affix" title="${affix.tip}">${affix.name}</span>`).join('')
+  $('foeAffixes').hidden = !(s.enemy.affixes ?? []).length
   const percent = Math.ceil((f.hp / e.max) * 100)
   $('hp').textContent = (e.level ? 'Lv ' + e.level + ' · ' : 'HP ') + num(f.hp) + ' / ' + num(e.max) + (e.level ? '' : ' · ' + percent + '%')
   $('bossGauge').setAttribute('aria-valuenow', f.hp)
   fill($('trail'), f.hp / e.max)
   fill($('health'), f.hp / e.max)
+  const tick = $('phaseTick')
+  if (tick) {
+    const show = !!s.enemy.phase2
+    tick.hidden = !show
+    tick.classList.toggle('lit', show && (f.phase > 0 || f.hp <= e.max * 0.5))
+  }
   const remaining = f.stagger || f.stability
   const limit = f.stagger ? e.stagger : rules.stabilityCap
   const critical = remaining > 0 && remaining <= 2
-  $('chainBox').className = (f.stagger ? 'burst ' : '') + (critical ? 'critical' : '')
+  $('chainBox').className = (f.stagger ? 'burst ' : '') + (critical ? 'critical' : '') + (f.stagger && banner > visual ? ' pop' : '')
+  $('staggerBadge').hidden = !f.stagger
+  $('shiftBanner').hidden = visual >= banner || ! $('shiftBanner').textContent
+  $('flash').hidden = still.matches || freeze <= 0
+  document.querySelector('main').classList.toggle('hitstop', freeze > 0 && !still.matches)
+  document.querySelector('main').classList.toggle('danger-cast', !!(f.move.danger && !f.stagger && mode === 'live'))
   $('holdMeter').setAttribute('aria-valuemax', limit)
   $('holdMeter').setAttribute('aria-valuenow', remaining)
   $('holdMeter').setAttribute(
@@ -443,6 +488,24 @@ function render() {
     f.stagger ? 'Seconds of stagger left' : 'Seconds until chain resets',
   )
   fill($('hold'), remaining / limit)
+  $('staggerBar').hidden = !f.stagger
+  $('staggerRead').hidden = !f.stagger
+  if (f.stagger) {
+    const window = Math.max(0.05, (e.stagger ?? 9) + (s.staggerBonus ?? 0))
+    fill($('staggerFill'), f.stagger / window)
+    $('staggerBar').setAttribute('aria-valuenow', f.stagger)
+    $('staggerBar').setAttribute('aria-valuemax', window)
+    $('staggerRead').textContent = f.stagger.toFixed(1) + 's · ' + burstReadout(f.chain, burst.damage)
+  }
+  const lean = partyLean(s)
+  const surge = s.surge ?? 0
+  $('surgePct').textContent = Math.round(surge) + '%'
+  $('surgeLean').textContent = lean === 'sin' ? 'Sin' : 'Virtue'
+  $('surgeMeter').setAttribute('aria-valuenow', Math.round(surge))
+  fill($('surgeFill'), surge / (s.surgeMax ?? 100))
+  $('surge').disabled = !surgeReady(s) || mode === 'lesson' || !!s.result
+  $('surge').classList.toggle('ready', surgeReady(s) && !s.result)
+  $('surge').innerHTML = (lean === 'sin' ? 'Sin Break' : 'Virtue Surge') + ' <kbd>G</kbd>'
   $('chainLabel').textContent = f.stagger ? 'STAGGER' : 'Chain'
   $('stability').textContent = f.stagger
     ? f.stagger.toFixed(1) + 's left'
@@ -460,6 +523,12 @@ function render() {
   }
   cast.hidden = end || (chapter === 'gate' && !f.move.power && !f.move.danger)
   cast.className = f.stagger ? 'stagger' : f.move.danger ? 'danger' : ''
+  const hintPill = $('counterHint')
+  if (hintPill) {
+    const showHint = !!(f.move.danger && !f.stagger && !end && mode === 'live')
+    hintPill.hidden = !showHint
+    hintPill.textContent = showHint ? dangerCounterHint(s.enemy?.name, cfg?.title) : ''
+  }
   const aim = f.move.all && s.sentry === null ? 'All' : targets(s)[0]?.name
   cast.firstElementChild.textContent =
     (f.stagger ? 'Frozen · ' : f.move.kind === 'magic' ? 'Magic · ' : 'Physical · ') +
@@ -496,7 +565,7 @@ function render() {
   $('refresh').title = 'The next shift refills all gauges when ready.'
   ;[...$('deck').children].forEach((el, i) => {
     el.setAttribute('aria-pressed', s.active === i)
-    el.disabled = mode === 'paused' || mode === 'lesson' || end || s.lock > 0
+    el.disabled = mode === 'lesson' || end || s.lock > 0
     const gauge = el.querySelector('.gauge')
     if (gauge && s.schemaGauges) {
       const role = s.deck[i].roles[0]
@@ -521,6 +590,7 @@ function render() {
     if (s.favorOn) u.el.setAttribute('aria-pressed', s.focus === i)
     u.role.textContent = p.role
     u.role.style.color = color(p.role)
+    u.el.style.setProperty('--role', color(p.role))
     const acting = p.action?.until > s.time
     const current = !p.hp
       ? 'KO'
@@ -549,6 +619,8 @@ function describe(e) {
   const by = s.team[e.source]?.name,
     to = s.team[e.target]?.name
   switch (e.type) {
+    case 'surge':
+      return e.name + (e.damage ? ' −' + e.damage : e.heal ? ' +' + e.heal : '')
     case 'sentry':
       return by + ' raised Sentry'
     case 'block':
@@ -615,14 +687,19 @@ dialog.onclose = () => {
   if (resume && mode === 'paused' && !document.hidden) play()
 }
 $('close').onclick = () => dialog.close()
+$('foeinspect').onclick = () => {
+  if (!s?.enemy) return
+  openPanel('Inspect', inspectHtml(s.enemy, s.enemy.depth ?? 0))
+}
 $('help').onclick = () =>
   openPanel(
     'Field guide',
-    `
+    `${guideHtml()}
   <p>Choose a formation with <b>1–6</b> or tap it. Party members act automatically when all their blue ATB slots fill. <b>Q</b> spends whole slots early for anyone charging. <b>Space</b> pauses.</p>
   <p>The <b>gold bar</b> tracks your chain. The <b>blue bar</b> drains every second. When it runs out your chain drops back to 100%. Each COM strike adds 2.5 seconds. Each RAV spark adds 8 percentage points but barely any time.</p>
   <p>Start with COM + two RAV. Once the blue bar fills, switch to three RAV. Reach ${s.enemy.threshold}% before the hold timer runs out. Stagger freezes the incoming attack for ${s.enemy.stagger}s. Switch to three COM, then brace for the resumed attack.</p>
-  <p>During the final ${rules.sentryWindow}s of a <b>marked attack</b>, shown in red, press <b>G</b> or tap <b>Sentry</b>. You shift to a formation with a living Sentinel who takes a reduced hit for everyone. Switching again drops the shield. A normal SEN still reduces damage without intercepting. You lose if everyone falls or the clock reaches zero.</p>
+  <p>The Surge gauge fills from hits, shifts, and staggers. At 100%, press <b>G</b> or tap the Surge button. Virtue or balanced parties fire Virtue Surge. Sin-leaning parties fire Sin Break. Surge can be fired while paused.</p>
+  <p>During the final ${rules.sentryWindow}s of a <b>marked attack</b>, shown in red, press <b>G</b> or tap <b>Sentry</b> while Surge is not ready. You shift to a formation with a living Sentinel who takes a reduced hit for everyone. Switching again drops the shield. A normal SEN still reduces damage without intercepting. You lose if everyone falls or the clock reaches zero.</p>
   ${s.favorOn ? `<p><b>Focus</b> · Tap a party card or press <b>F</b>. The next Synergist cast gives that person <b>Favor</b>: 50% more damage for ${rules.favorTime}s. LEAD marks whoever has dealt the most.</p>` : ''}
   ${s.breakOn ? '<p><b>Break</b> · Press <b>E</b> to spend an unfinished chain as one heavy blow. It needs a living Commando and passes armor and mirrors. A full stagger is worth more, so Break the chains you are about to lose.</p>' : ''}
   ${s.road ? `<p><b>Road · ${s.road.text}</b> ${s.road.how} The boss cannot fall until this is done.</p>` : ''}
@@ -637,17 +714,39 @@ $('help').onclick = () =>
     .map((v) => `<p><b>${v.name}</b> · ${v.tip}</p>`)
     .join('')}`,
   )
-$('log').onclick = () =>
-  openPanel(
-    'Combat log',
-    `<div id="loglist">${
-      s.events
-        .slice()
-        .reverse()
-        .map((e) => timer(e.time) + ' &nbsp; ' + describe(e))
-        .join('<br>') || 'No actions yet.'
-    }</div>`,
-  )
+let combatFeed = []
+let burst = emptyBurst()
+function renderLog() {
+  const feed = $('logfeed')
+  if (!feed) return
+  feed.innerHTML = combatFeed.map((line) => `<p>${line}</p>`).join('') || '<p>No notable events yet.</p>'
+}
+function toggleLog() {
+  const panel = $('combatLog')
+  if (!panel) return
+  panel.hidden = !panel.hidden
+  $('log').setAttribute('aria-pressed', String(!panel.hidden))
+  renderLog()
+}
+$('log').onclick = () => toggleLog()
+function paintKeybar() {
+  const bar = $('keybar')
+  if (!bar) return
+  bar.querySelector('[data-key="pause"]')?.classList.toggle('on', mode === 'paused')
+  bar.querySelector('[data-key="surge"]')?.classList.toggle('on', !!(s && surgeReady(s) && !s.result))
+  bar.querySelector('[data-key="log"]')?.classList.toggle('on', $('combatLog') && !$('combatLog').hidden)
+}
+$('keybar')?.addEventListener('click', (ev) => {
+  const key = ev.target.closest('[data-key]')?.dataset.key
+  if (key === 'shift') document.querySelector('#decks button, .formation')?.focus()
+  if (key === 'pause') $('pause').click()
+  if (key === 'speed') $('speed').click()
+  if (key === 'surge') $('surge').click()
+  if (key === 'focus') document.querySelector('#team button, #team .unit')?.click()
+  if (key === 'log') toggleLog()
+  if (key === 'guide') $('help').click()
+  paintKeybar()
+})
 $('edit').onclick = () => {
   if (cfg.onEdit) return cfg.onEdit()
   const editor = (d) => `<p>Choose one role per fighter. Use the field guide for role details.</p>
@@ -683,21 +782,51 @@ $('edit').onclick = () => {
       roles: party.map((_, j) => inputs[i * party.length + j].value),
     }))
     try {
-      localStorage.setItem(key, JSON.stringify(formations))
+      localStorage.setItem(deckSaveKey(), JSON.stringify(formations))
     } catch {}
     dialog.close()
     reset()
   }
 }
+$('mute').onclick = () => {
+  unlockAudio()
+  const muted = toggleMute()
+  $('mute').textContent = muted ? 'Unmute' : 'Mute'
+  $('mute').setAttribute('aria-pressed', muted ? 'true' : 'false')
+}
+$('mute').textContent = settings.mute ? 'Unmute' : 'Mute'
 $('start').onclick = $('pause').onclick = play
 $('sentry').onclick = () => {
   if (mode === 'live' && sentry(s)) render()
 }
-$('commit').onclick = fire
-$('speed').onclick = () => {
-  speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1
-  $('speed').textContent = speed + '×'
+$('surge').onclick = () => {
+  if ((mode === 'live' || mode === 'paused') && fireSurge(s)) {
+    render()
+  }
 }
+$('commit').onclick = fire
+function paintSpeed() {
+  speed = validSpeed(settings.speed)
+  $('speed').textContent = speed + '×'
+  $('assist').setAttribute('aria-pressed', settings.autoShift ? 'true' : 'false')
+  $('assist').textContent = settings.autoShift ? 'Auto' : 'Shift'
+  $('autosurge').setAttribute('aria-pressed', settings.autoSurge ? 'true' : 'false')
+  $('autosurge').textContent = settings.autoSurge ? 'Auto Surge' : 'Surge'
+}
+function cycleSpeed() {
+  keep('speed', nextSpeed(settings.speed))
+  paintSpeed()
+}
+$('speed').onclick = cycleSpeed
+$('assist').onclick = () => {
+  keep('autoShift', settings.autoShift ? 0 : 1)
+  paintSpeed()
+}
+$('autosurge').onclick = () => {
+  keep('autoSurge', settings.autoSurge ? 0 : 1)
+  paintSpeed()
+}
+paintSpeed()
 $('skip').onclick = () => cfg.onWin(s)
 $('break').onclick = smash
 $('back').onclick = () => cfg.onLeave(s)
@@ -725,20 +854,25 @@ $('retry').onclick = () => {
 }
 document.addEventListener('keydown', (ev) => {
   if (mode === 'idle' || !cfg || dialog.open || ev.repeat || ev.metaKey || ev.altKey || ev.ctrlKey) return
+  if (typingInField(ev.target)) return
   if (ev.code === 'Space') {
-    // Space on another focused button should press that button.
-    if (ev.target.closest?.('button') && !ev.target.closest('#start, #pause, .formation')) return
+    if (ev.target.closest?.('button')) return
     ev.preventDefault()
     play()
   } else if (/^[1-6]$/.test(ev.key)) choose(+ev.key - 1)
   else if (ev.code === 'KeyQ' && mode === 'live') fire()
   else if (ev.code === 'KeyE') smash()
   else if (ev.code === 'KeyF') cycle()
-  else if (ev.code === 'KeyG') $('sentry').click()
+  else if (ev.code === 'KeyR') cycleSpeed()
+  else if (ev.code === 'KeyG') {
+    if (surgeReady(s) && (mode === 'live' || mode === 'paused')) $('surge').click()
+    else $('sentry').click()
+  }
   else if (ev.code === 'KeyT' && s.embers) light('all')
   else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()))
   else if (ev.code === 'KeyM') $('music').click()
   else if (ev.key === '?') $('help').click()
+  else if (ev.code === 'KeyL') toggleLog()
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'live') play()
@@ -750,37 +884,93 @@ function frame(now) {
   }
   const dt = Math.min(0.25, (now - last) / 1000)
   last = now
-  if (mode === 'live' || mode === 'ready' || mode === 'lesson') {
+  if (mode === 'paused') {
+    const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen)
+    seen = s.serial
+    for (const e of news) {
+      burst = noteBurst(burst, e)
+      if (e.type === 'recover' && burst.last) {
+        combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + burstLogLine(burst.last))
+        if (!$('combatLog')?.hidden) renderLog()
+      }
+      if (notableLog(e)) {
+        combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + describe(e))
+        if (!$('combatLog')?.hidden) renderLog()
+      }
+      hear(e)
+    }
+    if (news.length) render()
+    draw(s, visual, news)
+  } else if (mode === 'live' || mode === 'ready' || mode === 'lesson') {
     visual += dt
     let changes = false
     if (mode === 'live') {
-      acc += dt * speed
-      while (acc >= STEP && !s.result && mode === 'live') {
-        step(s)
-        acc -= STEP
-        changes = true
-        if (chapter === 'gate') {
-          const card = beatStatus(beat, s, flags)
-          if (card.done || card.failed) break
+      if (freeze > 0) freeze = Math.max(0, freeze - dt)
+      else {
+        const clock = advanceBattleClock(acc, dt, speed, STEP)
+        acc = clock.acc
+        for (let i = 0; i < clock.steps && !s.result && mode === 'live'; i++) {
+          if (settings.autoSurge && surgeReady(s)) fireSurge(s)
+          if (settings.autoShift && s.time >= assistHold && s.tick % Math.round(1.5 / STEP) === 0) {
+            const want = assistIndex(s)
+            if (want !== s.active) shift(s, want)
+          }
+          step(s)
+          changes = true
+          if (chapter === 'gate') {
+            const card = beatStatus(beat, s, flags)
+            if (card.done || card.failed) break
+          }
         }
       }
     }
     const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen)
     seen = s.serial
     const wind = mode === 'live' && s.foe.move.danger && !s.foe.stagger ? s.foe.index : null
-    if (wind !== null && wind !== warned) sound('danger')
+    if (wind !== null && wind !== warned) {
+      sound('danger')
+      combatFeed = pushLog(combatFeed, timer(s.time) + ' · Danger cast · ' + s.foe.move.name)
+      if (!$('combatLog')?.hidden) renderLog()
+    }
     warned = wind
     for (const e of news) {
+      burst = noteBurst(burst, e)
+      if (e.type === 'recover' && burst.last) {
+        combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + burstLogLine(burst.last))
+        if (!$('combatLog')?.hidden) renderLog()
+      }
+      if (notableLog(e)) {
+        combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + describe(e))
+        if (!$('combatLog')?.hidden) renderLog()
+      }
       hear(e)
-      if (e.type === 'stagger') pop('Stagger!')
+      if (e.type === 'stagger') {
+        if (!still.matches) freeze = Math.max(freeze, 0.09)
+        banner = visual + 0.9
+      }
       if (e.type === 'hit' && e.big && !e.quiet) pop('Break!')
       if (e.type === 'block') pop('Blocked!')
       if (e.type === 'road') pop('The road is open')
+      if (e.type === 'shift') {
+        $('shiftBanner').textContent = e.name + (e.refill ? ' · ATB refill' : '')
+        banner = visual + 0.85
+        if (!still.matches) freeze = Math.max(freeze, 0.04)
+      }
+      if (e.type === 'phase' && s.enemy.phases[e.phase - 1]?.phase2) {
+        $('shiftBanner').textContent = 'Phase 2'
+        banner = visual + 1.1
+        sound('phase2')
+      }
+      const call = CAPSTONE[e.name] || (e.type === 'effect' && e.enemy && s.team[e.source]?.debuffStagger ? 'Debuff Stagger' : '')
+      if (call) {
+        $('message').textContent = call
+        notice = visual + 0.9
+      }
       if (chapter === 'gate' && beat === 0 && e.type === 'hit') {
         if (flags.armedEarly) flags.earlyHit = true
         else flags.auto = true
       }
-      if (['shift', 'phase', 'drop', 'recover', 'dispel', 'sealed', 'ember', 'chorus'].includes(e.type)) {
+      if (['phase', 'drop', 'recover', 'dispel', 'sealed', 'ember', 'chorus'].includes(e.type)) {
         notice = visual + (e.type === 'sealed' || (e.type === 'phase' && s.enemy.phases[e.phase - 1].say) ? 2.4 : e.type === 'ember' ? 1.3 : 0.85)
         $('message').textContent = describe(e)
       }

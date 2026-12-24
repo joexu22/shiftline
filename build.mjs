@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, readdir, cp, rm } from 'node:fs/promises'
 import { tales, spoken, takeId } from './src/tales.js'
 // The pixel font is open (SIL OFL) and must travel with its licence.
 const ofl = await readFile('assets/fonts/PressStart2P-OFL.txt', 'utf8')
@@ -52,6 +52,9 @@ for (const [who, words] of spoken(tales.opening.script).filter(([w]) => w === 'v
   await writeFile(`dist/voice/${id}.mp3`, data)
   voice[id] = 'data:audio/mpeg;base64,' + data.toString('base64')
 }
+// Hosted static copies of the same files the local preview serves from dist/.
+await rm('public', { recursive: true, force: true })
+await cp('dist', 'public', { recursive: true })
 await writeFile(
   'Shiftline.html',
   page

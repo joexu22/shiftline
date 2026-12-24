@@ -6,7 +6,7 @@ import { climb } from './bot.js'
 
 const parties = { 4: ['ash', 'cal', 'vex'], 5: ['cal', 'vex', 'nia'], 6: ['rue', 'cal', 'nia'], 7: ['len', 'vex', 'nia'], 8: ['cal', 'vex', 'nia'] }
 const at = (s, n, level = 'standard') => ({ ...fresh(), at: [s, n], level, party: parties[s] ?? fresh().party })
-const fights = stops.flatMap((t, s) => t.nodes.flatMap((node, n) => (node.enemy ? [[s, n, node]] : [])))
+const fights = stops.flatMap((t, s) => (t.optional ? [] : t.nodes.flatMap((node, n) => (node.enemy ? [[s, n, node]] : []))))
 
 for (const [s, n, node] of fights) {
   test(`${stops[s].name}: ${node.title} is winnable and never won by standing still`, () => {
@@ -57,7 +57,8 @@ test('progress opens one node at a time and names who has been met and climbed',
   assert.deepEqual(met(save), ['ash'])
   assert.equal(open(save, 1, 0), false)
   const seen = []
-  for (let s = 0; s < stops.length; s++)
+  for (let s = 0; s < stops.length; s++) {
+    if (stops[s].optional) continue
     for (let n = 0; n < stops[s].nodes.length; n++) {
       assert.ok(open(save, s, n) && !cleared(save, s, n))
       assert.deepEqual(advance(save, s, n + 1), save)
@@ -67,6 +68,7 @@ test('progress opens one node at a time and names who has been met and climbed',
       assert.ok(cleared(save, s, n))
       seen.push(met(save).length)
     }
+  }
   assert.ok(save.done && order.every((id) => climbed(save, id)))
   assert.deepEqual([...new Set(seen)], [1, 2, 3, 4, 5, 6, 7])
   assert.deepEqual(advance(save, 1, 0), save)

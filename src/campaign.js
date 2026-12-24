@@ -3,6 +3,48 @@ import { roles, deck, boss } from './content.js'
 import { createBattle } from './combat.js'
 import { vows } from './tales.js'
 import { vigor, force, total, levelOf, pace, foeLevel, worth, has, BENCH, CAP } from './growth.js'
+import { applyBuild, buildMods, journeyGearMods } from './build.js'
+import { deckAfterSwap } from './roster.js'
+import {
+  BAG,
+  DEPTHS,
+  depthCoins,
+  depthPower,
+  depthXp,
+  depthShards,
+  emptyWornLoot,
+  rerollPrice,
+  rerollItem,
+  temperCost,
+  temperItem,
+  IMPRINTS,
+  imprintCost,
+  convertCost,
+  convertSetItem,
+  spareSetPiece,
+  rollDrop,
+  rollItem,
+  salvageValue,
+  scaleEnemy,
+  upgradeCost,
+  upgradeItem,
+  validItem,
+  bulkSalvagePlan,
+  wornLootIds,
+} from './loot.js'
+import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from './loadouts.js'
+import { canTake, emptySockets, emptySpecs, freePoints, specLean, specPoints, takeNode, validTaken } from './specs.js'
+import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
+import { applyPhase2 } from './phase2.js'
+import { claimBounty, emptyBounties, validBounties } from './bounties.js'
+import { validRequests } from './requests.js'
+import { validComps } from './comps.js'
+import { validRuns } from './analytics.js'
+import { validRecords } from './gauntlet.js'
+import { validMastery, masteryBonus } from './mastery.js'
+import { validRuneBag, normalizeRunes, rollRune, addRune, gildedBonus } from './runes.js'
+import { validBossBests, validBossClears, validHall } from './records.js'
+import { validTrialLog } from './trial.js'
 
 const person = (name, home, second, third, max, attack, charge, color, cloth, hair, shadow, look) => ({
   name,
@@ -682,6 +724,40 @@ export const stops = [
       ),
     ],
   },
+  {
+    key: 'sovereign',
+    name: 'Cinder Sovereign',
+    place: 'past the last lock',
+    scene: 'city',
+    optional: true,
+    line: 'The Warden was the lock. The Sovereign is what the lock was keeping warm.',
+    nodes: [
+      trial(
+        'Cinder Sovereign',
+        'An optional pinnacle. Bring Ascension, Mythic gear, +5 imprints, and Radiant Runes.',
+        {
+          name: 'Cinder Sovereign',
+          sprite: 'arch',
+          max: 340000,
+          limit: 210,
+          threshold: 240,
+          stagger: 8,
+          chainResistance: 0.08,
+          resist: { slow: 0.3 },
+          phases: [
+            { at: 1, pattern: ['brand', 'crown', 'brand', 'pyre'] },
+            { at: 0.55, barrier: 14, pattern: ['crown', 'pyre', 'brand', 'pyre'] },
+          ],
+          moves: {
+            brand: { name: 'Sovereign brand', kind: 'magic', time: 3.6, power: 780, all: false },
+            crown: { name: 'Crown sweep', kind: 'physical', time: 4.4, power: 640, all: true },
+            pyre: { name: 'Cinder pyre', kind: 'magic', time: 5.2, power: 2200, all: true, danger: true },
+          },
+        },
+        [],
+      ),
+    ],
+  },
 ]
 export const epilogue = [
   ['ash', 'Ash sleeps through the second hour. Someone else has the arch.'],
@@ -706,20 +782,79 @@ export const fresh = () => ({
   done: false,
   party: ['ash', 'io', 'cal'],
   decks: {},
+  deckStart: {},
+  runs: [],
+  gauntletRecords: { bestWave: 0, highestDepth: -1, fastestClear: null },
+  trialBest: 0,
+  trialLog: {},
+  mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false },
   best: {},
   level: 'standard',
   told: {},
   vows: {},
   xp: {},
+  coins: 0,
+  shards: 0,
+  depth: 0,
+  lootSeq: 1,
+  loot: [],
+  runes: {},
+  wornLoot: emptyWornLoot(order),
+  specs: emptySpecs(order),
+  sockets: emptySockets(order),
+  embers: {},
+  ascend: emptyAscend(order),
+  loadouts: emptyLoadouts(order),
+  comps: [null, null, null],
+  sovereignClear: false,
+  mythicPity: 0,
+  bounties: emptyBounties(),
+  requests: { done: {}, claimed: {}, thanks: '' },
+  banterSeen: [],
+  setTokens: 0,
+  bossBests: {},
+  bossClears: {},
+  pinnedHunt: null,
+  records: { dummyDps: 0, burst: 0, depth: 0, sovereignTime: null, gauntletWave: 0 },
 })
 const before = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
-export const cleared = (save, s, n) => save.done || before([s, n], save.at)
-export const open = (save, s, n) => !!stops[s]?.nodes[n] && (save.done || !before(save.at, [s, n]))
+export const cleared = (save, s, n) => {
+  if (stops[s]?.optional) return !!save.sovereignClear || !!save.best?.[s + '.' + n]
+  return save.done || before([s, n], save.at)
+}
+export const open = (save, s, n) => {
+  if (!stops[s]?.nodes[n]) return false
+  if (stops[s].optional) return !!save.done || !!save.playtestAll
+  return save.done || !before(save.at, [s, n])
+}
 export const climbed = (save, id) => {
   const s = stops.findIndex((t) => t.who === id)
   return cleared(save, s, stops[s].nodes.length - 1)
 }
+export function nextFrontier(save) {
+  for (let s = 0; s < stops.length; s++) {
+    if (stops[s].optional) continue
+    if (!open(save, s, 0)) continue
+    if (!cleared(save, s, stops[s].nodes.length - 1)) return s
+  }
+  const sovereign = stops.findIndex((stop) => stop.key === 'sovereign')
+  if (sovereign >= 0 && open(save, sovereign, 0)) return sovereign
+  return Math.max(0, Math.min(stops.length - 1, save.at?.[0] ?? 0))
+}
 export function met(save) {
+  if (save.playtestAll) return [...order]
+  if (save.unified) {
+    const known = new Set(save.met ?? save.party ?? ['ash'])
+    known.add('ash')
+    if (save.party?.includes('io') || save.flags?.io) known.add('io')
+    if (save.party?.includes('cal') || save.flags?.cal) known.add('cal')
+    for (const id of order) {
+      const s = stops.findIndex((t) => t.who === id)
+      if (s >= 0 && cleared(save, s, 0)) known.add(id)
+    }
+    return order.filter((id) => known.has(id))
+  }
+  if (save.playtestAll) return [...order]
   return order.filter((id) => {
     if (id === 'ash') return true
     if (id === 'io') return open(save, 1, 3)
@@ -727,9 +862,13 @@ export function met(save) {
   })
 }
 export function advance(save, s, n) {
+  if (stops[s]?.optional) {
+    if (!open(save, s, n)) return save
+    return { ...save, sovereignClear: true }
+  }
   if (save.done || save.at[0] !== s || save.at[1] !== n) return save
   const next = stops[s].nodes[n + 1] ? [s, n + 1] : [s + 1, 0]
-  if (!stops[next[0]]) return { ...save, done: true }
+  if (!stops[next[0]] || stops[next[0]]?.optional) return { ...save, done: true }
   return { ...save, at: next }
 }
 // Which fighters a node fields: fixed early, chosen from Wrath on.
@@ -790,22 +929,53 @@ export function xpOf(save, id) {
 }
 export function fighter(save, id) {
   const p = cast[id],
-    level = levelOf(xpOf(save, id))
-  return {
-    ...p,
-    level,
-    max: Math.round(p.max * vigor(level)),
-    attack: p.attack * force(level),
-    mend: vigor(level),
-    // Two slots at the gate, a third with the mark, and a fourth for climbing your own terrace.
-    slots: climbed(save, id) ? 4 : 3,
-    fit: {
-      [p.home]: has('home', level) ? 1.25 : 1.15,
-      [p.second]: has('second', level) ? 1.15 : 1,
-      ...(has('third', level) ? { [p.third]: 1 } : {}),
-    },
+    level = levelOf(xpOf(save, id)),
+    stacks = save.ascend?.[id] ?? 0,
+    grown = ascendGrowth(stacks)
+  const fit = {
+    [p.home]: has('home', level) ? 1.25 : 1.15,
+    [p.second]: has('second', level) ? 1.15 : 1,
+    ...(has('third', level) ? { [p.third]: 1 } : {}),
   }
+  let max = Math.round(p.max * vigor(level) * grown)
+  let attack = p.attack * force(level) * grown
+  let charge = p.charge
+  let begin = {}
+  if (save.unified) {
+    const gearMods = journeyGearMods(save, id)
+    max = Math.round((max + gearMods.hp) * (1 + gearMods.hpPct / 100))
+    attack *= 1 + gearMods.atk / 100
+    charge *= 1 + gearMods.chg / 100
+    begin = gearMods.begin
+    for (const [role, n] of Object.entries(gearMods.fit)) fit[role] = (fit[role] ?? 0.75) + n
+  }
+  const built = applyBuild(
+    {
+      ...p,
+      id,
+      level,
+      ascend: stacks,
+      max,
+      attack,
+      charge,
+      mend: vigor(level),
+      begin,
+      calm: false,
+      regen: 0,
+      // Two slots at the gate, a third with the mark, and a fourth for climbing your own terrace.
+      slots: climbed(save, id) ? 4 : save.flags?.shrine ? 3 : save.unified ? 3 : 3,
+      fit,
+    },
+    buildMods(save, id),
+  )
+  const lean = specLean(id, save.specs?.[id] ?? [])
+  built.virtue = lean.virtue
+  built.sin = lean.sin
+  return built
 }
+export const openSpecs = (save, id) => freePoints(id, fighter(save, id).level, save.specs?.[id] ?? [], save.ascend?.[id] ?? 0)
+export const specCap = (save, id) => specPoints(fighter(save, id).level, save.ascend?.[id] ?? 0)
+export const depthCap = (save) => Math.max(5, ...order.map((id) => maxDepthFor(save.ascend?.[id] ?? 0)))
 // Everyone met learns something. Those who fought learn most.
 export function award(save, s, n, ids) {
   const first = !cleared(save, s, n)
@@ -813,7 +983,7 @@ export function award(save, s, n, ids) {
   const xp = { ...save.xp }
   const gains = met(save).map((id) => {
     const before = xpOf(save, id)
-    xp[id] = Math.min(total(CAP), before + Math.round(prize * (ids.includes(id) ? 1 : BENCH)))
+    xp[id] = Math.min(total(CAP), before + depthXp(Math.round(prize * (ids.includes(id) ? 1 : BENCH)), save.depth ?? 0))
     return { id, fought: ids.includes(id), before, after: xp[id], from: levelOf(before), to: levelOf(xp[id]) }
   })
   return { save: { ...save, xp }, gains }
@@ -825,8 +995,10 @@ export function fits(d, ids) {
     Array.isArray(d) &&
     d.length === base.length &&
     d.every(
-      (f, i) =>
-        f?.name === base[i].name &&
+      (f) =>
+        typeof f?.name === 'string' &&
+        f.name.trim() &&
+        f.name.length <= 24 &&
         Array.isArray(f.roles) &&
         f.roles.length === ids.length &&
         f.roles.every((r) => typeof r === 'string' && Object.hasOwn(roles, r)),
@@ -837,6 +1009,14 @@ export function deckFor(save, ids) {
   const kept = save.decks[deckKey(ids)]
   return structuredClone(fits(kept, ids) ? kept : defaultDeck(ids))
 }
+export function setParty(save, ids) {
+  const known = met(save)
+  const party = [...new Set(ids)].filter((id) => known.includes(id))
+  if (party.length !== 3) return save
+  const next = { ...save, party }
+  next.decks = { ...(save.decks ?? {}), [party.join('-')]: deckAfterSwap(save, party, (id) => fighter(next, id).level) }
+  return next
+}
 export const keepDeck = (save, ids, d) => ({
   ...save,
   decks: { ...save.decks, [deckKey(ids)]: structuredClone(d) },
@@ -844,13 +1024,19 @@ export const keepDeck = (save, ids, d) => ({
 export function setup(save, s, n, ids = field(save, s, n).ids) {
   const level = levelAt(s, n),
     base = stops[s].nodes[n].enemy
-  const enemy = { ...base, level, max: Math.round(base.max * force(level)) }
+  const depth = DEPTHS.includes(save.depth) ? save.depth : 0
+  const node = stops[s].nodes[n]
+  const enemy = applyPhase2(scaleEnemy({ ...base, level, max: Math.round(base.max * force(level)) }, depth), depth, {
+    boss: node.type === 'boss',
+    sovereign: stops[s].key === 'sovereign',
+  })
   return createBattle(deckFor(save, ids), enemy, {
     roster: ids.map((id) => fighter(save, id)),
     schemaGauges: ids.length === 1,
     favor: s >= 2,
     break: s >= 3,
-    power: levels[save.level].power * vigor(level),
+    power: levels[save.level].power * vigor(level) * depthPower(depth),
+    start: save.deckStart?.[ids.join('-')] ?? 0,
   })
 }
 export function record(save, s, n, time) {
@@ -869,6 +1055,9 @@ export function restore(text) {
   const [s, n] = Array.isArray(raw.at) ? raw.at : []
   if (Number.isInteger(s) && Number.isInteger(n) && stops[s]?.nodes[n]) save.at = [s, n]
   save.done = raw.done === true
+  save.sovereignClear = raw.sovereignClear === true
+  save.mythicPity = Number.isInteger(raw.mythicPity) ? Math.max(0, Math.min(4, raw.mythicPity)) : 0
+  if (raw.playtestAll === true) save.playtestAll = true
   if (Object.hasOwn(levels, raw.level)) save.level = raw.level
   if (Array.isArray(raw.party)) {
     const party = [...new Set(raw.party)].filter((id) => order.includes(id))
@@ -878,6 +1067,11 @@ export function restore(text) {
     const ids = k.split('-')
     if (ids.length <= 3 && ids.every((id) => order.includes(id)) && fits(d, ids)) save.decks[k] = d
   }
+  save.deckStart = {}
+  for (const [k, n] of Object.entries(raw.deckStart ?? {})) {
+    const ids = k.split('-')
+    if (ids.length <= 3 && ids.every((id) => order.includes(id)) && Number.isInteger(n) && n >= 0 && n < defaultDeck(ids).length) save.deckStart[k] = n
+  }
   for (const [k, t] of Object.entries(raw.best ?? {}))
     if (/^\d\.\d$/.test(k) && Number.isFinite(t) && t > 0) save.best[k] = t
   for (const id of order) {
@@ -886,6 +1080,261 @@ export function restore(text) {
     if (Number.isFinite(xp) && xp >= 0) save.xp[id] = Math.min(total(CAP), Math.round(xp))
     const vow = raw.vows?.[id]
     if (typeof vow === 'string' && Object.hasOwn(vows[id], vow)) save.vows[id] = vow
+    save.specs[id] = validTaken(id, raw.specs?.[id])
+    const worn = raw.wornLoot?.[id] && typeof raw.wornLoot[id] === 'object' ? raw.wornLoot[id] : {}
+    for (const slot of ['weapon', 'armor', 'relic']) {
+      const itemId = worn[slot]
+      const item = (Array.isArray(raw.loot) ? raw.loot : []).find((x) => x?.id === itemId)
+      save.wornLoot[id][slot] = validItem(item) && item.slot === slot ? itemId : null
+    }
+    save.sockets[id] = typeof raw.sockets?.[id] === 'string' ? raw.sockets[id] : null
+    const stacks = raw.ascend?.[id]
+    save.ascend[id] = Number.isInteger(stacks) ? Math.max(0, Math.min(ASCEND_CAP, stacks)) : 0
+  }
+  save.coins = Number.isFinite(raw.coins) ? Math.max(0, Math.min(99999, Math.round(raw.coins))) : 0
+  save.shards = Number.isFinite(raw.shards) ? Math.max(0, Math.min(9999, Math.round(raw.shards))) : 0
+  save.depth = DEPTHS.includes(raw.depth) ? raw.depth : 0
+  save.lootSeq = Number.isFinite(raw.lootSeq) ? Math.max(1, Math.min(1e6, Math.round(raw.lootSeq))) : 1
+  save.loot = Array.isArray(raw.loot) ? raw.loot.filter(validItem).slice(0, BAG) : []
+  for (const item of save.loot) normalizeRunes(item)
+  if (raw.embers && typeof raw.embers === 'object') {
+    save.embers = {}
+    for (const [k, who] of Object.entries(raw.embers)) if (typeof who === 'string' && order.includes(who)) save.embers[k] = who
+  }
+  const ids = new Set(save.loot.map((x) => x.id))
+  for (const id of order) {
+    for (const slot of ['weapon', 'armor', 'relic']) {
+      const itemId = save.wornLoot[id][slot]
+      if (itemId && !ids.has(itemId)) save.wornLoot[id][slot] = null
+    }
+  }
+  save.loadouts = validLoadouts(raw.loadouts, order)
+  save.comps = validComps(raw.comps)
+  save.bounties = validBounties(raw.bounties)
+  save.requests = validRequests(raw.requests)
+  save.banterSeen = Array.isArray(raw.banterSeen) ? raw.banterSeen.filter((id) => typeof id === 'string').slice(0, 12) : []
+  save.setTokens = Number.isFinite(raw.setTokens) ? Math.max(0, Math.min(999, Math.round(raw.setTokens))) : 0
+  save.runs = validRuns(raw.runs)
+  save.gauntletRecords = validRecords(raw.gauntletRecords)
+  save.trialBest = Number.isFinite(raw.trialBest) ? Math.max(0, Math.round(raw.trialBest)) : 0
+  save.trialLog = validTrialLog(raw.trialLog)
+  save.mastery = validMastery(raw.mastery)
+  save.bossBests = validBossBests(raw.bossBests)
+  save.bossClears = validBossClears(raw.bossClears)
+  save.pinnedHunt = raw.pinnedHunt && typeof raw.pinnedHunt === 'object' && typeof raw.pinnedHunt.id === 'string' ? { kind: raw.pinnedHunt.kind === 'set' ? 'set' : 'mythic', id: raw.pinnedHunt.id } : null
+  save.records = validHall(raw.records)
+  save.runes = validRuneBag(raw.runes)
+  for (const item of save.loot) normalizeRunes(item)
+  for (const id of order) {
+    for (const pack of save.loadouts[id]) {
+      if (!pack) continue
+      for (const slot of ['weapon', 'armor', 'relic']) {
+        if (pack.wornLoot[slot] && !ids.has(pack.wornLoot[slot])) pack.wornLoot[slot] = null
+      }
+    }
   }
   return save
+}
+
+export function harvest(save, s, n, ids) {
+  const depth = DEPTHS.includes(save.depth) ? save.depth : 0
+  const bonus = masteryBonus(save)
+  const gilded = gildedBonus(save)
+  const coins = Math.round(depthCoins(12 + levelAt(s, n) * 4 + (stops[s].nodes[n].type === 'boss' ? 20 : 0), depth) * (1 + bonus.coins + gilded))
+  const shards = Math.round(depthShards(depth) * (1 + bonus.shards + gilded))
+  const next = { ...save, coins: (save.coins ?? 0) + coins, shards: (save.shards ?? 0) + shards, loot: [...(save.loot ?? [])] }
+  let loot = null
+  if (stops[s].key !== 'sovereign' && next.loot.length < BAG) {
+    const seq = next.lootSeq ?? 1
+    next.lootSeq = seq + 1
+    const seed = (seq * 997 + levelAt(s, n) * 13 + depth * 17 + s * 31 + n) >>> 0
+    loot = rollDrop({
+      seed,
+      id: `loot-${seq}`,
+      foeLevel: levelAt(s, n),
+      depth,
+      boss: stops[s].nodes[n].type === 'boss',
+      mythicBonus: bonus.mythic,
+    })
+    if (loot) next.loot.push(loot)
+  }
+  const boss = stops[s].nodes[n].type === 'boss'
+  if (stops[s].key === 'sovereign') {
+    next.shards = (next.shards ?? 0) + 24
+    if (next.loot.length < BAG) {
+      const seq = next.lootSeq ?? 1
+      next.lootSeq = seq + 1
+      loot = rollItem({ seed: (seq * 997 + s * 31 + n) >>> 0, id: `loot-${seq}`, rarity: 'mythic', ilvl: Math.min(30, levelAt(s, n) + 2), boss: true })
+      next.loot.push(loot)
+    }
+    const rune = depth >= 8 ? 'ashfire:radiant' : 'ashfire:greater'
+    addRune(next, rune)
+    next.runeDrop = rune
+    next.sovereignClear = true
+    return { save: next, coins, loot, rune, shards: 24 }
+  }
+  if (boss || depth >= 2) {
+    const rune = rollRune({ seed: (next.lootSeq ?? 1) * 41 + s * 7 + n + depth, depth, boss })
+    addRune(next, rune)
+    next.runeDrop = rune
+  }
+  return { save: next, coins, loot, rune: next.runeDrop ?? null }
+}
+export function wearLoot(save, id, slot, itemId) {
+  if (!order.includes(id) || !['weapon', 'armor', 'relic'].includes(slot)) return save
+  const wornLoot = structuredClone(save.wornLoot ?? emptyWornLoot(order))
+  if (itemId) {
+    const item = (save.loot ?? []).find((x) => x.id === itemId)
+    if (!item || item.slot !== slot) return save
+    for (const who of order) if (wornLoot[who]?.[slot] === itemId) wornLoot[who][slot] = null
+  }
+  wornLoot[id] ??= { weapon: null, armor: null, relic: null }
+  wornLoot[id][slot] = itemId || null
+  return { ...save, wornLoot }
+}
+export function salvageLoot(save, itemId) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return save
+  const item = loot[i]
+  if (item.locked || wornLootIds(save).has(itemId)) return save
+  loot.splice(i, 1)
+  return { ...save, loot, shards: (save.shards ?? 0) + salvageValue(item) }
+}
+export function lockLoot(save, itemId) {
+  const loot = (save.loot ?? []).map((item) => (item.id === itemId ? { ...item, locked: !item.locked } : item))
+  if (loot.every((item, i) => item === save.loot[i])) return save
+  return { ...save, loot }
+}
+export function bulkSalvage(save, rarity) {
+  const plan = bulkSalvagePlan(save, rarity)
+  if (!plan.count) return save
+  const drop = new Set(plan.items.map((item) => item.id))
+  return { ...save, loot: (save.loot ?? []).filter((item) => !drop.has(item.id)), shards: (save.shards ?? 0) + plan.shards }
+}
+export function saveLoadout(save, id, index, name) {
+  if (!order.includes(id) || index < 0 || index >= LOADOUT_SLOTS) return save
+  const loadouts = structuredClone(save.loadouts ?? emptyLoadouts(order))
+  loadouts[id] ??= emptyLoadouts(order)[id]
+  loadouts[id][index] = snapshotLoadout(save, id, name)
+  return { ...save, loadouts }
+}
+export function nameLoadout(save, id, index, name) {
+  const pack = save.loadouts?.[id]?.[index]
+  if (!pack) return save
+  const loadouts = structuredClone(save.loadouts)
+  loadouts[id][index] = { ...pack, name: cleanName(name, pack.name) }
+  return { ...save, loadouts }
+}
+export function loadLoadout(save, id, index) {
+  const pack = save.loadouts?.[id]?.[index]
+  if (!pack) return save
+  const next = structuredClone(save)
+  applyLoadout(next, id, pack, { level: fighter(next, id).level, stacks: next.ascend?.[id] ?? 0, people: order })
+  return next
+}
+function payClimb(save, cost) {
+  if ((save.coins ?? 0) < cost.coins || (save.shards ?? 0) < cost.shards) return null
+  return { ...save, coins: save.coins - cost.coins, shards: save.shards - cost.shards }
+}
+export function rerollLoot(save, itemId, seed = 1) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return save
+  const paid = payClimb(save, rerollPrice(loot[i]))
+  if (!paid) return save
+  loot[i] = rerollItem(loot[i], seed)
+  return { ...paid, loot }
+}
+export function lockAffix(save, itemId, index) {
+  const loot = (save.loot ?? []).map((item) => {
+    if (item.id !== itemId || !item.affixes[index]) return item
+    return { ...item, affixLock: item.affixLock === index ? null : index }
+  })
+  return { ...save, loot }
+}
+export function temperLoot(save, itemId) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return save
+  const nextItem = temperItem(loot[i])
+  if (!nextItem) return save
+  const paid = payClimb(save, temperCost(loot[i]))
+  if (!paid) return save
+  loot[i] = nextItem
+  return { ...paid, loot }
+}
+export function imprintLoot(save, itemId, imprint) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0 || (loot[i].temper | 0) < 5 || !Object.hasOwn(IMPRINTS, imprint)) return save
+  const paid = payClimb(save, imprintCost())
+  if (!paid) return save
+  loot[i] = { ...loot[i], imprint }
+  return { ...paid, loot }
+}
+export function temperLootMax(save, itemId) {
+  let next = save
+  for (let n = 0; n < 5; n++) {
+    const stepped = temperLoot(next, itemId)
+    if (stepped === next) break
+    next = stepped
+  }
+  return next
+}
+export function convertLoot(save, itemId, slot) {
+  if (wornLootIds(save).has(itemId)) return save
+  const item = (save.loot ?? []).find((x) => x.id === itemId)
+  const nextItem = item && convertSetItem(item, slot)
+  if (!nextItem) return save
+  let next = { ...save, loot: [...save.loot] }
+  if ((save.setTokens ?? 0) >= 1) next.setTokens = save.setTokens - 1
+  else {
+    const spare = spareSetPiece(save, item)
+    const paid = spare && payClimb(save, convertCost(item))
+    if (!paid) return save
+    next = { ...paid, loot: save.loot.filter((x) => x.id !== spare.id), setTokens: save.setTokens ?? 0 }
+  }
+  next.loot = next.loot.map((x) => (x.id === itemId ? nextItem : x))
+  return next
+}
+export function claimContract(save, id, seed = 1) {
+  const next = structuredClone(save)
+  return claimBounty(next, id, seed) ? next : save
+}
+export function upgradeLoot(save, itemId, seed = 1) {
+  const loot = [...(save.loot ?? [])]
+  const i = loot.findIndex((x) => x.id === itemId)
+  if (i < 0) return save
+  const nextItem = upgradeItem(loot[i], seed)
+  if (!nextItem) return save
+  const paid = payClimb(save, upgradeCost(loot[i]))
+  if (!paid) return save
+  loot[i] = nextItem
+  return { ...paid, loot }
+}
+export function spendSpec(save, id, nodeId) {
+  const specs = { ...(save.specs ?? emptySpecs(order)), [id]: validTaken(id, save.specs?.[id] ?? []) }
+  if (!canTake(id, nodeId, specs[id], fighter(save, id).level, save.ascend?.[id] ?? 0)) return save
+  specs[id] = takeNode(id, nodeId, specs[id], fighter(save, id).level, save.ascend?.[id] ?? 0)
+  return { ...save, specs }
+}
+export function resetSpecs(save, id) {
+  return { ...save, specs: { ...(save.specs ?? emptySpecs(order)), [id]: [] } }
+}
+export function setDepth(save, depth, { force = false } = {}) {
+  if (!DEPTHS.includes(depth)) return save
+  if (!force && depth > depthCap(save)) return save
+  return { ...save, depth }
+}
+export function canAscend(save, id) {
+  return order.includes(id) && fighter(save, id).level >= CAP && (save.ascend?.[id] ?? 0) < ASCEND_CAP
+}
+export function ascend(save, id) {
+  if (!canAscend(save, id)) return save
+  return {
+    ...save,
+    ascend: { ...(save.ascend ?? emptyAscend(order)), [id]: (save.ascend?.[id] ?? 0) + 1 },
+    xp: { ...save.xp, [id]: 0 },
+  }
 }

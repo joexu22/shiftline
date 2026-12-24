@@ -3,16 +3,28 @@ import { settings } from './settings.js'
 let ctx, noise
 const last = {}
 function ready() {
+  if (typeof window === 'undefined') return false
   if (!ctx) {
     const Audio = window.AudioContext || window.webkitAudioContext
     if (!Audio) return false
-    ctx = new Audio()
+    try {
+      ctx = new Audio()
+    } catch {
+      return false
+    }
     noise = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate)
     const d = noise.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   }
-  if (ctx.state === 'suspended') ctx.resume()
+  if (ctx.state === 'suspended') ctx.resume()?.catch?.(() => {})
   return true
+}
+export function unlockAudio() {
+  try {
+    return ready()
+  } catch {
+    return false
+  }
 }
 function out(at, length, level) {
   const g = ctx.createGain()
@@ -56,13 +68,17 @@ const sounds = {
   ko: () => tone(330, 55, 0.55, 0.17, 'sawtooth'),
   heal: () => run([660, 880], 0.06, 0.12, 0.06, 'sine'),
   effect: () => run([520, 780, 1040], 0.04, 0.09, 0.035, 'triangle'),
-  shift: () => (hiss(2600, 0.1, 0.1), tone(300, 620, 0.1, 0.07, 'triangle')),
-  danger: () => run([392, 370, 392, 370], 0.11, 0.09, 0.07, 'square'),
+  shift: () => (hiss(3200, 0.12, 0.08), run([784, 1175, 1568], 0.04, 0.16, 0.06, 'triangle')),
+  danger: () => (run([392, 370, 392, 370], 0.11, 0.09, 0.07, 'square'), tone(180, 90, 0.18, 0.05, 'sawtooth')),
+  crit: () => (hiss(1800, 0.08, 0.2), tone(240, 70, 0.12, 0.12, 'square')),
+  clink: () => run([1319, 1760, 2093], 0.035, 0.1, 0.05, 'triangle'),
   sentry: () => tone(240, 480, 0.2, 0.12, 'triangle'),
   block: () => (hiss(900, 0.3, 0.35), run([523, 784], 0.03, 0.4, 0.1, 'triangle')),
   stagger: () => (hiss(700, 0.4, 0.35), run([392, 523, 659, 1047], 0.05, 0.22, 0.09, 'square')),
+  surge: () => (hiss(1400, 0.35, 0.22), run([523, 659, 784, 1047, 1319], 0.05, 0.28, 0.08, 'triangle')),
   drop: () => tone(420, 150, 0.22, 0.07, 'triangle'),
   phase: () => tone(80, 160, 0.6, 0.2, 'sawtooth'),
+  phase2: () => run([523, 784, 1046, 1318], 0.05, 0.18, 0.07, 'triangle'),
   sealed: () => run([196, 185], 0.16, 0.3, 0.13, 'sawtooth'),
   road: () => run([523, 659, 784, 1047, 1319], 0.09, 0.5, 0.1, 'triangle'),
   ember: () => (hiss(1200, 0.5, 0.22), run([330, 494, 659, 988], 0.06, 0.35, 0.08, 'triangle')),
@@ -87,18 +103,34 @@ const sounds = {
   into: () => (hiss(1600, 0.5, 0.25), run([196, 247, 294, 370, 440, 554], 0.05, 0.12, 0.08, 'square')),
   bell: () => ([220, 331, 442, 663, 887].forEach((f, i) => tone(f, f * 0.995, 3.2 - i * 0.4, 0.12 / (i + 1), 'sine'))),
   victory: () => run([523, 523, 523, 698, 880, 1047], 0.12, 0.34, 0.09, 'square'),
+  sgrade: () => (run([659, 784, 988, 1319], 0.07, 0.22, 0.08, 'triangle'), run([1319, 1568, 1976], 0.09, 0.4, 0.07, 'sine')),
   defeat: () => run([392, 349, 311, 233], 0.2, 0.42, 0.09, 'triangle'),
 }
+export function victoryCue(grade) {
+  return grade === 'S' ? 'sgrade' : 'victory'
+}
+
+export function fanfareFor(grade, { mute = false, sound = 60 } = {}) {
+  if (mute || !sound) return null
+  return victoryCue(grade)
+}
+
 export function play(name, gap = 0.045) {
-  if (!settings.sound || !sounds[name] || !ready()) return
+  if (settings.mute || !settings.sound || !sounds[name]) return
+  try {
+    if (!ready()) return
+  } catch {
+    return
+  }
   if (ctx.currentTime - (last[name] ?? -1) < gap) return
   last[name] = ctx.currentTime
   sounds[name]()
 }
 export function hear(e) {
-  if (e.type === 'hit') play(e.big ? 'break' : e.parried ? 'parry' : e.kind)
+  if (e.type === 'hit') play(e.big ? 'crit' : e.parried ? 'parry' : e.kind)
   else if (e.type === 'hurt') play(e.ko ? 'ko' : e.intercepted ? 'physical' : 'hurt')
   else if (e.type === 'favor' || e.type === 'dispel' || e.type === 'cleanse') play('effect')
+  else if (e.type === 'surge') play(e.lean === 'sin' ? 'crit' : 'surge')
   else if (e.type === 'timeout') play('defeat')
   else play(e.type)
 }

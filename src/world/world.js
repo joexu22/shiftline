@@ -7,7 +7,25 @@ import { talk, listen, scenes, names, goal, errands } from './script.js'
 import { bake, paint, T } from './draw.js'
 import { figure, looks } from './people.js'
 import { menu, shopMenu } from './menu.js'
-import { play } from '../sfx.js'
+import { stationTarget, stationsHtml } from '../stations.js'
+import { partyBarHtml } from '../partybar.js'
+import { campaignProgressHtml } from '../progress.js'
+import { play, unlockAudio } from '../sfx.js'
+import { settings, toggleMute } from '../settings.js'
+import { applyAutoSalvage } from '../farm.js'
+import { rpgSaveKey } from '../playtest.js'
+import { restoreRpg } from '../rpg.js'
+import { noteFight, rolesOf } from '../bounties.js'
+import { cast } from '../campaign.js'
+import { breakdownHtml, recordRun, summarizeFight } from '../analytics.js'
+import { noteMastery, masteryToast } from '../mastery.js'
+import { levelUpStripHtml } from '../levelup.js'
+import { noteBossClear } from '../records.js'
+import { lockHuntDrop } from '../hunt.js'
+import { tacticalGrade } from '../grade.js'
+import { noteSession } from '../session.js'
+import { lootCardHtml } from '../quickloot.js'
+let masteryBanner = ''
 
 const STEP_TIME = 0.17
 const RUN_TIME = 0.115
@@ -21,13 +39,13 @@ addEventListener('touchstart', touched, { once: true, passive: true })
 
 export function readSave() {
   try {
-    return S.restore(localStorage.getItem(S.key), maps)
+    return restoreRpg(localStorage.getItem(rpgSaveKey()), maps) ?? S.restore(localStorage.getItem(rpgSaveKey()), maps)
   } catch {
     return null
   }
 }
 export function journey(host) {
-  const { screen, save, hum, fightOn, fightOff, art, onTitle, options, kept } = host
+  const { screen, save, hum, fightOn, fightOff, art, onTitle, onClimb, options, kept } = host
   let room,
     baked,
     cam = [0, 0],
@@ -54,9 +72,12 @@ export function journey(host) {
   screen.style.zoom = 1
   screen.hidden = false
   screen.innerHTML = `<canvas class="view" role="img" aria-label="The world"></canvas>
-    <div class="hud"><div class="grace" title="Grace: powers use it. It comes back as you walk."><b>Grace</b><span></span></div><div class="purse"><i></i><span></span></div></div>
+    <div class="hud"><div class="grace" title="Grace: powers use it. It comes back as you walk."><b>Grace</b><span></span></div><div class="purse"><i></i><span></span></div><button class="mute" data-mute>${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button></div>
     <div class="powers" role="toolbar" aria-label="Powers"></div>
     <button class="open" aria-label="Menu">Menu <kbd>Esc</kbd></button>
+    <div class="station-bar" hidden></div>
+    <div class="party-bar-host" hidden></div>
+    <div class="campaign-pill-host" hidden></div>
     <div class="hint" hidden></div>
     <div class="place" aria-live="polite"></div>
     <div class="toast" aria-live="polite"></div>
@@ -75,7 +96,7 @@ export function journey(host) {
     // A reload puts everyone back at the door of the room, so no puzzle can be saved half pushed.
     const kept = { ...save, map: room.id, at: room.entry.at, face: room.entry.face }
     try {
-      localStorage.setItem(S.key, JSON.stringify(kept))
+      localStorage.setItem(rpgSaveKey(), JSON.stringify(kept))
     } catch {}
   }
   function resize() {
@@ -159,7 +180,7 @@ export function journey(host) {
     const [hx, hy, lift] = heroAt()
     for (const o of others()) list.push({ x: o.x, y: o.y, look: o.id, face: o.face, frame: o.moving ? 1 + (walkFrame % 2) : 0 })
     const flicker = invincible > now && Math.floor(now * 12) % 2 ? 0.45 : undefined
-    list.push({ x: hx, y: hy + 0.2, lift, look: 'ash', face: save.face, frame: moving ? 1 + (walkFrame % 2) : 0, alpha: flicker })
+    list.push({ x: hx, y: hy + 0.2, lift, look: save.party[0] ?? 'ash', face: save.face, frame: moving ? 1 + (walkFrame % 2) : 0, alpha: flicker })
     const s = jolt > now && !still.matches ? [Math.sin(now * 80) * 2, Math.cos(now * 71) * 2] : [0, 0]
     paint(ctx, room, baked, { cam: [Math.round(cam[0] + s[0]), Math.round(cam[1] + s[1])], w: view[0], h: view[1], t: now, actors: list, fx, hero: [hx, hy], place: at })
   }
@@ -271,10 +292,26 @@ export function journey(host) {
     const max = S.graceMax(save)
     $('.grace span').innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < save.grace ? 'on' : ''}"></i>`).join('')
     $('.purse span').textContent = save.coins
-    const mine = Object.entries(powers).filter(([k, p]) => save.party.includes(p.who) && (k !== 'tend' || f().shrine))
+    const known = new Set([...(save.met ?? []), ...save.party, 'ash'])
+    const mine = Object.entries(powers).filter(([k, p]) => known.has(p.who) && (k !== 'tend' || f().shrine))
     $('.powers').innerHTML = mine
       .map(([k, p], i) => `<button data-power="${k}" style="--c:${p.color}" title="${p.tip} Costs ${p.cost} Grace." ${save.grace < p.cost ? 'data-low' : ''}><kbd>${i + 1}</kbd>${p.name}</button>`)
       .join('')
+    const bar = $('.station-bar')
+    if (bar) {
+      bar.hidden = room?.id !== 'town'
+      bar.innerHTML = room?.id === 'town' ? stationsHtml() : ''
+    }
+    const partyBar = $('.party-bar-host')
+    if (partyBar) {
+      partyBar.hidden = room?.id !== 'town'
+      partyBar.innerHTML = room?.id === 'town' ? partyBarHtml(save, (id) => S.levelIn(save, id), art) : ''
+    }
+    const campaignPill = $('.campaign-pill-host')
+    if (campaignPill) {
+      campaignPill.hidden = room?.id !== 'town'
+      campaignPill.innerHTML = room?.id === 'town' ? campaignProgressHtml(save) : ''
+    }
   }
   async function dark(on, time = 260) {
     veil.style.transitionDuration = time + 'ms'
@@ -411,12 +448,50 @@ export function journey(host) {
                 },
           onLeave: (s) => {
             if (s) S.keepHp(save, s.team)
-            if (s?.result === 'defeat') return back('lost')
+            if (s?.result === 'defeat' || s?.result === 'timeout') {
+              noteFight(save, { win: false })
+              recordRun(save, summarizeFight(s, { title: foes[kind]?.name ?? 'Fight', depth: save.depth ?? 0, win: false }))
+              return back('lost')
+            }
             back('left')
           },
           onWin: async (s) => {
+            recordRun(save, summarizeFight(s, { title: foes[kind]?.name ?? 'Fight', depth: save.depth ?? 0, win: true }))
+            noteFight(save, {
+              win: true,
+              depth: save.depth ?? 0,
+              staggers: s.stats?.staggers ?? 0,
+              boss: !!foes[kind]?.boss,
+              roles: rolesOf(save.party, cast),
+            })
+            const beforeCoins = save.coins ?? 0
+            const beforeShards = save.shards ?? 0
+            const unlocked = noteMastery(save, { win: true, depth: save.depth ?? 0, staggers: s.stats?.staggers ?? 0, boss: !!foes[kind]?.boss, ids: save.party })
+            if (unlocked.length) masteryBanner = masteryToast(unlocked)
             const levels = Object.fromEntries(save.party.map((id) => [id, S.levelIn(save, id)]))
+            if (foes[kind]?.boss) {
+              const noted = noteBossClear(save, kind, { grade: tacticalGrade(s, { boss: true }).grade, time: s.time, depth: save.depth ?? 0 })
+              save.bossBests = noted.bossBests
+              save.bossClears = noted.bossClears
+            }
             const won = S.spoils(save, kind, s.team)
+            if (won.loot) {
+              const locked = lockHuntDrop(save, won.loot)
+              save.loot = locked.save.loot
+              won.loot = locked.item
+            }
+            const filtered = applyAutoSalvage(save, won.loot, settings.autoSalvage)
+            won.loot = filtered.kept
+            won.salvaged = filtered.summary
+            noteSession({
+              win: true,
+              coins: Math.max(0, (save.coins ?? 0) - beforeCoins),
+              shards: Math.max(0, (save.shards ?? 0) - beforeShards),
+              rune: !!won.rune,
+              mythic: won.loot?.rarity === 'mythic',
+              dps: save.runs?.[0]?.dps ?? 0,
+              masteries: unlocked.length,
+            })
             back('won')
             await tally(won, levels)
           },
@@ -440,6 +515,7 @@ export function journey(host) {
   }
   let tallying = false
   async function tally(won, was) {
+    play('victory')
     tallying = true
     busy++
     const rows = won.gains
@@ -448,14 +524,38 @@ export function journey(host) {
     const vow = save.party.filter((id) => S.openVows(save, id) && [3, 6, 9].some((n) => was[id] < n && S.levelIn(save, id) >= n))
     sheet.hidden = false
     sheet.className = 'sheet tally'
-    sheet.innerHTML = `<div class="panel"><h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
-      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}</p>
+    sheet.innerHTML = `<div class="panel">${masteryBanner}<h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${levelUpStripHtml(won.gains, (id) => names[id], (id) => save.ascend?.[id] ?? 0)}${rows}
+      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.rune ? ` · ${won.rune}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
+      ${won.gains.some((g) => g.fought === false) ? `<p class="fine">Bench XP · ${won.gains.filter((g) => g.fought === false).map((g) => `${names[g.id]} +${g.after - g.before}`).join(' · ')}</p>` : ''}
+      ${lootCardHtml(save, won.loot, S.fighter, (id) => names[id])}
+      ${breakdownHtml(save.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}
       <button class="done">Continue</button></div>`
     faces(sheet)
     play(won.gains.some((g) => g.to > g.from) ? 'great' : 'coin')
     const b = sheet.querySelector('.done')
     b.focus({ preventScroll: true })
+    sheet.onclick = (ev) => {
+      const equip = ev.target.closest('[data-do="victoryequip"]')
+      const lock = ev.target.closest('[data-do="victorylock"]')
+      const salvage = ev.target.closest('[data-do="victorysalvage"]')
+      if (equip) {
+        const item = save.loot.find((piece) => piece.id === equip.dataset.item)
+        if (item && equip.dataset.who) S.wearLoot(save, equip.dataset.who, item.slot, item.id)
+        won.loot = save.loot.find((piece) => piece.id === equip.dataset.item) ?? won.loot
+      } else if (lock) {
+        S.lockLoot(save, lock.dataset.item)
+        won.loot = save.loot.find((item) => item.id === lock.dataset.item) ?? won.loot
+      } else if (salvage && S.salvageLoot(save, salvage.dataset.item)) {
+        won.loot = null
+        won.salvaged = { text: 'Salvaged' }
+        const coins = sheet.querySelector('.coins')
+        if (coins && !coins.textContent.includes('Salvaged')) coins.textContent += ' · Salvaged'
+      } else return
+      const card = sheet.querySelector('.loot-card')
+      if (card) card.outerHTML = lootCardHtml(save, won.loot, S.fighter, (id) => names[id])
+      else if (won.loot) sheet.querySelector('.coins')?.insertAdjacentHTML('afterend', lootCardHtml(save, won.loot, S.fighter, (id) => names[id]))
+    }
     await new Promise((done) => (b.onclick = done))
     play('ui')
     sheet.hidden = true
@@ -467,6 +567,11 @@ export function journey(host) {
     busy++
     await dark(true, 700)
     const lamp = save.lamp ?? { map: 'shore', at: maps.shore.spots.start.slice(0, 2) }
+    sheet.hidden = false
+    sheet.className = 'sheet tally'
+    sheet.innerHTML = `<div class="panel"><h2>Defeat</h2>${breakdownHtml(save.runs?.[0])}<button class="done">Continue</button></div>`
+    await new Promise((done) => (sheet.querySelector('.done').onclick = done))
+    sheet.hidden = true
     S.rest(save)
     go(lamp.map, lamp.at, 'down')
     await wait(300)
@@ -566,7 +671,7 @@ export function journey(host) {
     if (t.type === 'foe') return clash(t, true)
     if (t.type === 'sprout') return say('none', [f().shrine ? 'Dry, but not dead. Try Tend.' : 'A sprout with nothing to say for itself. The wall above it has old holds in it.'])
     if (t.type === 'gate') return say('none', [t.look === 'great' ? 'The great gate. It opens at the bell.' : t.plates ? 'Bars. There are plates in the floor nearby, worn by something heavy.' : 'Bars. They open from the other side.'])
-    if (t.type === 'block') return toast(save.party.includes('ash') ? 'Walk into it to push. Bear drags it back.' : '')
+    if (t.type === 'block') return toast('Walk into it to push. Bear drags it back.')
     if (t.type === 'decor' || t.type === 'spot2') {
       const words = { boat: 'Dov’s boat. More patch than boat.', bed: 'Made, very neatly, by someone who had time.', altar: 'A spoon, polished from ringing.', shelf: 'Things kept in case.', oven: 'Warm. Something is always nearly ready.', bell: 'The bell. It has a small dent on the inside, about claw height.', helmet: 'Not for sale. It has a name in it.', bags: 'Two bags, packed. The straps have dust on them.', plates: 'Two plates, laid.', candles: 'One for everybody who went up. There are not many.' }
       const well = f().bell ? 'Water, right to the top. It tastes of nothing at all. It’s wonderful.' : 'Dry, and white around the edge.'
@@ -646,7 +751,7 @@ export function journey(host) {
     const r = step(room, face)
     const time = held.run ? RUN_TIME : STEP_TIME
     if (r.kind === 'warp') {
-      if (r.to === 'end') return finale()
+      if (r.to === 'end') return f().stair && onClimb ? onClimb(save) : finale()
       busy++
       if (r.thing?.door) play('door')
       await dark(true, 200)
@@ -736,7 +841,7 @@ export function journey(host) {
     }
   }
   // --- Panels
-  async function panel(make, tab) {
+  async function panel(make, tab, who = null) {
     if (!alive) return
     busy++
     play('page')
@@ -744,7 +849,7 @@ export function journey(host) {
     sheet.hidden = false
     await new Promise((done) =>
       make(sheet, {
-        save, names, goal: goal(f()), errands: errands(f()), tab, faces,
+        save, names, goal: goal(f()), errands: errands(f()), tab, who, faces,
         close: () => done(),
         options: () => {
           sheet.hidden = true
@@ -764,6 +869,10 @@ export function journey(host) {
         changed: () => {
           hud()
           keep()
+        },
+        farmBoss: (stop) => {
+          done()
+          host.farmBoss?.(stop)
         },
       }),
     )
@@ -797,7 +906,7 @@ export function journey(host) {
       <p>Behind you, a town is arguing about who goes first. Ahead there are seven terraces, and four people you have not met.</p>
       <dl><dt>Time</dt><dd>${mins} min</dd><dt>Level</dt><dd>${S.levelIn(save, 'ash')}</dd><dt>Embers</dt><dd>${S.found(save).length} of ${Object.keys(embers).length}</dd><dt>Errands</dt><dd>${done} of 4</dd></dl>
       <p class="fine">This is the end of the first area. Thank you for playing.</p>
-      <div class="ends"><button class="done" data-go="back">Back to Saltfoot</button><button data-go="title">Title</button></div></div>`
+      <div class="ends"><button class="done" data-go="climb">Climb the stair</button><button data-go="back">Back to Saltfoot</button><button data-go="title">Title</button></div></div>`
     veil.classList.remove('on')
     hum('opening')
     sheet.querySelector('.done').focus({ preventScroll: true })
@@ -807,6 +916,10 @@ export function journey(host) {
     if (pick === 'title') {
       leave()
       return onTitle()
+    }
+    if (pick === 'climb' && onClimb) {
+      leave()
+      return onClimb(save)
     }
     go('town', [19, 5], 'down')
     busy--
@@ -866,6 +979,13 @@ export function journey(host) {
   }
   const down = (ev) => {
     if (screen.hidden || !screen.classList.contains('world') || ev.metaKey || ev.ctrlKey || ev.altKey) return
+    if (ev.target.matches?.('input, textarea, select') || ev.target.closest?.('input, textarea, select')) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        cancel()
+      }
+      return
+    }
     const face = keyFace[ev.code]
     if (ev.key === 'Shift') return void (held.run = true)
     if (ev.key === 'Tab') return
@@ -877,6 +997,11 @@ export function journey(host) {
       return
     }
     if (ev.repeat && ev.key !== 'x') return ev.preventDefault()
+    if (ev.key === '?' && !ev.target.matches?.('input, textarea, select')) {
+      ev.preventDefault()
+      panel(menu, 'guide')
+      return
+    }
     if (['Enter', ' ', 'z', 'Z', 'e', 'E'].includes(ev.key)) {
       ev.preventDefault()
       confirm()
@@ -891,14 +1016,49 @@ export function journey(host) {
     if (keyFace[ev.code]) press(keyFace[ev.code], false)
   }
   const drop = () => (held = Object.assign([], { run: false }))
+  const onJump = (ev) => {
+    const id = ev.detail
+    if (!alive) return
+    if (id === 'settings') {
+      options(() => resume())
+      return
+    }
+    if (id === 'map' || id === 'saltfoot') {
+      if (id === 'map' && save.flags?.stair && onClimb) onClimb(save)
+      return
+    }
+    const tab = id === 'party' || id?.startsWith('build:') ? 'sheet' : id === 'deck' ? 'formations' : id === 'dummy' ? 'sheet' : id === 'bestiary' ? 'codex' : id
+    if (!['forge', 'sheet', 'formations', 'codex', 'relics', 'bounties'].includes(tab)) return
+    if (!sheet.hidden) sheet.querySelector(`[data-tab="${tab}"]`)?.click()
+    else if (!busy) panel(menu, tab)
+  }
+  addEventListener('shiftline-jump', onJump)
   addEventListener('keydown', down)
   addEventListener('keyup', up)
   addEventListener('blur', drop)
   addEventListener('resize', resize)
   screen.onclick = (ev) => {
+    const mute = ev.target.closest('[data-mute]')
+    if (mute) {
+      unlockAudio()
+      toggleMute()
+      mute.textContent = `${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}`
+      return
+    }
     const p = ev.target.closest('[data-power]')
     if (p) return cast(p.dataset.power), p.blur()
     if (ev.target.closest('.open')) return ev.target.closest('.open').blur(), !busy && panel(menu)
+    const partyBuild = ev.target.closest('[data-party-build]')
+    if (partyBuild && !busy) return panel(menu, 'sheet', partyBuild.dataset.partyBuild)
+    if (ev.target.closest('[data-campaign-progress]') && !busy) return panel(menu, 'mastery')
+    const station = ev.target.closest('[data-station]')
+    if (station && !busy) {
+      const target = stationTarget(station.dataset.station, save)
+      if (target?.kind === 'menu') return panel(menu, target.tab)
+      if (target?.kind === 'climb' && onClimb) return onClimb(save)
+      if (target?.kind === 'warp') go(target.map, target.at, target.face)
+      return
+    }
     if (ev.target.closest('.box') && !ev.target.closest('.answers')) return advance?.()
     if (ev.target === canvas && advance) return advance()
     if (ev.target === canvas) return toward(ev)
@@ -1037,6 +1197,7 @@ export function journey(host) {
   }
   function hint() {
     const el = $('.hint')
+    if (!el) return
     const t = facing(room)
     const verbs = { npc: 'Talk', sign: 'Read', chest: 'Open', pot: 'Search', lamp: 'Rest', lever: 'Pull', herb: 'Pick', ember: 'Take', silt: 'Dig', shrine: 'Touch', sprout: 'Look', gate: 'Look', decor: 'Look', echo: 'Touch', spot2: 'Look', hermit: 'Look', foe: 'Surprise' }
     let text = t && verbs[t.type]
@@ -1057,6 +1218,7 @@ export function journey(host) {
   }
   function leave() {
     alive = false
+    removeEventListener('shiftline-jump', onJump)
     removeEventListener('keydown', down)
     removeEventListener('keyup', up)
     removeEventListener('blur', drop)
@@ -1072,6 +1234,7 @@ export function journey(host) {
     hum(room.map.song)
     hud()
   } else go(save.map, save.at, save.face)
+  if (host.openTab) setTimeout(() => panel(menu, host.openTab), 0)
   last = performance.now()
   requestAnimationFrame(frame)
   if (!f().arrived) {
@@ -1092,6 +1255,7 @@ export function journey(host) {
     },
     cast,
     go,
+    leave,
     unit: () => unit,
   }
   window.shiftlineWorld = self

@@ -7,17 +7,27 @@
 </head><body>
 <div id="screen"></div>
 <main hidden>
+<div id="pauseBanner" hidden>PAUSED · Press 1–6 to queue Shift · G to queue Surge · Space to resume</div>
 <header>
 <h1><i></i>SHIFT<span>LINE</span></h1>
 <div id="clock" title="Time until meltdown">03:00</div>
 <nav>
-<button id="leave" title="Leave the fight" aria-label="Leave the fight"><svg viewBox="0 0 20 20"><path d="M9 3H3v14h6M8 10h10M14 6l4 4-4 4"/></svg></button>
-<button id="music" title="Music · Cinder Rush (M)" aria-label="Music" aria-pressed="true">♫</button>
-<button id="speed" title="Battle speed">1×</button>
+<span class="fight-primary">
 <button id="pause" title="Pause or resume (Space)" aria-label="Pause" disabled>Ⅱ</button>
 <button id="retry" title="Restart" aria-label="Restart">↻</button>
+<button id="leave" title="Leave the fight" aria-label="Leave the fight"><svg viewBox="0 0 20 20"><path d="M9 3H3v14h6M8 10h10M14 6l4 4-4 4"/></svg></button>
+</span>
+<span class="fight-tactics">
+<button id="speed" title="Battle speed (R)">1×</button>
+<button id="assist" title="Auto-Shift assist" aria-pressed="false">Shift</button>
+<button id="autosurge" title="Auto-Surge" aria-pressed="false">Surge</button>
+</span>
+<span class="fight-tools">
 <button id="log" title="Combat log" aria-label="Combat log"><svg viewBox="0 0 20 20"><path d="M2 4h2m3 0h11M2 10h2m3 0h11M2 16h2m3 0h11"/></svg></button>
 <button id="help" title="Field guide" aria-label="Field guide">?</button>
+<button id="music" title="Music · Cinder Rush (M)" aria-label="Music" aria-pressed="true">♫</button>
+<button id="mute" title="Mute effects" aria-label="Mute effects" aria-pressed="false">Mute</button>
+</span>
 </nav>
 </header>
 <section id="stage">
@@ -25,19 +35,26 @@
 <div id="tactics">
 <div id="activeName"></div>
 <div id="cast"><span></span><i></i></div>
+<b id="counterHint" hidden></b>
 <div class="conditions" id="buffs"></div>
 <div id="road" hidden><b></b><span></span></div>
 </div>
 <div id="meters">
-<div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i></div></div>
+<div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b><button id="foeinspect" type="button">Inspect</button></div><div class="affixes" id="foeAffixes"></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i><b id="phaseTick" hidden><span>P2</span></b></div></div>
 <div class="conditions" id="ailments"></div>
 <div id="chainBox"><div class="line"><strong id="chainLabel">Chain</strong><small id="stability"></small><b id="chain"></b></div><div class="bar" id="chainMeter"><i id="progress"></i></div>
-<div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div></div>
+<div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div>
+<div id="staggerBadge" hidden>STAGGERED</div>
+<div class="bar" id="staggerBar" hidden role="meter" aria-label="Stagger window"><i id="staggerFill"></i></div>
+<div id="staggerRead" hidden></div></div>
+<div id="surgeBox"><div class="line"><strong>Surge</strong><small id="surgeLean">Virtue</small><b id="surgePct">0%</b></div><div class="bar" id="surgeMeter" role="meter" aria-label="Surge gauge" aria-valuemin="0" aria-valuemax="100"><i id="surgeFill"></i></div><button id="surge" type="button" disabled>Virtue Surge <kbd>G</kbd></button></div>
 </div>
 
 <button id="sentry" hidden><svg viewBox="0 0 20 20"><path d="M10 2L17 5V10Q17 15 10 18Q3 15 3 10V5Z"/></svg><span>Sentry</span><kbd>G</kbd></button>
 <div id="embers" hidden></div>
 <div id="message" hidden></div>
+<div id="flash" hidden></div>
+<div id="shiftBanner" hidden></div>
 <div id="pop" aria-hidden="true"></div>
 <div id="prompt">
 <div id="outcome"></div>
@@ -46,6 +63,7 @@
 </div>
 <div id="advice"></div>
 </section>
+<aside id="combatLog" hidden><b>Log</b><div id="logfeed"></div></aside>
 <div id="console">
 <section><div class="heading"><h2>Paradigm shift</h2><span id="refresh"></span><button id="edit">Edit deck</button></div>
 <div id="deck"></div>
@@ -54,7 +72,15 @@
 <div id="team"></div>
 </section>
 </div>
-<footer><span><kbd>1–6</kbd> Shift &nbsp; <kbd>Space</kbd> Pause &nbsp; <kbd>Q</kbd> Fire early &nbsp; <kbd>G</kbd> Sentry<span id="learned"></span></span><button id="skip" type="button">Skip the lessons</button><span id="tip">Actions fire automatically at full ATB.</span></footer>
+<footer><span id="keybar" class="keybar">
+  <button type="button" data-key="shift"><kbd>1–6</kbd> Shift</button>
+  <button type="button" data-key="pause"><kbd>Space</kbd> Pause</button>
+  <button type="button" data-key="speed"><kbd>R</kbd> Speed</button>
+  <button type="button" data-key="surge"><kbd>G</kbd> Surge</button>
+  <button type="button" data-key="focus"><kbd>F</kbd> Focus</button>
+  <button type="button" data-key="log"><kbd>L</kbd> Log</button>
+  <button type="button" data-key="guide"><kbd>?</kbd> Guide</button>
+</span><span id="learned"></span><button id="skip" type="button">Skip the lessons</button><span id="tip">Actions fire automatically at full ATB.</span></footer>
 </main>
 <dialog><div class="line"><h2 id="title"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
 <script>/*GAME*/</script>

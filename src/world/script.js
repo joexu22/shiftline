@@ -14,7 +14,7 @@ export const fade = (to, spot) => ({ do: 'fade', to, spot })
 export const chime = (name) => ({ do: 'sound', name })
 
 export const names = {
-  ash: 'Ash', io: 'Io', cal: 'Cal', dov: 'Dov', odile: 'Odile', wenna: 'Wenna', pim: 'Pim', perrin: 'Perrin',
+  ash: 'Ash', io: 'Io', cal: 'Cal', vex: 'Vex', nia: 'Nia', rue: 'Rue', len: 'Len', dov: 'Dov', odile: 'Odile', wenna: 'Wenna', pim: 'Pim', perrin: 'Perrin',
   tobb: 'Tobb', quill: 'Quill', hask: 'Hask', bram: 'Bram', edda: 'Edda', ram: 'The Old Ram', gull: 'A gull',
   sheepa: 'A sheep', sheepb: 'A sheep', echo: 'An echo', none: '',
 }

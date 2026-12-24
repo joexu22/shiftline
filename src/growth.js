@@ -21,7 +21,7 @@ export const pace = (fight) => 1 + 0.55 * fight
 export const foeLevel = (fight) => Math.floor(pace(fight) + 1e-6)
 export const worth = (fight, first) =>
   Math.round((total(pace(fight + 1)) - total(pace(fight))) * (first ? 1 : 0.5))
-export const BENCH = 0.7
+export const BENCH = 0.6
 export const perks = [
   { level: 5, key: 'second', name: 'Second nature', tip: (r) => `${r.second} becomes 15% stronger.` },
   { level: 8, key: 'third', name: 'New trick', tip: (r) => `Learns ${r.third}. No more 25% penalty.` },

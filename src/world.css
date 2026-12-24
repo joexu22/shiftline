@@ -72,6 +72,90 @@
 .world .veil.on {
   opacity: 1;
 }
+.world .party-bar-host {
+  position: absolute;
+  left: calc(var(--u) * 5);
+  top: calc(var(--u) * 46);
+  z-index: 3;
+  max-width: calc(100% - 24px);
+}
+.world .party-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#screen.world .party-bar button,
+#screen.world .party-bar button:hover:enabled,
+#screen.world .party-bar button b,
+#screen.world .party-bar button span {
+  pointer-events: auto;
+  font: 400 12px/1.2 system-ui, sans-serif;
+}
+#screen.world .party-bar button,
+#screen.world .party-bar button:hover:enabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: auto;
+  min-width: max-content;
+  padding: 4px 8px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2e;
+  color: #fff8ea;
+  white-space: nowrap;
+}
+.world .party-face {
+  width: 22px;
+  height: 22px;
+  background-size: cover;
+  background-position: 50% 8%;
+  image-rendering: pixelated;
+}
+.world .party-bar span {
+  display: block;
+}
+.world .campaign-pill-host {
+  position: absolute;
+  left: calc(var(--u) * 5);
+  top: calc(var(--u) * 62);
+  z-index: 3;
+}
+#screen.world .campaign-pill,
+#screen.world .campaign-pill:hover:enabled {
+  pointer-events: auto;
+  width: auto;
+  height: auto;
+  padding: 4px 8px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2ee6;
+  color: #fff8ea;
+  font: 400 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+}
+.world .station-bar {
+  position: absolute;
+  left: calc(var(--u) * 5);
+  top: calc(var(--u) * 28);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-start;
+  max-width: none;
+}
+#screen.world .station-bar button,
+#screen.world .station-bar button:hover:enabled {
+  pointer-events: auto;
+  padding: 4px 8px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2e;
+  color: #fff8ea;
+  font: 400 13px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+  width: auto;
+  min-width: max-content;
+}
 .world .hud {
   position: absolute;
   left: calc(var(--u) * 5);
@@ -81,6 +165,15 @@
   pointer-events: none;
   font-size: calc(var(--u) * 5.5);
   text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 #1a132e;
+}
+.world .hud .mute {
+  pointer-events: auto;
+  justify-self: start;
+  padding: 2px 6px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2e;
+  color: #fff8ea;
+  font: inherit;
 }
 .world .hud > div {
   display: flex;
@@ -341,11 +434,46 @@
 .world .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--u) * 1.5);
+  gap: calc(var(--u) * 2);
   flex: 1;
+  align-items: center;
+}
+.world .tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 1.5);
+  align-items: center;
+}
+.world .tab-group.primary button {
+  font-weight: 700;
+}
+.world .tab-group.tools,
+.world .tab-group.more {
+  opacity: 0.94;
+}
+@media (max-width: 1024px) {
+  .world .panel header {
+    align-items: flex-start;
+  }
+  .world .tabs {
+    width: 100%;
+  }
+}
+@media (max-width: 800px) {
+  #screen.world .panel {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  #screen.world .panel :is(.tabs button, header > button, .choices button, .row button) {
+    min-height: 44px;
+  }
+  #screen.world .tabs,
+  #screen.world .tab-group {
+    flex-wrap: wrap;
+  }
 }
 #screen.world .panel :is(.tabs button, header > button) {
-  padding: calc(var(--u) * 2.5) calc(var(--u) * 3.2) calc(var(--u) * 1.8);
+  padding: calc(var(--u) * 2) calc(var(--u) * 2.4) calc(var(--u) * 1.5);
 }
 #screen.world .panel nav {
   height: auto;
@@ -481,6 +609,45 @@
 .world .vow.shut {
   opacity: 0.45;
 }
+.world .row.loot {
+  display: grid;
+}
+.world .panel .who button[aria-pressed='true'] {
+  color: #1a132e;
+  background: #ffcf65;
+}
+.world .tab-sheet .stat b {
+  color: #ffe9b8;
+}
+.world .tab-sheet .split {
+  grid-template-columns: minmax(0, 1fr);
+}
+.world .tab-sheet .split > section {
+  min-width: 0;
+}
+.world .tab-sheet .stat {
+  grid-template-columns: 8.6em minmax(0, 1fr) minmax(8.4em, 12em);
+}
+.world .tab-sheet .stat span:last-child {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#screen.world .tab-sheet .jobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2) calc(var(--u) * 4);
+  white-space: normal;
+}
+#screen.world .tab-sheet .jobs .job {
+  white-space: nowrap;
+}
+#screen.world .tab-sheet .who {
+  flex-wrap: wrap;
+}
+#screen.world .tab-sheet .who button[aria-pressed='true'] {
+  color: #1a132e;
+  background: #ffcf65;
+}
 #screen.world .panel .row {
   display: flex;
   flex-wrap: wrap;
@@ -523,6 +690,15 @@
 .world .panel em.down {
   color: #ff9a8a;
 }
+.world .dummy-report {
+  margin: calc(var(--u) * 3) 0;
+}
+.world .row.loadout {
+  align-items: center;
+}
+.world .row.loadout button {
+  margin-left: calc(var(--u) * 2);
+}
 #screen.world .panel .fine,
 #screen.world .panel .lead,
 #screen.world .panel .note {
@@ -544,6 +720,7 @@
 .world .who,
 .world .ember div {
   display: flex;
+  flex-wrap: wrap;
   gap: calc(var(--u) * 2);
 }
 #screen.world :is(.who, .ember div) button {
@@ -604,6 +781,8 @@
   display: block;
   margin-top: calc(var(--u) * 2);
 }
+.world .levelup-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.world .levelup-chip { padding: 3px 8px; border: 1px solid #ffcf65; background: #3a2a18; color: #ffe7a8; }
 .world .gain {
   display: grid;
   grid-template-columns: auto 1fr auto 8.5em;
@@ -911,6 +1090,60 @@ main.retro #cast.danger {
 #screen.world .plan select {
   padding-left: calc(var(--u) * 2);
 }
+#screen.world .roster-attention { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+#screen.world .roster-attention button { width: auto; }
+#screen.world .matrix-row,
+#screen.world .matrix-row.head {
+  display: grid;
+  grid-template-columns: 8em repeat(8, minmax(3.2em, 1fr));
+  gap: 6px;
+  font-size: 0.72em;
+}
+#screen.world .matrix-row > small {
+  white-space: normal;
+}
+#screen.world .plan.deck-plan {
+  display: flex;
+  flex-wrap: wrap;
+  grid-template-columns: none;
+}
+#screen.world .deck-plan select {
+  width: auto;
+  min-width: 5em;
+  padding: calc(var(--u) * 2) calc(var(--u) * 2);
+  background: #120e22;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .deck-plan input {
+  width: 10em;
+  padding: calc(var(--u) * 1.5);
+  background: #120e22;
+  color: inherit;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .panel .choices button,
+#screen.world .deck-plan button,
+#screen.world .panel > button {
+  padding: calc(var(--u) * 2) calc(var(--u) * 2.5);
+  margin: 0 calc(var(--u) * 1.5) calc(var(--u) * 1.5) 0;
+  background: #2d2250;
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .panel .choices button[aria-pressed='true'] {
+  background: #ffcf65;
+  color: #1a132e;
+}
+#screen.world .briefing {
+  margin: calc(var(--u) * 2) 0;
+  padding: calc(var(--u) * 2);
+  border: calc(var(--u) * 0.5) solid #4a3a72;
+}
+#screen.world .matrix-row small {
+  grid-column: 1 / -1;
+}
+#screen.world .matrix-row.head span:first-child {
+  grid-column: auto;
+}
 #screen.world .role {
   min-width: 0;
   padding: 0;
@@ -989,6 +1222,11 @@ main.retro #tip {
   border-radius: 0;
 }
 #screen.bit .sheet button:is(:hover, :focus-visible) {
+  color: #1a132e;
+  background: #ffcf65;
+}
+#screen.bit .playtest-sheet button[aria-pressed='true'],
+#screen.bit .playtest-list button.on {
   color: #1a132e;
   background: #ffcf65;
 }

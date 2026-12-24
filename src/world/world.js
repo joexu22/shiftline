@@ -170,7 +170,7 @@ export function journey(host) {
     const [hx, hy, lift] = heroAt()
     for (const o of others()) list.push({ x: o.x, y: o.y, look: o.id, face: o.face, frame: o.moving ? 1 + (walkFrame % 2) : 0 })
     const flicker = invincible > now && Math.floor(now * 12) % 2 ? 0.45 : undefined
-    list.push({ x: hx, y: hy + 0.2, lift, look: 'ash', face: save.face, frame: moving ? 1 + (walkFrame % 2) : 0, alpha: flicker })
+    list.push({ x: hx, y: hy + 0.2, lift, look: save.party[0] ?? 'ash', face: save.face, frame: moving ? 1 + (walkFrame % 2) : 0, alpha: flicker })
     const s = jolt > now && !still.matches ? [Math.sin(now * 80) * 2, Math.cos(now * 71) * 2] : [0, 0]
     paint(ctx, room, baked, { cam: [Math.round(cam[0] + s[0]), Math.round(cam[1] + s[1])], w: view[0], h: view[1], t: now, actors: list, fx, hero: [hx, hy], place: at })
   }
@@ -282,7 +282,8 @@ export function journey(host) {
     const max = S.graceMax(save)
     $('.grace span').innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < save.grace ? 'on' : ''}"></i>`).join('')
     $('.purse span').textContent = save.coins
-    const mine = Object.entries(powers).filter(([k, p]) => save.party.includes(p.who) && (k !== 'tend' || f().shrine))
+    const known = new Set([...(save.met ?? []), ...save.party, 'ash'])
+    const mine = Object.entries(powers).filter(([k, p]) => known.has(p.who) && (k !== 'tend' || f().shrine))
     $('.powers').innerHTML = mine
       .map(([k, p], i) => `<button data-power="${k}" style="--c:${p.color}" title="${p.tip} Costs ${p.cost} Grace." ${save.grace < p.cost ? 'data-low' : ''}><kbd>${i + 1}</kbd>${p.name}</button>`)
       .join('')
@@ -635,7 +636,7 @@ export function journey(host) {
     if (t.type === 'foe') return clash(t, true)
     if (t.type === 'sprout') return say('none', [f().shrine ? 'Dry, but not dead. Try Tend.' : 'A sprout with nothing to say for itself. The wall above it has old holds in it.'])
     if (t.type === 'gate') return say('none', [t.look === 'great' ? 'The great gate. It opens at the bell.' : t.plates ? 'Bars. There are plates in the floor nearby, worn by something heavy.' : 'Bars. They open from the other side.'])
-    if (t.type === 'block') return toast(save.party.includes('ash') ? 'Walk into it to push. Bear drags it back.' : '')
+    if (t.type === 'block') return toast('Walk into it to push. Bear drags it back.')
     if (t.type === 'decor' || t.type === 'spot2') {
       const words = { boat: 'Dov’s boat. More patch than boat.', bed: 'Made, very neatly, by someone who had time.', altar: 'A spoon, polished from ringing.', shelf: 'Things kept in case.', oven: 'Warm. Something is always nearly ready.', bell: 'The bell. It has a small dent on the inside, about claw height.', helmet: 'Not for sale. It has a name in it.', bags: 'Two bags, packed. The straps have dust on them.', plates: 'Two plates, laid.', candles: 'One for everybody who went up. There are not many.' }
       const well = f().bell ? 'Water, right to the top. It tastes of nothing at all. It’s wonderful.' : 'Dry, and white around the edge.'

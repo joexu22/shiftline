@@ -504,7 +504,11 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
   show(
     'map',
     `${masteryBanner}<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).specs + hudBadges(save, { party: save.party, openSpecs, canAscend }).fuse)}</button><button data-do="guide">Guide</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}<button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <nav class="map-nav" aria-label="Climb tools">
+      <div class="map-primary"><button data-do="party">Party${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).specs + hudBadges(save, { party: save.party, openSpecs, canAscend }).fuse)}</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ''}</div>
+      <div class="map-tools"><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
+      <div class="map-system"><button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
+      </nav></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>

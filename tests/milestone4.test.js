@@ -63,7 +63,7 @@ test('every synergy showcase boots and runs a deterministic fight and dummy', ()
 
     const world = makeJourneySave('journey:saltfoot', { preset, level: 20, depth: 5 })
     assert.equal(world.playtestAll, true)
-    assert.ok(world.party.includes('ash'))
+    assert.equal(world.party.length, 3)
     const live = battle(world, 'mite')
     assert.equal(live.team.length, world.party.length)
     assert.ok(live.enemy.affixes.length > 0)

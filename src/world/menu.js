@@ -47,7 +47,12 @@ const boon = (g) =>
   ]
     .filter(Boolean)
     .join(' · ')
-const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', bounties: 'Bounties', relics: 'Relics', mastery: 'Mastery', camp: 'Camp', guide: 'Guide', codex: 'Codex', runs: 'Runs', sheet: 'Sheet', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
+const tabs = { party: 'Party', gear: 'Gear', specs: 'Specs', forge: 'Forge', sheet: 'Sheet', bounties: 'Bounties', relics: 'Relics', mastery: 'Mastery', camp: 'Camp', codex: 'Codex', runs: 'Runs', guide: 'Guide', embers: 'Embers', formations: 'Plans', bag: 'Bag', journal: 'Journal', system: 'System' }
+const TAB_GROUPS = [
+  ['primary', ['party', 'gear', 'specs', 'forge', 'sheet']],
+  ['tools', ['bounties', 'relics', 'mastery', 'camp', 'codex', 'runs', 'guide']],
+  ['more', ['embers', 'formations', 'bag', 'journal', 'system']],
+]
 const pct = (n) => Math.round(n * 100) + '%'
 const lootLine = (item) =>
   item
@@ -146,7 +151,7 @@ export function menu(el, ctx) {
         </section><section><h3>Vows</h3>${vowLevels
           .map((n, i) => {
             const can = p.level >= n
-            return `<div class="vow ${can ? '' : 'shut'}"><small>Lv ${n}</small>${vows[who][i]
+            return `<div class="vow ${can ? '' : 'shut'}"><small>Lv ${n}</small>${(vows[who]?.[i] ?? [])
               .map((v, k) => `<button data-do="vow" data-n="${i}" data-pick="${k}" data-k="vow-${i}-${k}" aria-pressed="${save.vows[who][i] === k}" ${can ? '' : 'disabled'}><b>${can ? v.name : '· · ·'}</b><span>${can ? v.tip : ''}</span></button>`)
               .join('')}</div>`
           })
@@ -401,14 +406,14 @@ export function menu(el, ctx) {
   }
   live(
     el,
-    () => `<div class="panel wide"><header><nav class="tabs">${Object.entries(tabs)
-      .filter(([k]) => k !== 'formations' || save.party.length > 1)
-      .map(([k, v]) => {
+    () => `<div class="panel wide"><header><nav class="tabs">${TAB_GROUPS.map(([group, keys]) => `<div class="tab-group ${group}">${keys
+      .filter((k) => k !== 'formations' || save.party.length > 1)
+      .map((k) => {
         const marks = hudBadges(save, { party: save.party, openSpecs: S.openSpecs, canAscend: S.canAscend })
         const count = k === 'bounties' ? marks.bounties : k === 'specs' || k === 'party' ? marks.specs : k === 'forge' ? marks.fuse : 0
-        return `<button data-do="tab" data-tab="${k}" data-k="tab-${k}" aria-current="${tab === k}">${v}${badgeHtml(count)}</button>`
+        return `<button data-do="tab" data-tab="${k}" data-k="tab-${k}" aria-current="${tab === k}">${tabs[k]}${badgeHtml(count)}</button>`
       })
-      .join('')}</nav><button data-do="close" data-close data-k="close" aria-label="Close">×</button></header><div class="body tab-${tab}">${pages[tab]()}${note ? `<p class="note">${note}</p>` : ''}</div></div>`,
+      .join('')}</div>`).join('')}</nav><button data-do="close" data-close data-k="close" aria-label="Close">×</button></header><div class="body tab-${tab}">${pages[tab]()}${note ? `<p class="note">${note}</p>` : ''}</div></div>`,
     {
       tab: (b) => {
         tab = lastTab = b.dataset.tab
@@ -424,11 +429,11 @@ export function menu(el, ctx) {
         if (save.party.length < 3) return false
         if (save.party.includes(id)) {
           const spare = (save.met ?? []).find((other) => !save.party.includes(other))
-          if (!spare || id === 'ash') return false
+          if (!spare) return false
           S.setParty(save, save.party.map((other) => (other === id ? spare : other)))
           who = spare
         } else if ((save.met ?? []).includes(id)) {
-          const outgoing = save.party.find((other) => other !== 'ash') ?? save.party[save.party.length - 1]
+          const outgoing = save.party[save.party.length - 1]
           S.setParty(save, save.party.map((other) => (other === outgoing ? id : other)))
           who = id
         }

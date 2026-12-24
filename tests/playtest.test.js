@@ -90,7 +90,8 @@ test('every journey checkpoint makes a playable room with the right roster and p
           assert.equal(back.flags.cal, true)
         }
       } else {
-        assert.ok(back.party.includes('ash') && back.party.length === 3)
+        assert.equal(back.party.length, 3)
+        assert.ok(back.party.every((id) => ['ash', 'io', 'cal', 'vex', 'nia', 'rue', 'len'].includes(id)))
         assert.equal(back.playtestAll, true)
       }
       if (point.stage === 'shrine' || point.stage === 'stair') assert.equal(back.flags.shrine, true)

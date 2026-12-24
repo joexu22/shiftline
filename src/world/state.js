@@ -91,7 +91,10 @@ export function fighter(save, id, worn = save.worn[id]) {
     ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
     ...carried(save, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp })),
   ]
-  const sworn = Object.entries(save.vows[id]).map(([n, pick]) => vows[id][n][pick])
+  const sworn = Object.entries(save.vows?.[id] ?? {}).flatMap(([n, pick]) => {
+    const vow = vows[id]?.[n]?.[pick]
+    return vow ? [vow] : []
+  })
   const sum = (list, k) => list.reduce((n, x) => n + (x[k] ?? 0), 0)
   const fit = {
     [p.home]: has('home', level) ? 1.25 : 1.15,
@@ -126,7 +129,7 @@ export function fighter(save, id, worn = save.worn[id]) {
   )
 }
 export function openVows(save, id) {
-  return vowLevels.filter((n, i) => levelIn(save, id) >= n && save.vows[id][i] == null).length
+  return vowLevels.filter((n, i) => levelIn(save, id) >= n && save.vows?.[id]?.[i] == null).length
 }
 export const openSpecs = (save, id) => freePoints(id, levelIn(save, id), save.specs?.[id] ?? [], save.ascend?.[id] ?? 0)
 export const specCap = (save, id) => specPoints(levelIn(save, id), save.ascend?.[id] ?? 0)
@@ -140,7 +143,7 @@ export function deckOf(save) {
 export function setParty(save, ids) {
   const known = save.met ?? save.party
   const party = [...new Set(ids)].filter((id) => known.includes(id) || id === 'ash')
-  if (party.length !== save.party.length || !party.includes('ash')) return false
+  if (party.length !== save.party.length || party.length < 1) return false
   const deck = deckAfterSwap(save, party, (id) => levelIn(save, id))
   save.party = party
   save.decks[deckKey(party)] = deck
@@ -159,7 +162,7 @@ export function battle(save, kind, { edge = false } = {}) {
     roster,
     schemaGauges: roster.length === 1,
     favor: !!save.flags.shrine,
-    break: save.party.includes('cal'),
+    break: !!(save.flags?.cal || save.party.includes('cal')),
     power: levels[save.level].power * vigor(base.level) * depthPower(depth),
     start: save.deckStart?.[save.party.join('-')] ?? 0,
   })
@@ -468,7 +471,7 @@ export function restore(text, maps = null) {
   const num = (x, a, b) => (Number.isFinite(x) ? Math.max(a, Math.min(b, x)) : null)
   if (Array.isArray(raw.party)) {
     const party = people.filter((id) => raw.party.includes(id))
-    if (party.includes('ash')) save.party = party
+    if (party.length >= 1 && party.length <= 3) save.party = party
   }
   for (const id of people) {
     const xp = num(raw.xp?.[id], 0, total(CAP))

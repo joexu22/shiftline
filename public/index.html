@@ -101,6 +101,28 @@ small,
 nav {
   gap: 6px;
 }
+main > header nav {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+.fight-primary,
+.fight-tactics,
+.fight-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+@media (max-width: 1024px) {
+  main > header {
+    flex-wrap: wrap;
+  }
+  main > header nav {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
 button,
 select {
   font: inherit;
@@ -1739,8 +1761,53 @@ main.danger-cast #cast.danger {
   color: #fff8ea;
   display: flex;
   flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.map header .map-nav {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: flex-end;
+  margin-left: auto;
+  width: auto;
+  max-width: 100%;
+  overflow: visible;
+}
+.map header .map-nav button {
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+.map-primary,
+.map-tools,
+.map-system,
+.sheet-nav {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+.map-primary button {
+  font-weight: 700;
+}
+.map-tools button,
+.map-system button {
+  opacity: 0.92;
+}
+.sheet-nav button {
+  font-weight: 700;
+}
+@media (max-width: 1024px) {
+  .map header {
+    align-items: flex-start;
+  }
+  .map header .map-nav {
+    width: 100%;
+    margin-left: 0;
+    align-items: flex-start;
+  }
 }
 .loot-card, .shootout { margin: 8px 0; }
 .loot-compare { display: block; margin: 4px 0; }
@@ -1784,7 +1851,7 @@ textarea[data-save-json] {
   overflow: hidden;
   min-height: 620px;
 }
-.map nav {
+.map .columns > nav {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -3453,11 +3520,33 @@ body:has(#screen.party .bounty-sheet) {
 .world .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--u) * 1.5);
+  gap: calc(var(--u) * 2);
   flex: 1;
+  align-items: center;
+}
+.world .tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 1.5);
+  align-items: center;
+}
+.world .tab-group.primary button {
+  font-weight: 700;
+}
+.world .tab-group.tools,
+.world .tab-group.more {
+  opacity: 0.94;
+}
+@media (max-width: 1024px) {
+  .world .panel header {
+    align-items: flex-start;
+  }
+  .world .tabs {
+    width: 100%;
+  }
 }
 #screen.world .panel :is(.tabs button, header > button) {
-  padding: calc(var(--u) * 2.5) calc(var(--u) * 3.2) calc(var(--u) * 1.8);
+  padding: calc(var(--u) * 2) calc(var(--u) * 2.4) calc(var(--u) * 1.5);
 }
 #screen.world .panel nav {
   height: auto;
@@ -3704,6 +3793,7 @@ body:has(#screen.party .bounty-sheet) {
 .world .who,
 .world .ember div {
   display: flex;
+  flex-wrap: wrap;
   gap: calc(var(--u) * 2);
 }
 #screen.world :is(.who, .ember div) button {
@@ -4216,15 +4306,21 @@ main.retro #tip {
 <h1><i></i>SHIFT<span>LINE</span></h1>
 <div id="clock" title="Time until meltdown">03:00</div>
 <nav>
-<button id="leave" title="Leave the fight" aria-label="Leave the fight"><svg viewBox="0 0 20 20"><path d="M9 3H3v14h6M8 10h10M14 6l4 4-4 4"/></svg></button>
-<button id="music" title="Music · Cinder Rush (M)" aria-label="Music" aria-pressed="true">♫</button>
-<button id="mute" title="Mute effects" aria-label="Mute effects" aria-pressed="false">Mute</button>
-<button id="speed" title="Battle speed (R)">1×</button>
-<button id="assist" title="Auto-Shift assist" aria-pressed="false">Shift</button>
+<span class="fight-primary">
 <button id="pause" title="Pause or resume (Space)" aria-label="Pause" disabled>Ⅱ</button>
 <button id="retry" title="Restart" aria-label="Restart">↻</button>
+<button id="leave" title="Leave the fight" aria-label="Leave the fight"><svg viewBox="0 0 20 20"><path d="M9 3H3v14h6M8 10h10M14 6l4 4-4 4"/></svg></button>
+</span>
+<span class="fight-tactics">
+<button id="speed" title="Battle speed (R)">1×</button>
+<button id="assist" title="Auto-Shift assist" aria-pressed="false">Shift</button>
+</span>
+<span class="fight-tools">
 <button id="log" title="Combat log" aria-label="Combat log"><svg viewBox="0 0 20 20"><path d="M2 4h2m3 0h11M2 10h2m3 0h11M2 16h2m3 0h11"/></svg></button>
 <button id="help" title="Field guide" aria-label="Field guide">?</button>
+<button id="music" title="Music · Cinder Rush (M)" aria-label="Music" aria-pressed="true">♫</button>
+<button id="mute" title="Mute effects" aria-label="Mute effects" aria-pressed="false">Mute</button>
+</span>
 </nav>
 </header>
 <section id="stage">
@@ -6657,6 +6753,62 @@ main.retro #tip {
         { name: "Loud", tip: "Fights open with Bravery.", begin: { bravery: 14 } },
         { name: "Doubt", tip: "Saboteur is 30% stronger.", fit: ["SAB", 0.3] }
       ]
+    ],
+    vex: [
+      [
+        { name: "Margin", tip: "+8% speed.", chg: 8 },
+        { name: "Ink", tip: "+10% power.", atk: 10 }
+      ],
+      [
+        { name: "Aside", tip: "Saboteur is 22% stronger.", fit: ["SAB", 0.22] },
+        { name: "Spark", tip: "Ravager is 20% stronger.", fit: ["RAV", 0.2] }
+      ],
+      [
+        { name: "Draft", tip: "Fights open with Faith.", begin: { faith: 12 } },
+        { name: "Last word", tip: "+16% power.", atk: 16 }
+      ]
+    ],
+    nia: [
+      [
+        { name: "Rounds", tip: "+14% HP.", hp: 14 },
+        { name: "Dose", tip: "Medic is 22% stronger.", fit: ["MED", 0.22] }
+      ],
+      [
+        { name: "Steady", tip: "+8% speed.", chg: 8 },
+        { name: "House call", tip: "Synergist is 20% stronger.", fit: ["SYN", 0.2] }
+      ],
+      [
+        { name: "Kit", tip: "Fights open with Haste.", begin: { haste: 12 } },
+        { name: "Watch", tip: "+16% HP.", hp: 16 }
+      ]
+    ],
+    rue: [
+      [
+        { name: "Keys", tip: "Saboteur is 20% stronger.", fit: ["SAB", 0.2] },
+        { name: "Portion", tip: "+12% HP.", hp: 12 }
+      ],
+      [
+        { name: "Larder", tip: "Medic is 20% stronger.", fit: ["MED", 0.2] },
+        { name: "Latch", tip: "Sentinel is 18% stronger.", fit: ["SEN", 0.18] }
+      ],
+      [
+        { name: "Broth", tip: "Fights open with Protect.", begin: { protect: 12 } },
+        { name: "Hunger", tip: "+16% power.", atk: 16 }
+      ]
+    ],
+    len: [
+      [
+        { name: "Point", tip: "+10% power.", atk: 10 },
+        { name: "Step", tip: "+8% speed.", chg: 8 }
+      ],
+      [
+        { name: "Line", tip: "Commando is 18% stronger.", fit: ["COM", 0.18] },
+        { name: "Guard", tip: "Sentinel is 18% stronger.", fit: ["SEN", 0.18] }
+      ],
+      [
+        { name: "Open", tip: "Fights open with Bravery.", begin: { bravery: 12 } },
+        { name: "Fourth", tip: "Ravager is 22% stronger.", fit: ["RAV", 0.22] }
+      ]
     ]
   };
   var powers = {
@@ -8759,7 +8911,10 @@ main.retro #tip {
       ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
       ...carried(save2, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp }))
     ];
-    const sworn = Object.entries(save2.vows[id]).map(([n, pick2]) => vows2[id][n][pick2]);
+    const sworn = Object.entries(save2.vows?.[id] ?? {}).flatMap(([n, pick2]) => {
+      const vow = vows2[id]?.[n]?.[pick2];
+      return vow ? [vow] : [];
+    });
     const sum = (list, k) => list.reduce((n, x) => n + (x[k] ?? 0), 0);
     const fit3 = {
       [p.home]: has("home", level) ? 1.25 : 1.15,
@@ -8794,7 +8949,7 @@ main.retro #tip {
     );
   }
   function openVows(save2, id) {
-    return vowLevels.filter((n, i) => levelIn(save2, id) >= n && save2.vows[id][i] == null).length;
+    return vowLevels.filter((n, i) => levelIn(save2, id) >= n && save2.vows?.[id]?.[i] == null).length;
   }
   var openSpecs2 = (save2, id) => freePoints(id, levelIn(save2, id), save2.specs?.[id] ?? [], save2.ascend?.[id] ?? 0);
   var specCap2 = (save2, id) => specPoints(levelIn(save2, id), save2.ascend?.[id] ?? 0);
@@ -8807,7 +8962,7 @@ main.retro #tip {
   function setParty2(save2, ids) {
     const known = save2.met ?? save2.party;
     const party3 = [...new Set(ids)].filter((id) => known.includes(id) || id === "ash");
-    if (party3.length !== save2.party.length || !party3.includes("ash")) return false;
+    if (party3.length !== save2.party.length || party3.length < 1) return false;
     const deck2 = deckAfterSwap(save2, party3, (id) => levelIn(save2, id));
     save2.party = party3;
     save2.decks[deckKey2(party3)] = deck2;
@@ -8825,7 +8980,7 @@ main.retro #tip {
       roster,
       schemaGauges: roster.length === 1,
       favor: !!save2.flags.shrine,
-      break: save2.party.includes("cal"),
+      break: !!(save2.flags?.cal || save2.party.includes("cal")),
       power: levels[save2.level].power * vigor(base.level) * depthPower(depth),
       start: save2.deckStart?.[save2.party.join("-")] ?? 0
     });
@@ -9131,7 +9286,7 @@ main.retro #tip {
     const num2 = (x, a, b2) => Number.isFinite(x) ? Math.max(a, Math.min(b2, x)) : null;
     if (Array.isArray(raw.party)) {
       const party3 = people.filter((id) => raw.party.includes(id));
-      if (party3.includes("ash")) save2.party = party3;
+      if (party3.length >= 1 && party3.length <= 3) save2.party = party3;
     }
     for (const id of people) {
       const xp = num2(raw.xp?.[id], 0, total(CAP));
@@ -12641,7 +12796,7 @@ main.retro #tip {
   };
   function journeyShowcaseParty(preset) {
     const base = SHOWCASES[preset]?.party ?? ["ash", "io", "cal"];
-    return base.includes("ash") ? base.slice(0, 3) : ["ash", ...base].slice(0, 3);
+    return base.slice(0, 3);
   }
   function journeyParty(stage) {
     if (stage === "shore" || stage === "town") return ["ash"];
@@ -12685,7 +12840,7 @@ main.retro #tip {
     const stage = point.stage;
     const preset = PRESETS[opts.preset] ? opts.preset : "baseline";
     const picked = Array.isArray(opts.party) ? [...new Set(opts.party)].filter((id) => people.includes(id)) : null;
-    save2.party = picked?.length ? picked.includes("ash") ? picked.slice(0, 3) : ["ash", ...picked].slice(0, 3) : PRESETS[preset]?.showcase ? journeyShowcaseParty(preset) : journeyParty(stage);
+    save2.party = picked?.length ? picked.slice(0, 3) : PRESETS[preset]?.showcase ? journeyShowcaseParty(preset) : journeyParty(stage);
     if (PRESETS[preset]?.showcase || picked) {
       save2.playtestAll = true;
       save2.met = [...people];
@@ -15457,7 +15612,12 @@ main.retro #tip {
     g.purse && "+50% coins",
     ...Object.entries(g.begin ?? {}).map(([k, v]) => `opens with ${k[0].toUpperCase() + k.slice(1)}, ${v}s`)
   ].filter(Boolean).join(" \xB7 ");
-  var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", bounties: "Bounties", relics: "Relics", mastery: "Mastery", camp: "Camp", guide: "Guide", codex: "Codex", runs: "Runs", sheet: "Sheet", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
+  var tabs = { party: "Party", gear: "Gear", specs: "Specs", forge: "Forge", sheet: "Sheet", bounties: "Bounties", relics: "Relics", mastery: "Mastery", camp: "Camp", codex: "Codex", runs: "Runs", guide: "Guide", embers: "Embers", formations: "Plans", bag: "Bag", journal: "Journal", system: "System" };
+  var TAB_GROUPS = [
+    ["primary", ["party", "gear", "specs", "forge", "sheet"]],
+    ["tools", ["bounties", "relics", "mastery", "camp", "codex", "runs", "guide"]],
+    ["more", ["embers", "formations", "bag", "journal", "system"]]
+  ];
   var pct = (n) => Math.round(n * 100) + "%";
   var lootLine = (item) => item ? `<b style="color:${RARITY[item.rarity].color}">${item.locked ? "\u2605 " : ""}${item.name}</b><span>${RARITY[item.rarity].name} \xB7 i${item.ilvl} \xB7 ${describeItem(item)}</span>` : "<b>Nothing</b>";
   var esc2 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
@@ -15541,7 +15701,7 @@ main.retro #tip {
         <div class="who">${(save2.met ?? save2.party).filter((id) => names3[id]).map((id) => `<button data-do="roster" data-id="${id}" data-k="roster-${id}">${save2.party.includes(id) ? "Bench" : "Field"} ${names3[id]}</button>`).join("")}</div>
         </section><section><h3>Vows</h3>${vowLevels.map((n, i) => {
           const can2 = p.level >= n;
-          return `<div class="vow ${can2 ? "" : "shut"}"><small>Lv ${n}</small>${vows2[who][i].map((v, k) => `<button data-do="vow" data-n="${i}" data-pick="${k}" data-k="vow-${i}-${k}" aria-pressed="${save2.vows[who][i] === k}" ${can2 ? "" : "disabled"}><b>${can2 ? v.name : "\xB7 \xB7 \xB7"}</b><span>${can2 ? v.tip : ""}</span></button>`).join("")}</div>`;
+          return `<div class="vow ${can2 ? "" : "shut"}"><small>Lv ${n}</small>${(vows2[who]?.[i] ?? []).map((v, k) => `<button data-do="vow" data-n="${i}" data-pick="${k}" data-k="vow-${i}-${k}" aria-pressed="${save2.vows[who][i] === k}" ${can2 ? "" : "disabled"}><b>${can2 ? v.name : "\xB7 \xB7 \xB7"}</b><span>${can2 ? v.tip : ""}</span></button>`).join("")}</div>`;
         }).join("")}<p class="fine">Choose one of each pair. You can change your mind.</p></section></div>`;
       },
       gear() {
@@ -15759,11 +15919,11 @@ main.retro #tip {
     };
     live(
       el,
-      () => `<div class="panel wide"><header><nav class="tabs">${Object.entries(tabs).filter(([k]) => k !== "formations" || save2.party.length > 1).map(([k, v]) => {
+      () => `<div class="panel wide"><header><nav class="tabs">${TAB_GROUPS.map(([group, keys]) => `<div class="tab-group ${group}">${keys.filter((k) => k !== "formations" || save2.party.length > 1).map((k) => {
         const marks = hudBadges(save2, { party: save2.party, openSpecs: openSpecs2, canAscend: canAscend2 });
         const count2 = k === "bounties" ? marks.bounties : k === "specs" || k === "party" ? marks.specs : k === "forge" ? marks.fuse : 0;
-        return `<button data-do="tab" data-tab="${k}" data-k="tab-${k}" aria-current="${tab === k}">${v}${badgeHtml(count2)}</button>`;
-      }).join("")}</nav><button data-do="close" data-close data-k="close" aria-label="Close">\xD7</button></header><div class="body tab-${tab}">${pages[tab]()}${note ? `<p class="note">${note}</p>` : ""}</div></div>`,
+        return `<button data-do="tab" data-tab="${k}" data-k="tab-${k}" aria-current="${tab === k}">${tabs[k]}${badgeHtml(count2)}</button>`;
+      }).join("")}</div>`).join("")}</nav><button data-do="close" data-close data-k="close" aria-label="Close">\xD7</button></header><div class="body tab-${tab}">${pages[tab]()}${note ? `<p class="note">${note}</p>` : ""}</div></div>`,
       {
         tab: (b2) => {
           tab = lastTab = b2.dataset.tab;
@@ -15779,11 +15939,11 @@ main.retro #tip {
           if (save2.party.length < 3) return false;
           if (save2.party.includes(id)) {
             const spare = (save2.met ?? []).find((other) => !save2.party.includes(other));
-            if (!spare || id === "ash") return false;
+            if (!spare) return false;
             setParty2(save2, save2.party.map((other) => other === id ? spare : other));
             who = spare;
           } else if ((save2.met ?? []).includes(id)) {
-            const outgoing = save2.party.find((other) => other !== "ash") ?? save2.party[save2.party.length - 1];
+            const outgoing = save2.party[save2.party.length - 1];
             setParty2(save2, save2.party.map((other) => other === outgoing ? id : other));
             who = id;
           }
@@ -16271,7 +16431,7 @@ main.retro #tip {
       const [hx, hy, lift2] = heroAt();
       for (const o of others()) list.push({ x: o.x, y: o.y, look: o.id, face: o.face, frame: o.moving ? 1 + walkFrame % 2 : 0 });
       const flicker = invincible > now && Math.floor(now * 12) % 2 ? 0.45 : void 0;
-      list.push({ x: hx, y: hy + 0.2, lift: lift2, look: "ash", face: save2.face, frame: moving ? 1 + walkFrame % 2 : 0, alpha: flicker });
+      list.push({ x: hx, y: hy + 0.2, lift: lift2, look: save2.party[0] ?? "ash", face: save2.face, frame: moving ? 1 + walkFrame % 2 : 0, alpha: flicker });
       const s2 = jolt > now && !still4.matches ? [Math.sin(now * 80) * 2, Math.cos(now * 71) * 2] : [0, 0];
       paint2(ctx2, room, baked, { cam: [Math.round(cam[0] + s2[0]), Math.round(cam[1] + s2[1])], w: view[0], h: view[1], t: now, actors: list, fx, hero: [hx, hy], place: at2 });
     }
@@ -16376,7 +16536,8 @@ main.retro #tip {
       const max = graceMax(save2);
       $2(".grace span").innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < save2.grace ? "on" : ""}"></i>`).join("");
       $2(".purse span").textContent = save2.coins;
-      const mine = Object.entries(powers).filter(([k, p]) => save2.party.includes(p.who) && (k !== "tend" || f().shrine));
+      const known = /* @__PURE__ */ new Set([...save2.met ?? [], ...save2.party, "ash"]);
+      const mine = Object.entries(powers).filter(([k, p]) => known.has(p.who) && (k !== "tend" || f().shrine));
       $2(".powers").innerHTML = mine.map(([k, p], i) => `<button data-power="${k}" style="--c:${p.color}" title="${p.tip} Costs ${p.cost} Grace." ${save2.grace < p.cost ? "data-low" : ""}><kbd>${i + 1}</kbd>${p.name}</button>`).join("");
     }
     async function dark2(on, time = 260) {
@@ -16713,7 +16874,7 @@ main.retro #tip {
       if (t.type === "foe") return clash(t, true);
       if (t.type === "sprout") return say2("none", [f().shrine ? "Dry, but not dead. Try Tend." : "A sprout with nothing to say for itself. The wall above it has old holds in it."]);
       if (t.type === "gate") return say2("none", [t.look === "great" ? "The great gate. It opens at the bell." : t.plates ? "Bars. There are plates in the floor nearby, worn by something heavy." : "Bars. They open from the other side."]);
-      if (t.type === "block") return toast(save2.party.includes("ash") ? "Walk into it to push. Bear drags it back." : "");
+      if (t.type === "block") return toast("Walk into it to push. Bear drags it back.");
       if (t.type === "decor" || t.type === "spot2") {
         const words = { boat: "Dov\u2019s boat. More patch than boat.", bed: "Made, very neatly, by someone who had time.", altar: "A spoon, polished from ringing.", shelf: "Things kept in case.", oven: "Warm. Something is always nearly ready.", bell: "The bell. It has a small dent on the inside, about claw height.", helmet: "Not for sale. It has a name in it.", bags: "Two bags, packed. The straps have dust on them.", plates: "Two plates, laid.", candles: "One for everybody who went up. There are not many." };
         const well = f().bell ? "Water, right to the top. It tastes of nothing at all. It\u2019s wonderful." : "Dry, and white around the edge.";
@@ -17619,7 +17780,11 @@ main.retro #tip {
     show(
       "map",
       `${masteryBanner2}<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met \xB7 ${order.filter((id) => climbed(save, id)).length} climbed</p>
-      <button data-do="party">Party${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).specs + hudBadges(save, { party: save.party, openSpecs, canAscend }).fuse)}</button><button data-do="guide">Guide</button><button data-do="mastery">Mastery</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="relics">Relics</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}<button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+      <nav class="map-nav" aria-label="Climb tools">
+      <div class="map-primary"><button data-do="party">Party${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).specs + hudBadges(save, { party: save.party, openSpecs, canAscend }).fuse)}</button><button data-do="gauntlet">Gauntlet</button>${unified ? '<button data-do="town">Saltfoot</button>' : ""}</div>
+      <div class="map-tools"><button data-do="codex">Codex</button><button data-do="runs">Runs</button><button data-do="bounties">Bounties${badgeHtml(hudBadges(save, { party: save.party, openSpecs, canAscend }).bounties)}</button><button data-do="mastery">Mastery</button><button data-do="relics">Relics</button><button data-do="guide">Guide</button></div>
+      <div class="map-system"><button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
+      </nav></header>
     <div class="choices map-depth">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>

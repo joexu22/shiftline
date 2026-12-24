@@ -11,15 +11,21 @@
 <h1><i></i>SHIFT<span>LINE</span></h1>
 <div id="clock" title="Time until meltdown">03:00</div>
 <nav>
-<button id="leave" title="Leave the fight" aria-label="Leave the fight"><svg viewBox="0 0 20 20"><path d="M9 3H3v14h6M8 10h10M14 6l4 4-4 4"/></svg></button>
-<button id="music" title="Music · Cinder Rush (M)" aria-label="Music" aria-pressed="true">♫</button>
-<button id="mute" title="Mute effects" aria-label="Mute effects" aria-pressed="false">Mute</button>
-<button id="speed" title="Battle speed (R)">1×</button>
-<button id="assist" title="Auto-Shift assist" aria-pressed="false">Shift</button>
+<span class="fight-primary">
 <button id="pause" title="Pause or resume (Space)" aria-label="Pause" disabled>Ⅱ</button>
 <button id="retry" title="Restart" aria-label="Restart">↻</button>
+<button id="leave" title="Leave the fight" aria-label="Leave the fight"><svg viewBox="0 0 20 20"><path d="M9 3H3v14h6M8 10h10M14 6l4 4-4 4"/></svg></button>
+</span>
+<span class="fight-tactics">
+<button id="speed" title="Battle speed (R)">1×</button>
+<button id="assist" title="Auto-Shift assist" aria-pressed="false">Shift</button>
+</span>
+<span class="fight-tools">
 <button id="log" title="Combat log" aria-label="Combat log"><svg viewBox="0 0 20 20"><path d="M2 4h2m3 0h11M2 10h2m3 0h11M2 16h2m3 0h11"/></svg></button>
 <button id="help" title="Field guide" aria-label="Field guide">?</button>
+<button id="music" title="Music · Cinder Rush (M)" aria-label="Music" aria-pressed="true">♫</button>
+<button id="mute" title="Mute effects" aria-label="Mute effects" aria-pressed="false">Mute</button>
+</span>
 </nav>
 </header>
 <section id="stage">

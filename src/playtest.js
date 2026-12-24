@@ -348,7 +348,7 @@ const journeyFlags = {
 
 function journeyShowcaseParty(preset) {
   const base = SHOWCASES[preset]?.party ?? ['ash', 'io', 'cal']
-  return base.includes('ash') ? base.slice(0, 3) : ['ash', ...base].slice(0, 3)
+  return base.slice(0, 3)
 }
 
 function journeyParty(stage) {
@@ -396,7 +396,7 @@ export function makeJourneySave(checkpoint, opts = {}) {
   const stage = point.stage
   const preset = PRESETS[opts.preset] ? opts.preset : 'baseline'
   const picked = Array.isArray(opts.party) ? [...new Set(opts.party)].filter((id) => people.includes(id)) : null
-  save.party = picked?.length ? (picked.includes('ash') ? picked.slice(0, 3) : ['ash', ...picked].slice(0, 3)) : PRESETS[preset]?.showcase ? journeyShowcaseParty(preset) : journeyParty(stage)
+  save.party = picked?.length ? picked.slice(0, 3) : PRESETS[preset]?.showcase ? journeyShowcaseParty(preset) : journeyParty(stage)
   if (PRESETS[preset]?.showcase || picked) {
     save.playtestAll = true
     save.met = [...people]

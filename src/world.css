@@ -350,11 +350,33 @@
 .world .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--u) * 1.5);
+  gap: calc(var(--u) * 2);
   flex: 1;
+  align-items: center;
+}
+.world .tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 1.5);
+  align-items: center;
+}
+.world .tab-group.primary button {
+  font-weight: 700;
+}
+.world .tab-group.tools,
+.world .tab-group.more {
+  opacity: 0.94;
+}
+@media (max-width: 1024px) {
+  .world .panel header {
+    align-items: flex-start;
+  }
+  .world .tabs {
+    width: 100%;
+  }
 }
 #screen.world .panel :is(.tabs button, header > button) {
-  padding: calc(var(--u) * 2.5) calc(var(--u) * 3.2) calc(var(--u) * 1.8);
+  padding: calc(var(--u) * 2) calc(var(--u) * 2.4) calc(var(--u) * 1.5);
 }
 #screen.world .panel nav {
   height: auto;
@@ -601,6 +623,7 @@
 .world .who,
 .world .ember div {
   display: flex;
+  flex-wrap: wrap;
   gap: calc(var(--u) * 2);
 }
 #screen.world :is(.who, .ember div) button {

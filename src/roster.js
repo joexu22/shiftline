@@ -32,7 +32,7 @@ export function deckAfterSwap(save, nextParty, levelOf) {
 
 export function notableLog(event) {
   if (!event) return false
-  if (event.type === 'stagger' || event.type === 'shift' || event.type === 'dispel' || event.type === 'block' || event.type === 'surge') return true
+  if (event.type === 'stagger' || event.type === 'shift' || event.type === 'dispel' || event.type === 'block' || event.type === 'surge' || event.type === 'phase') return true
   if (event.type === 'hit' && (event.big || (event.damage ?? 0) >= 400 || ['Shift strike', 'Full spend', 'Counter', 'Overflow'].includes(event.name))) return true
   if (event.type === 'heal' && ((event.heal ?? 0) >= 200 || event.revive)) return true
   if (event.type === 'effect' && event.name === 'Shift') return true

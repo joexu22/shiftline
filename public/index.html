@@ -2700,6 +2700,16 @@ textarea[data-save-json] {
 .map-depth {
   margin: 0 0 12px;
 }
+.codex-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.codex-search input {
+  flex: 1;
+  min-width: 12em;
+}
 .depth-stepper {
   display: flex;
   flex-wrap: wrap;
@@ -3419,6 +3429,29 @@ body:has(#screen.party .bounty-sheet) {
 }
 .world .veil.on {
   opacity: 1;
+}
+.world .station-bar {
+  position: absolute;
+  left: calc(var(--u) * 5);
+  top: calc(var(--u) * 28);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-start;
+  max-width: none;
+}
+#screen.world .station-bar button,
+#screen.world .station-bar button:hover:enabled {
+  pointer-events: auto;
+  padding: 4px 8px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2e;
+  color: #fff8ea;
+  font: 400 13px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+  width: auto;
+  min-width: max-content;
 }
 .world .hud {
   position: absolute;
@@ -7438,16 +7471,16 @@ main.retro #tip {
     const carried2 = Object.keys(save2.embers ?? {}).filter((k) => save2.embers[k] === id);
     mods.resonance = [];
     for (const ember of carried2) {
-      const hit2 = resonanceMods({
+      const hit3 = resonanceMods({
         ember,
         home: person4?.home,
         second: person4?.second,
         specs: save2.specs?.[id] ?? [],
         sets: sets.active
       });
-      if (hit2) {
-        addMods(mods, hit2);
-        mods.resonance.push(hit2.tip);
+      if (hit3) {
+        addMods(mods, hit3);
+        mods.resonance.push(hit3.tip);
       }
     }
     return mods;
@@ -7631,7 +7664,7 @@ main.retro #tip {
   }
   function notableLog(event) {
     if (!event) return false;
-    if (event.type === "stagger" || event.type === "shift" || event.type === "dispel" || event.type === "block" || event.type === "surge") return true;
+    if (event.type === "stagger" || event.type === "shift" || event.type === "dispel" || event.type === "block" || event.type === "surge" || event.type === "phase") return true;
     if (event.type === "hit" && (event.big || (event.damage ?? 0) >= 400 || ["Shift strike", "Full spend", "Counter", "Overflow"].includes(event.name))) return true;
     if (event.type === "heal" && ((event.heal ?? 0) >= 200 || event.revive)) return true;
     if (event.type === "effect" && event.name === "Shift") return true;
@@ -7717,6 +7750,49 @@ main.retro #tip {
       save2.deckStart[party3.join("-")] = Number.isInteger(pack2.deckStart) ? pack2.deckStart : 0;
     }
     return true;
+  }
+
+  // src/phase2.js
+  function wantsPhase2(depth = 0, { boss: boss2 = false, sovereign = false } = {}) {
+    return (depth | 0) >= 1 && (!!boss2 || !!sovereign);
+  }
+  function applyPhase2(enemy, depth = 0, opts = {}) {
+    if (!enemy || !wantsPhase2(depth, opts)) return enemy;
+    const moves = { ...enemy.moves ?? {} };
+    const surge = {};
+    for (const [key2, move3] of Object.entries(moves)) {
+      surge[key2 + "2"] = {
+        ...move3,
+        time: Math.max(1.2, Math.round((move3.time ?? 4) * 0.82 * 10) / 10),
+        power: Math.round((move3.power ?? 0) * 1.12)
+      };
+    }
+    const phases = (enemy.phases ?? [{ at: 1, pattern: Object.keys(moves) }]).map((phase) => ({ ...phase }));
+    const shift2 = (pattern) => (pattern ?? []).map((key2) => surge[key2 + "2"] ? key2 + "2" : key2);
+    if (phases.length < 2) {
+      phases.push({
+        at: 0.5,
+        pattern: shift2(phases[0]?.pattern),
+        say: "Phase 2 \xB7 tighter casts and Ember Surge",
+        phase2: true
+      });
+    } else {
+      for (let i = 1; i < phases.length; i++) {
+        phases[i] = {
+          ...phases[i],
+          at: Math.min(phases[i].at ?? 0.5, 0.5),
+          pattern: shift2(phases[i].pattern),
+          say: phases[i].say ?? "Phase 2 \xB7 tighter casts and Ember Surge",
+          phase2: true
+        };
+      }
+    }
+    return { ...enemy, moves: { ...moves, ...surge }, phases, phase2: true };
+  }
+  function phase2Tip(enemy, depth = 0, opts = {}) {
+    if (!wantsPhase2(depth, opts)) return "";
+    const ready2 = enemy?.phase2 || applyPhase2(enemy, depth, opts)?.phase2;
+    return ready2 ? "Phase 2 at 50% HP: tighter danger-cast cadence and Ember Surge." : "";
   }
 
   // src/bounties.js
@@ -9018,7 +9094,11 @@ main.retro #tip {
   function setup(save2, s2, n, ids = field(save2, s2, n).ids) {
     const level = levelAt(s2, n), base = stops[s2].nodes[n].enemy;
     const depth = DEPTHS.includes(save2.depth) ? save2.depth : 0;
-    const enemy = scaleEnemy({ ...base, level, max: Math.round(base.max * force(level)) }, depth);
+    const node = stops[s2].nodes[n];
+    const enemy = applyPhase2(scaleEnemy({ ...base, level, max: Math.round(base.max * force(level)) }, depth), depth, {
+      boss: node.type === "boss",
+      sovereign: stops[s2].key === "sovereign"
+    });
     return createBattle(deckFor(save2, ids), enemy, {
       roster: ids.map((id) => fighter(save2, id)),
       schemaGauges: ids.length === 1,
@@ -10383,6 +10463,7 @@ main.retro #tip {
     surge: () => (hiss(1400, 0.35, 0.22), run([523, 659, 784, 1047, 1319], 0.05, 0.28, 0.08, "triangle")),
     drop: () => tone(420, 150, 0.22, 0.07, "triangle"),
     phase: () => tone(80, 160, 0.6, 0.2, "sawtooth"),
+    phase2: () => run([523, 784, 1046, 1318], 0.05, 0.18, 0.07, "triangle"),
     sealed: () => run([196, 185], 0.16, 0.3, 0.13, "sawtooth"),
     road: () => run([523, 659, 784, 1047, 1319], 0.09, 0.5, 0.1, "triangle"),
     ember: () => (hiss(1200, 0.5, 0.22), run([330, 494, 659, 988], 0.06, 0.35, 0.08, "triangle")),
@@ -10449,7 +10530,7 @@ main.retro #tip {
     return list.filter((move3) => move3?.danger || move3?.marked || move3?.name);
   }
   function dangerTells(enemy) {
-    return moveList(enemy).filter((move3) => move3.danger || move3.marked).map((move3) => move3.name);
+    return [...new Set(moveList(enemy).filter((move3) => move3.danger || move3.marked).map((move3) => move3.name))];
   }
   function bestiaryEntries() {
     const climb = stops.flatMap(
@@ -10480,6 +10561,7 @@ main.retro #tip {
       stagger: scaled.stagger ?? entry.enemy.stagger ?? 9,
       tells: dangerTells(scaled),
       affixes: scaled.affixes ?? [],
+      phase2: phase2Tip(scaled, depth, { boss: entry.boss, sovereign: entry.name === "Cinder Sovereign" }),
       drop: dropChance(depth, entry.boss),
       mythic: odds.mythic ?? 0,
       coins: depthCoins(10, depth) / 10,
@@ -10491,15 +10573,38 @@ main.retro #tip {
     return `<p><b>${enemy.name}</b> \xB7 Depth ${depth}</p>
     <p>HP ${enemy.max} \xB7 Power \xD7${depthPower(depth).toFixed(2)} \xB7 Stagger at ${enemy.threshold ?? 200}% \xB7 Stagger lasts ${enemy.stagger ?? 9}s</p>
     <p>Danger casts: ${dangerTells(enemy).join(", ") || "none marked"}</p>
-    <p>${affixes}</p>`;
+    <p>${affixes}</p>
+    ${enemy.phase2 ? "<p>Phase 2 at 50% HP: tighter danger-cast cadence and Ember Surge.</p>" : ""}`;
   }
   function bestiaryHtml(depth = 0) {
     const picks = DEPTHS.map((d) => `<button data-do="codexdepth" data-depth="${d}" aria-pressed="${d === depth}">Depth ${d}</button>`).join("");
     const rows2 = bestiaryEntries().map((entry) => {
       const row = bestiaryPreview(entry, depth);
-      return `<div class="codex-row"><b>${row.name}</b><span>${entry.group} \xB7 HP ${row.hp} \xB7 Power \xD7${row.power.toFixed(2)} \xB7 Stagger ${row.threshold}% / ${row.stagger}s</span><span>Danger: ${row.tells.join(", ") || "none"} \xB7 ${row.affixes.map((a) => a.name).join(", ") || "No affixes"}</span><span>Drop ${Math.round(row.drop * 100)}% \xB7 Mythic ${Math.round(row.mythic * 100)}% \xB7 Rewards \xD7${row.coins.toFixed(2)} coins / \xD7${row.xp.toFixed(2)} XP</span></div>`;
+      return `<div class="codex-row"><b>${row.name}</b><span>${entry.group} \xB7 HP ${row.hp} \xB7 Power \xD7${row.power.toFixed(2)} \xB7 Stagger ${row.threshold}% / ${row.stagger}s</span><span>Danger: ${row.tells.join(", ") || "none"} \xB7 ${row.affixes.map((a) => a.name).join(", ") || "No affixes"}</span><span>Drop ${Math.round(row.drop * 100)}% \xB7 Mythic ${Math.round(row.mythic * 100)}% \xB7 Rewards \xD7${row.coins.toFixed(2)} coins / \xD7${row.xp.toFixed(2)} XP</span>${row.phase2 ? `<span>${row.phase2}</span>` : ""}</div>`;
     }).join("");
     return `<div class="choices">${picks}</div>${rows2}`;
+  }
+  var hit2 = (query, text) => !query || String(text).toLowerCase().includes(query);
+  function codexCounts(save2, query = "", depth = 0) {
+    const q = String(query ?? "").trim().toLowerCase();
+    const counts = {};
+    for (const [tab] of CODEX_TABS) counts[tab] = codexRows(save2, tab, depth).filter((row) => hit2(q, row)).length;
+    return counts;
+  }
+  function codexRows(save2, tab, depth) {
+    const html = codexHtml(save2, tab, depth, "");
+    return html.split('<div class="codex-row">').slice(1).map((row) => row.replace(/<[^>]+>/g, " "));
+  }
+  function codexSearchHtml(save2, tab = "uniques", depth = 0, query = "") {
+    const q = String(query ?? "").trim().toLowerCase();
+    const html = codexHtml(save2, tab, depth, "");
+    if (!q) return html;
+    if (tab === "bestiary") {
+      const picks = html.match(/^<div class="choices">[\s\S]*?<\/div>/)?.[0] ?? "";
+      const rows2 = html.slice(picks.length).split('<div class="codex-row">').slice(1).filter((row) => hit2(q, row.replace(/<[^>]+>/g, " ")));
+      return picks + rows2.map((row) => '<div class="codex-row">' + row).join("");
+    }
+    return html.split('<div class="codex-row">').slice(1).filter((row) => hit2(q, row.replace(/<[^>]+>/g, " "))).map((row) => '<div class="codex-row">' + row).join("");
   }
   function codexHtml(save2, tab = "uniques", depth = 0) {
     const owned = ownedUniques(save2);
@@ -10528,8 +10633,11 @@ main.retro #tip {
     }
     return Object.entries(UNIQUES).map(([id, unique]) => `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? "Owned" : "Not yet found"} \xB7 ${unique.tip}</span><span>${MYTHIC_TEMPER.tip}</span></div>`).join("");
   }
-  function codexTabs(tab) {
-    return CODEX_TABS.map(([id, label]) => `<button data-do="codextab" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join("");
+  function codexTabs(tab, counts = null) {
+    return CODEX_TABS.map(([id, label]) => `<button data-do="codextab" data-tab="${id}" aria-pressed="${tab === id}">${label}${counts ? " " + (counts[id] ?? 0) : ""}</button>`).join("");
+  }
+  function codexSearchBox(query = "") {
+    return `<label class="codex-search">Search <input data-codex-search value="${String(query).replace(/"/g, "&quot;")}" placeholder="stagger, crit, sovereign"></label>`;
   }
 
   // src/briefing.js
@@ -12217,7 +12325,7 @@ main.retro #tip {
       spots.forEach(([x, y], i) => {
         const isFoe = i === 3;
         if (!isFoe && !s2.team[i]) return;
-        const hit2 = events.some(
+        const hit3 = events.some(
           (e) => t - e.start < 0.13 && (isFoe ? e.type === "hit" : e.type === "hurt" && e.target === i)
         );
         if (isFoe && !f.hp) return;
@@ -12234,15 +12342,15 @@ main.retro #tip {
           small ? 4 : isFoe ? 7 : 3,
           "#100e21bb"
         );
-        if (hit2) c.translate(isFoe ? 2 : -3, 0);
+        if (hit3) c.translate(isFoe ? 2 : -3, 0);
         if (isFoe) {
           if (foes2[kind]) {
             const big = s2.enemy.grown ? 1.2 : 1;
             c.translate(0, 38 - Math.round(38 * big));
             c.scale(big, big);
-            foes2[kind](t, { hit: hit2, danger: f.move.danger, down: !!f.stagger, foe: f, road: s2.road });
+            foes2[kind](t, { hit: hit3, danger: f.move.danger, down: !!f.stagger, foe: f, road: s2.road });
           } else if (kind) mob(kind, t, f.move.danger);
-          else warden(t, hit2, f.move.danger, !!f.stagger);
+          else warden(t, hit3, f.move.danger, !!f.stagger);
           if (f.barrier) {
             c.globalAlpha = 0.65 + 0.13 * Math.sin(t * 6);
             const shell = [
@@ -14520,6 +14628,11 @@ main.retro #tip {
           banner = visual + 0.85;
           if (!still2.matches) freeze = Math.max(freeze, 0.04);
         }
+        if (e.type === "phase" && s.enemy.phases[e.phase - 1]?.phase2) {
+          $("shiftBanner").textContent = "Phase 2";
+          banner = visual + 1.1;
+          play("phase2");
+        }
         const call = CAPSTONE[e.name] || (e.type === "effect" && e.enemy && s.team[e.source]?.debuffStagger ? "Debuff Stagger" : "");
         if (call) {
           $("message").textContent = call;
@@ -16604,6 +16717,17 @@ main.retro #tip {
       const b2 = ev.target.closest("select, [data-deck-name]");
       if (b2) on.pick?.(b2), paint3();
     };
+    el.oninput = (ev) => {
+      const box2 = ev.target.closest("[data-codex-search]");
+      if (!box2) return;
+      codexQuery = box2.value;
+      paint3();
+      const again = el.querySelector("[data-codex-search]");
+      if (again) {
+        again.focus();
+        again.setSelectionRange(again.value.length, again.value.length);
+      }
+    };
     paint3();
   }
   var lastTab = "party";
@@ -16623,6 +16747,7 @@ main.retro #tip {
     let dummyReport2 = null;
     let codexTab2 = "uniques";
     let codexDepth2 = 0;
+    let codexQuery3 = "";
     let optimizeGoal2 = "power";
     let optimizePreview2 = null;
     let relicNote2 = "";
@@ -16753,7 +16878,7 @@ main.retro #tip {
         return `<p class="lead">Camp. Each line follows how that person is built right now.</p>${campHtml(save2, ids.length ? ids : save2.party)}`;
       },
       codex() {
-        return `<div class="who">${codexTabs(codexTab2)}</div>${codexHtml(save2, codexTab2, codexDepth2)}`;
+        return `${codexSearchBox(codexQuery3)}<div class="who">${codexTabs(codexTab2, codexQuery3 ? codexCounts(save2, codexQuery3, codexDepth2) : null)}</div>${codexSearchHtml(save2, codexTab2, codexDepth2, codexQuery3)}`;
       },
       runs() {
         return sessionHtml() + runsHtml(save2.runs);
@@ -17322,6 +17447,28 @@ main.retro #tip {
     );
   }
 
+  // src/stations.js
+  var TOWN_STATIONS = [
+    { id: "camp", label: "Camp", tab: "camp" },
+    { id: "forge", label: "Forge", tab: "forge" },
+    { id: "relics", label: "Relic Shop", tab: "relics" },
+    { id: "bounties", label: "Bounties", tab: "bounties" },
+    { id: "stair", label: "Climb Stair", climb: true }
+  ];
+  function stationTarget(id, save2 = {}) {
+    const station = TOWN_STATIONS.find((row) => row.id === id);
+    if (!station) return null;
+    if (station.tab) return { kind: "menu", tab: station.tab };
+    if (station.climb) {
+      if (save2.flags?.stair) return { kind: "climb" };
+      return { kind: "warp", map: "town", at: [19, 4], face: "up" };
+    }
+    return null;
+  }
+  function stationsHtml() {
+    return `<nav class="stations" aria-label="Town Stations">${TOWN_STATIONS.map((row) => `<button type="button" data-station="${row.id}">${row.label}</button>`).join("")}</nav>`;
+  }
+
   // src/world/world.js
   var masteryBanner = "";
   var STEP_TIME = 0.17;
@@ -17351,6 +17498,7 @@ main.retro #tip {
     <div class="hud"><div class="grace" title="Grace: powers use it. It comes back as you walk."><b>Grace</b><span></span></div><div class="purse"><i></i><span></span></div><button class="mute" data-mute>${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button></div>
     <div class="powers" role="toolbar" aria-label="Powers"></div>
     <button class="open" aria-label="Menu">Menu <kbd>Esc</kbd></button>
+    <div class="station-bar" hidden></div>
     <div class="hint" hidden></div>
     <div class="place" aria-live="polite"></div>
     <div class="toast" aria-live="polite"></div>
@@ -17550,6 +17698,11 @@ main.retro #tip {
       const known = /* @__PURE__ */ new Set([...save2.met ?? [], ...save2.party, "ash"]);
       const mine = Object.entries(powers).filter(([k, p]) => known.has(p.who) && (k !== "tend" || f().shrine));
       $2(".powers").innerHTML = mine.map(([k, p], i) => `<button data-power="${k}" style="--c:${p.color}" title="${p.tip} Costs ${p.cost} Grace." ${save2.grace < p.cost ? "data-low" : ""}><kbd>${i + 1}</kbd>${p.name}</button>`).join("");
+      const bar3 = $2(".station-bar");
+      if (bar3) {
+        bar3.hidden = room?.id !== "town";
+        bar3.innerHTML = room?.id === "town" ? stationsHtml() : "";
+      }
     }
     async function dark2(on, time = 260) {
       veil.style.transitionDuration = time + "ms";
@@ -18228,6 +18381,14 @@ main.retro #tip {
       const p = ev.target.closest("[data-power]");
       if (p) return cast2(p.dataset.power), p.blur();
       if (ev.target.closest(".open")) return ev.target.closest(".open").blur(), !busy && panel(menu);
+      const station = ev.target.closest("[data-station]");
+      if (station && !busy) {
+        const target = stationTarget(station.dataset.station, save2);
+        if (target?.kind === "menu") return panel(menu, target.tab);
+        if (target?.kind === "climb" && onClimb) return onClimb(save2);
+        if (target?.kind === "warp") go(target.map, target.at, target.face);
+        return;
+      }
       if (ev.target.closest(".box") && !ev.target.closest(".answers")) return advance2?.();
       if (ev.target === canvas && advance2) return advance2();
       if (ev.target === canvas) return toward(ev);
@@ -18267,19 +18428,19 @@ main.retro #tip {
       const p = navigator.getGamepads?.().find(Boolean);
       if (!p) return;
       const b2 = p.buttons.map((x) => x.pressed);
-      const hit2 = (i) => b2[i] && !padWas[i];
+      const hit3 = (i) => b2[i] && !padWas[i];
       const [ax = 0, ay = 0] = p.axes;
       const face2 = b2[12] || ay < -0.5 ? "up" : b2[13] || ay > 0.5 ? "down" : b2[14] || ax < -0.5 ? "left" : b2[15] || ax > 0.5 ? "right" : null;
       if (screen2.hidden) {
         const key2 = (code, k = code) => document.dispatchEvent(new KeyboardEvent("keydown", { code, key: k, bubbles: true }));
-        if (hit2(0)) key2("Space", " ");
-        if (hit2(1)) key2("KeyQ", "q");
-        if (hit2(2)) key2("KeyG", "g");
-        if (hit2(3)) key2("KeyE", "e");
-        if (hit2(6)) key2("KeyF", "f");
-        if (hit2(7)) document.querySelector("#embers button:enabled")?.click();
+        if (hit3(0)) key2("Space", " ");
+        if (hit3(1)) key2("KeyQ", "q");
+        if (hit3(2)) key2("KeyG", "g");
+        if (hit3(3)) key2("KeyE", "e");
+        if (hit3(6)) key2("KeyF", "f");
+        if (hit3(7)) document.querySelector("#embers button:enabled")?.click();
         const deck2 = [...document.querySelectorAll("#deck .formation")], on = deck2.findIndex((e) => e.getAttribute("aria-pressed") === "true");
-        const move3 = (hit2(5) || face2 === "right" && padFace !== face2 ? 1 : 0) - (hit2(4) || face2 === "left" && padFace !== face2 ? 1 : 0) + (face2 === "down" && padFace !== face2 ? 2 : 0) - (face2 === "up" && padFace !== face2 ? 2 : 0);
+        const move3 = (hit3(5) || face2 === "right" && padFace !== face2 ? 1 : 0) - (hit3(4) || face2 === "left" && padFace !== face2 ? 1 : 0) + (face2 === "down" && padFace !== face2 ? 2 : 0) - (face2 === "up" && padFace !== face2 ? 2 : 0);
         if (move3 && deck2.length) deck2[(on + move3 + deck2.length * 2) % deck2.length].click();
       } else if (screen2.classList.contains("world")) {
         if (face2 !== padFace) {
@@ -18291,9 +18452,9 @@ main.retro #tip {
         }
         held.run = b2[2] || b2[5] || held.run;
         if (padWas[2] && !b2[2]) held.run = false;
-        if (hit2(0)) confirm();
-        if (hit2(1) || hit2(9)) cancel();
-        if (hit2(3)) cast2(nextPower());
+        if (hit3(0)) confirm();
+        if (hit3(1) || hit3(9)) cancel();
+        if (hit3(3)) cast2(nextPower());
       }
       padFace = face2;
       padWas = b2;
@@ -18832,7 +18993,7 @@ main.retro #tip {
           const n = +el.dataset.n;
           const node = stops[at2].nodes[n];
           const depth = save.depth ?? 0;
-          const enemy = scaleEnemy({ ...node.enemy, level: levelAt(at2, n), max: Math.round(node.enemy.max * force(levelAt(at2, n))) }, depth);
+          const enemy = applyPhase2(scaleEnemy({ ...node.enemy, level: levelAt(at2, n), max: Math.round(node.enemy.max * force(levelAt(at2, n))) }, depth), depth, { boss: node.type === "boss", sovereign: stops[at2].key === "sovereign" });
           show("party", `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet"><h2>Inspect</h2>${briefingHtml(nodeBriefing(at2, n, depth))}${inspectHtml(enemy, depth)}</div>`, { back: () => map(at2) }, () => map(at2));
         },
         node: (el) => enter(at2, +el.dataset.n),
@@ -19058,6 +19219,7 @@ main.retro #tip {
   }
   var codexTab = "uniques";
   var codexDepth = 0;
+  var codexQuery2 = "";
   var optimizeGoal = "power";
   var optimizePreview = null;
   var relicNote = "";
@@ -19066,8 +19228,9 @@ main.retro #tip {
       "party",
       `<header><h2></h2><button data-do="back">Back</button></header>
     <div class="sheet bounty-sheet"><h2>Codex</h2>
-    <div class="choices">${codexTabs(codexTab)}</div>
-    ${codexHtml(save, codexTab, codexDepth)}</div>`,
+    ${codexSearchBox(codexQuery2)}
+    <div class="choices">${codexTabs(codexTab, codexQuery2 ? codexCounts(save, codexQuery2, codexDepth) : null)}</div>
+    ${codexSearchHtml(save, codexTab, codexDepth, codexQuery2)}</div>`,
       {
         back,
         codextab: (el) => {
@@ -19081,6 +19244,15 @@ main.retro #tip {
       },
       back
     );
+    const box2 = screen.querySelector("[data-codex-search]");
+    if (box2) {
+      box2.focus();
+      box2.setSelectionRange(box2.value.length, box2.value.length);
+      box2.oninput = () => {
+        codexQuery2 = box2.value;
+        codex(back);
+      };
+    }
   }
   function runs(back) {
     show(
@@ -19148,6 +19320,15 @@ main.retro #tip {
       },
       back
     );
+    const box2 = screen.querySelector("[data-codex-search]");
+    if (box2) {
+      box2.focus();
+      box2.setSelectionRange(box2.value.length, box2.value.length);
+      box2.oninput = () => {
+        codexQuery2 = box2.value;
+        codex(back);
+      };
+    }
   }
   function bounties(back) {
     show(

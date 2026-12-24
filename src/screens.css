@@ -1191,6 +1191,16 @@ textarea[data-save-json] {
 .map-depth {
   margin: 0 0 12px;
 }
+.codex-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.codex-search input {
+  flex: 1;
+  min-width: 12em;
+}
 .depth-stepper {
   display: flex;
   flex-wrap: wrap;

@@ -907,6 +907,11 @@ function frame(now) {
         banner = visual + 0.85
         if (!still.matches) freeze = Math.max(freeze, 0.04)
       }
+      if (e.type === 'phase' && s.enemy.phases[e.phase - 1]?.phase2) {
+        $('shiftBanner').textContent = 'Phase 2'
+        banner = visual + 1.1
+        sound('phase2')
+      }
       const call = CAPSTONE[e.name] || (e.type === 'effect' && e.enemy && s.team[e.source]?.debuffStagger ? 'Debuff Stagger' : '')
       if (call) {
         $('message').textContent = call

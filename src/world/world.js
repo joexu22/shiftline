@@ -7,6 +7,7 @@ import { talk, listen, scenes, names, goal, errands } from './script.js'
 import { bake, paint, T } from './draw.js'
 import { figure, looks } from './people.js'
 import { menu, shopMenu } from './menu.js'
+import { stationTarget, stationsHtml } from '../stations.js'
 import { play, unlockAudio } from '../sfx.js'
 import { settings, toggleMute } from '../settings.js'
 import { applyAutoSalvage } from '../farm.js'
@@ -68,6 +69,7 @@ export function journey(host) {
     <div class="hud"><div class="grace" title="Grace: powers use it. It comes back as you walk."><b>Grace</b><span></span></div><div class="purse"><i></i><span></span></div><button class="mute" data-mute>${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button></div>
     <div class="powers" role="toolbar" aria-label="Powers"></div>
     <button class="open" aria-label="Menu">Menu <kbd>Esc</kbd></button>
+    <div class="station-bar" hidden></div>
     <div class="hint" hidden></div>
     <div class="place" aria-live="polite"></div>
     <div class="toast" aria-live="polite"></div>
@@ -287,6 +289,11 @@ export function journey(host) {
     $('.powers').innerHTML = mine
       .map(([k, p], i) => `<button data-power="${k}" style="--c:${p.color}" title="${p.tip} Costs ${p.cost} Grace." ${save.grace < p.cost ? 'data-low' : ''}><kbd>${i + 1}</kbd>${p.name}</button>`)
       .join('')
+    const bar = $('.station-bar')
+    if (bar) {
+      bar.hidden = room?.id !== 'town'
+      bar.innerHTML = room?.id === 'town' ? stationsHtml() : ''
+    }
   }
   async function dark(on, time = 260) {
     veil.style.transitionDuration = time + 'ms'
@@ -985,6 +992,14 @@ export function journey(host) {
     const p = ev.target.closest('[data-power]')
     if (p) return cast(p.dataset.power), p.blur()
     if (ev.target.closest('.open')) return ev.target.closest('.open').blur(), !busy && panel(menu)
+    const station = ev.target.closest('[data-station]')
+    if (station && !busy) {
+      const target = stationTarget(station.dataset.station, save)
+      if (target?.kind === 'menu') return panel(menu, target.tab)
+      if (target?.kind === 'climb' && onClimb) return onClimb(save)
+      if (target?.kind === 'warp') go(target.map, target.at, target.face)
+      return
+    }
     if (ev.target.closest('.box') && !ev.target.closest('.answers')) return advance?.()
     if (ev.target === canvas && advance) return advance()
     if (ev.target === canvas) return toward(ev)

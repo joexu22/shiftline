@@ -66,7 +66,8 @@ import { settings, keep as keepSetting, toggleMute, allowSalvage } from './setti
 import { applyAutoSalvage, SALVAGE_FILTERS } from './farm.js'
 import { unlockAudio } from './sfx.js'
 import { breakdownHtml, recordRun, runsHtml, summarizeFight } from './analytics.js'
-import { codexHtml, codexTabs, inspectHtml } from './codex.js'
+import { codexCounts, codexHtml, codexSearchBox, codexSearchHtml, codexTabs, inspectHtml } from './codex.js'
+import { applyPhase2 } from './phase2.js'
 import { briefingHtml, nodeBriefing } from './briefing.js'
 import { claimRequest, requestsHtml } from './requests.js'
 import { stashControls, stashView } from './stash.js'
@@ -556,7 +557,7 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
         const n = +el.dataset.n
         const node = stops[at].nodes[n]
         const depth = save.depth ?? 0
-        const enemy = scaleEnemy({ ...node.enemy, level: levelAt(at, n), max: Math.round(node.enemy.max * force(levelAt(at, n))) }, depth)
+        const enemy = applyPhase2(scaleEnemy({ ...node.enemy, level: levelAt(at, n), max: Math.round(node.enemy.max * force(levelAt(at, n))) }, depth), depth, { boss: node.type === 'boss', sovereign: stops[at].key === 'sovereign' })
         show('party', `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet"><h2>Inspect</h2>${briefingHtml(nodeBriefing(at, n, depth))}${inspectHtml(enemy, depth)}</div>`, { back: () => map(at) }, () => map(at))
       },
       node: (el) => enter(at, +el.dataset.n),
@@ -788,6 +789,7 @@ function masteryPanel(back) {
 }
 let codexTab = 'uniques'
 let codexDepth = 0
+let codexQuery = ''
 let optimizeGoal = 'power'
 let optimizePreview = null
 let relicNote = ''
@@ -796,8 +798,9 @@ function codex(back) {
     'party',
     `<header><h2></h2><button data-do="back">Back</button></header>
     <div class="sheet bounty-sheet"><h2>Codex</h2>
-    <div class="choices">${codexTabs(codexTab)}</div>
-    ${codexHtml(save, codexTab, codexDepth)}</div>`,
+    ${codexSearchBox(codexQuery)}
+    <div class="choices">${codexTabs(codexTab, codexQuery ? codexCounts(save, codexQuery, codexDepth) : null)}</div>
+    ${codexSearchHtml(save, codexTab, codexDepth, codexQuery)}</div>`,
     {
       back,
       codextab: (el) => {
@@ -811,6 +814,15 @@ function codex(back) {
     },
     back,
   )
+  const box = screen.querySelector('[data-codex-search]')
+  if (box) {
+    box.focus()
+    box.setSelectionRange(box.value.length, box.value.length)
+    box.oninput = () => {
+      codexQuery = box.value
+      codex(back)
+    }
+  }
 }
 function runs(back) {
   show(
@@ -875,6 +887,15 @@ function defeat(back) {
     },
     back,
   )
+  const box = screen.querySelector('[data-codex-search]')
+  if (box) {
+    box.focus()
+    box.setSelectionRange(box.value.length, box.value.length)
+    box.oninput = () => {
+      codexQuery = box.value
+      codex(back)
+    }
+  }
 }
 function bounties(back) {
   show(

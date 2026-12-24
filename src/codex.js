@@ -8,6 +8,7 @@ import { FOE_AFFIXES, affixCount } from './foeaffix.js'
 import { TREES } from './specs.js'
 import { cast, order } from './campaign.js'
 import { runeCodexHtml } from './runes.js'
+import { phase2Tip } from './phase2.js'
 
 export const CODEX_TABS = [
   ['uniques', 'Mythic Uniques'],
@@ -30,9 +31,9 @@ function moveList(enemy) {
   return list.filter((move) => move?.danger || move?.marked || move?.name)
 }
 export function dangerTells(enemy) {
-  return moveList(enemy)
+  return [...new Set(moveList(enemy)
     .filter((move) => move.danger || move.marked)
-    .map((move) => move.name)
+    .map((move) => move.name))]
 }
 export function bestiaryEntries() {
   const climb = stops.flatMap((stop, s) =>
@@ -63,6 +64,7 @@ export function bestiaryPreview(entry, depth = 0) {
     stagger: scaled.stagger ?? entry.enemy.stagger ?? 9,
     tells: dangerTells(scaled),
     affixes: scaled.affixes ?? [],
+    phase2: phase2Tip(scaled, depth, { boss: entry.boss, sovereign: entry.name === 'Cinder Sovereign' }),
     drop: dropChance(depth, entry.boss),
     mythic: odds.mythic ?? 0,
     coins: depthCoins(10, depth) / 10,
@@ -74,17 +76,49 @@ export function inspectHtml(enemy, depth = 0) {
   return `<p><b>${enemy.name}</b> · Depth ${depth}</p>
     <p>HP ${enemy.max} · Power ×${depthPower(depth).toFixed(2)} · Stagger at ${enemy.threshold ?? 200}% · Stagger lasts ${enemy.stagger ?? 9}s</p>
     <p>Danger casts: ${dangerTells(enemy).join(', ') || 'none marked'}</p>
-    <p>${affixes}</p>`
+    <p>${affixes}</p>
+    ${enemy.phase2 ? '<p>Phase 2 at 50% HP: tighter danger-cast cadence and Ember Surge.</p>' : ''}`
 }
 export function bestiaryHtml(depth = 0) {
   const picks = DEPTHS.map((d) => `<button data-do="codexdepth" data-depth="${d}" aria-pressed="${d === depth}">Depth ${d}</button>`).join('')
   const rows = bestiaryEntries()
     .map((entry) => {
       const row = bestiaryPreview(entry, depth)
-      return `<div class="codex-row"><b>${row.name}</b><span>${entry.group} · HP ${row.hp} · Power ×${row.power.toFixed(2)} · Stagger ${row.threshold}% / ${row.stagger}s</span><span>Danger: ${row.tells.join(', ') || 'none'} · ${(row.affixes.map((a) => a.name).join(', ') || 'No affixes')}</span><span>Drop ${Math.round(row.drop * 100)}% · Mythic ${Math.round(row.mythic * 100)}% · Rewards ×${row.coins.toFixed(2)} coins / ×${row.xp.toFixed(2)} XP</span></div>`
+      return `<div class="codex-row"><b>${row.name}</b><span>${entry.group} · HP ${row.hp} · Power ×${row.power.toFixed(2)} · Stagger ${row.threshold}% / ${row.stagger}s</span><span>Danger: ${row.tells.join(', ') || 'none'} · ${(row.affixes.map((a) => a.name).join(', ') || 'No affixes')}</span><span>Drop ${Math.round(row.drop * 100)}% · Mythic ${Math.round(row.mythic * 100)}% · Rewards ×${row.coins.toFixed(2)} coins / ×${row.xp.toFixed(2)} XP</span>${row.phase2 ? `<span>${row.phase2}</span>` : ''}</div>`
     })
     .join('')
   return `<div class="choices">${picks}</div>${rows}`
+}
+
+const hit = (query, text) => !query || String(text).toLowerCase().includes(query)
+
+export function codexCounts(save, query = '', depth = 0) {
+  const q = String(query ?? '').trim().toLowerCase()
+  const counts = {}
+  for (const [tab] of CODEX_TABS) counts[tab] = codexRows(save, tab, depth).filter((row) => hit(q, row)).length
+  return counts
+}
+
+function codexRows(save, tab, depth) {
+  const html = codexHtml(save, tab, depth, '')
+  return html.split('<div class="codex-row">').slice(1).map((row) => row.replace(/<[^>]+>/g, ' '))
+}
+
+export function codexSearchHtml(save, tab = 'uniques', depth = 0, query = '') {
+  const q = String(query ?? '').trim().toLowerCase()
+  const html = codexHtml(save, tab, depth, '')
+  if (!q) return html
+  if (tab === 'bestiary') {
+    const picks = html.match(/^<div class="choices">[\s\S]*?<\/div>/)?.[0] ?? ''
+    const rows = html.slice(picks.length).split('<div class="codex-row">').slice(1).filter((row) => hit(q, row.replace(/<[^>]+>/g, ' ')))
+    return picks + rows.map((row) => '<div class="codex-row">' + row).join('')
+  }
+  return html
+    .split('<div class="codex-row">')
+    .slice(1)
+    .filter((row) => hit(q, row.replace(/<[^>]+>/g, ' ')))
+    .map((row) => '<div class="codex-row">' + row)
+    .join('')
 }
 
 export function codexHtml(save, tab = 'uniques', depth = 0) {
@@ -127,6 +161,10 @@ export function codexHtml(save, tab = 'uniques', depth = 0) {
     .join('')
 }
 
-export function codexTabs(tab) {
-  return CODEX_TABS.map(([id, label]) => `<button data-do="codextab" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join('')
+export function codexTabs(tab, counts = null) {
+  return CODEX_TABS.map(([id, label]) => `<button data-do="codextab" data-tab="${id}" aria-pressed="${tab === id}">${label}${counts ? ' ' + (counts[id] ?? 0) : ''}</button>`).join('')
+}
+
+export function codexSearchBox(query = '') {
+  return `<label class="codex-search">Search <input data-codex-search value="${String(query).replace(/"/g, '&quot;')}" placeholder="stagger, crit, sovereign"></label>`
 }

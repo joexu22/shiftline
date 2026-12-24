@@ -18,7 +18,7 @@ import { isPlaytest } from '../playtest.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from '../paradigm.js'
 import { matrixHtml, partyMatrix } from '../matrix.js'
 import { runsHtml } from '../analytics.js'
-import { codexHtml, codexTabs } from '../codex.js'
+import { codexCounts, codexSearchBox, codexSearchHtml, codexTabs } from '../codex.js'
 import { claimRequest, requestsHtml } from '../requests.js'
 import { stashControls, stashView } from '../stash.js'
 import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from '../shop.js'
@@ -117,6 +117,17 @@ function live(el, render, on, keep = null) {
     const b = ev.target.closest('select, [data-deck-name]')
     if (b) on.pick?.(b), paint()
   }
+  el.oninput = (ev) => {
+    const box = ev.target.closest('[data-codex-search]')
+    if (!box) return
+    codexQuery = box.value
+    paint()
+    const again = el.querySelector('[data-codex-search]')
+    if (again) {
+      again.focus()
+      again.setSelectionRange(again.value.length, again.value.length)
+    }
+  }
   paint()
 }
 let lastTab = 'party'
@@ -136,6 +147,7 @@ export function menu(el, ctx) {
   let dummyReport = null
   let codexTab = 'uniques'
   let codexDepth = 0
+  let codexQuery = ''
   let optimizeGoal = 'power'
   let optimizePreview = null
   let relicNote = ''
@@ -293,7 +305,7 @@ export function menu(el, ctx) {
       return `<p class="lead">Camp. Each line follows how that person is built right now.</p>${campHtml(save, ids.length ? ids : save.party)}`
     },
     codex() {
-      return `<div class="who">${codexTabs(codexTab)}</div>${codexHtml(save, codexTab, codexDepth)}`
+      return `${codexSearchBox(codexQuery)}<div class="who">${codexTabs(codexTab, codexQuery ? codexCounts(save, codexQuery, codexDepth) : null)}</div>${codexSearchHtml(save, codexTab, codexDepth, codexQuery)}`
     },
     runs() {
       return sessionHtml() + runsHtml(save.runs)

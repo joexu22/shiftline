@@ -35,6 +35,7 @@ import {
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from './loadouts.js'
 import { canTake, emptySockets, emptySpecs, freePoints, specLean, specPoints, takeNode, validTaken } from './specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
+import { applyPhase2 } from './phase2.js'
 import { claimBounty, emptyBounties, validBounties } from './bounties.js'
 import { validRequests } from './requests.js'
 import { validComps } from './comps.js'
@@ -1016,7 +1017,11 @@ export function setup(save, s, n, ids = field(save, s, n).ids) {
   const level = levelAt(s, n),
     base = stops[s].nodes[n].enemy
   const depth = DEPTHS.includes(save.depth) ? save.depth : 0
-  const enemy = scaleEnemy({ ...base, level, max: Math.round(base.max * force(level)) }, depth)
+  const node = stops[s].nodes[n]
+  const enemy = applyPhase2(scaleEnemy({ ...base, level, max: Math.round(base.max * force(level)) }, depth), depth, {
+    boss: node.type === 'boss',
+    sovereign: stops[s].key === 'sovereign',
+  })
   return createBattle(deckFor(save, ids), enemy, {
     roster: ids.map((id) => fighter(save, id)),
     schemaGauges: ids.length === 1,

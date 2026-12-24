@@ -115,6 +115,24 @@
 .world .party-bar span {
   display: block;
 }
+.world .campaign-pill-host {
+  position: absolute;
+  left: calc(var(--u) * 5);
+  top: calc(var(--u) * 62);
+  z-index: 3;
+}
+#screen.world .campaign-pill,
+#screen.world .campaign-pill:hover:enabled {
+  pointer-events: auto;
+  width: auto;
+  height: auto;
+  padding: 4px 8px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2ee6;
+  color: #fff8ea;
+  font: 400 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+}
 .world .station-bar {
   position: absolute;
   left: calc(var(--u) * 5);

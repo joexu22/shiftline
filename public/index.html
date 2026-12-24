@@ -454,6 +454,16 @@ kbd {
   font-size: 11px;
   letter-spacing: 0.2px;
 }
+.formation .role-pill {
+  display: inline-block;
+  min-width: 2.1em;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: #12121ccc;
+  font-weight: 800;
+  text-align: center;
+}
 #combatLog { margin: 8px 16px; padding: 8px 10px; max-height: 140px; overflow: auto; background: #1b1a2c; color: #efe7d6; font-size: 12px; }
 #combatLog p { margin: 0 0 4px; }
 .conditions span:focus { outline: 1px solid #f0d7a2; }
@@ -3606,6 +3616,24 @@ body:has(#screen.party .bounty-sheet) {
 }
 .world .party-bar span {
   display: block;
+}
+.world .campaign-pill-host {
+  position: absolute;
+  left: calc(var(--u) * 5);
+  top: calc(var(--u) * 62);
+  z-index: 3;
+}
+#screen.world .campaign-pill,
+#screen.world .campaign-pill:hover:enabled {
+  pointer-events: auto;
+  width: auto;
+  height: auto;
+  padding: 4px 8px;
+  border: 2px solid #fff8ea;
+  background: #1c1a2ee6;
+  color: #fff8ea;
+  font: 400 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
 }
 .world .station-bar {
   position: absolute;
@@ -14751,7 +14779,7 @@ main.retro #tip {
   var music = soundtrack($("music"));
   var dialog = document.querySelector("dialog");
   var color = (r) => roles[r].color;
-  var tag = (r) => `<span class="role" title="${roles[r].name}" style="color:${color(r)}">${r}</span>`;
+  var tag = (r) => `<span class="role role-pill" title="${roles[r].name}" style="color:${color(r)};border-color:${color(r)}">${r}</span>`;
   var timer = (n) => [Math.floor(n / 60), Math.floor(n % 60)].map((v) => String(v).padStart(2, "0")).join(":");
   var count = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
   var num = (n) => n.toLocaleString("en-US");
@@ -18472,6 +18500,37 @@ main.retro #tip {
     }).join("")}</nav>`;
   }
 
+  // src/progress.js
+  function climbView(save2 = {}) {
+    if (save2?.climbAt || save2?.map || save2?.v === 2) return asClimb(save2);
+    return save2;
+  }
+  var TERRACE_KEYS = ["pride", "envy", "wrath", "sloth", "greed", "gluttony", "lust"];
+  function campaignProgress(save2 = {}) {
+    const climb = climbView(save2);
+    const terraces = TERRACE_KEYS.filter((key2) => {
+      const s2 = stops.findIndex((stop) => stop.key === key2);
+      if (s2 < 0) return false;
+      if (!climb?.done && !Array.isArray(climb?.at)) return false;
+      return cleared(climb, s2, stops[s2].nodes.length - 1);
+    }).length;
+    const hall = validHall(save2?.records);
+    const depth = Math.max(hall.depth, save2?.mastery?.depth ?? 0, save2?.depth ?? 0);
+    const mythics = mythicCount(save2);
+    return {
+      terraces,
+      terraceTotal: TERRACE_KEYS.length,
+      depth,
+      mythics: mythics.have,
+      mythicTotal: mythics.need,
+      label: `Terraces ${terraces}/${TERRACE_KEYS.length} \xB7 Best Depth ${depth} \xB7 Mythics ${mythics.have}/${mythics.need}`
+    };
+  }
+  function campaignProgressHtml(save2) {
+    const progress = campaignProgress(save2);
+    return `<button type="button" class="campaign-pill" data-campaign-progress>${progress.label}</button>`;
+  }
+
   // src/world/world.js
   var masteryBanner = "";
   var STEP_TIME = 0.17;
@@ -18503,6 +18562,7 @@ main.retro #tip {
     <button class="open" aria-label="Menu">Menu <kbd>Esc</kbd></button>
     <div class="station-bar" hidden></div>
     <div class="party-bar-host" hidden></div>
+    <div class="campaign-pill-host" hidden></div>
     <div class="hint" hidden></div>
     <div class="place" aria-live="polite"></div>
     <div class="toast" aria-live="polite"></div>
@@ -18711,6 +18771,11 @@ main.retro #tip {
       if (partyBar) {
         partyBar.hidden = room?.id !== "town";
         partyBar.innerHTML = room?.id === "town" ? partyBarHtml(save2, (id) => levelIn(save2, id), art2) : "";
+      }
+      const campaignPill = $2(".campaign-pill-host");
+      if (campaignPill) {
+        campaignPill.hidden = room?.id !== "town";
+        campaignPill.innerHTML = room?.id === "town" ? campaignProgressHtml(save2) : "";
       }
     }
     async function dark2(on, time = 260) {
@@ -19421,6 +19486,7 @@ main.retro #tip {
       if (ev.target.closest(".open")) return ev.target.closest(".open").blur(), !busy && panel(menu);
       const partyBuild = ev.target.closest("[data-party-build]");
       if (partyBuild && !busy) return panel(menu, "sheet", partyBuild.dataset.partyBuild);
+      if (ev.target.closest("[data-campaign-progress]") && !busy) return panel(menu, "mastery");
       const station = ev.target.closest("[data-station]");
       if (station && !busy) {
         const target = stationTarget(station.dataset.station, save2);

@@ -448,6 +448,16 @@ kbd {
   font-size: 11px;
   letter-spacing: 0.2px;
 }
+.formation .role-pill {
+  display: inline-block;
+  min-width: 2.1em;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: #12121ccc;
+  font-weight: 800;
+  text-align: center;
+}
 #combatLog { margin: 8px 16px; padding: 8px 10px; max-height: 140px; overflow: auto; background: #1b1a2c; color: #efe7d6; font-size: 12px; }
 #combatLog p { margin: 0 0 4px; }
 .conditions span:focus { outline: 1px solid #f0d7a2; }

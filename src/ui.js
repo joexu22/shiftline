@@ -44,7 +44,7 @@ export const music = soundtrack($('music'))
 const dialog = document.querySelector('dialog')
 const color = (r) => roles[r].color
 const tag = (r) =>
-  `<span class="role" title="${roles[r].name}" style="color:${color(r)}">${r}</span>`
+  `<span class="role role-pill" title="${roles[r].name}" style="color:${color(r)};border-color:${color(r)}">${r}</span>`
 const timer = (n) =>
   [Math.floor(n / 60), Math.floor(n % 60)].map((v) => String(v).padStart(2, '0')).join(':')
 const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's')

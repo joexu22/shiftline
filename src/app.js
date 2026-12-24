@@ -59,7 +59,8 @@ import { settings, keep as keepSetting, toggleMute } from './settings.js'
 import { applyAutoSalvage, SALVAGE_FILTERS } from './farm.js'
 import { unlockAudio } from './sfx.js'
 import { breakdownHtml, recordRun, runsHtml, summarizeFight } from './analytics.js'
-import { codexHtml, codexTabs } from './codex.js'
+import { codexHtml, codexTabs, inspectHtml } from './codex.js'
+import { applyOptimize, optimizeHtml, previewOptimize } from './optimize.js'
 import { SHOP, buyShop, oddsTip, shopCost } from './shop.js'
 import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from './codes.js'
@@ -477,7 +478,7 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
       if (next) first = true
       return `<button data-do="node" data-n="${i}" class="node ${next ? 'next' : ''}" ${next ? 'data-first' : ''} ${can ? '' : 'disabled'}>
         <i>${icons[n.type]}</i><span><small>${kinds[n.type]}</small><b>${can ? n.title : '· · ·'}</b></span>
-        <em>${best ? clock(best) : done ? '✓' : next ? 'Next' : ''}</em>${n.enemy && (save.depth ?? 0) >= 2 ? `<span class="affixes">${affixBadges(scaleEnemy({ ...n.enemy, level: levelAt(at, i) }, save.depth))}</span>` : ''}</button>`
+        <em>${best ? clock(best) : done ? '✓' : next ? 'Next' : ''}</em>${n.enemy && (save.depth ?? 0) >= 2 ? `<span class="affixes">${affixBadges(scaleEnemy({ ...n.enemy, level: levelAt(at, i) }, save.depth))}</span>` : ''}</button>${n.enemy && can ? `<button data-do="inspect" data-n="${i}">Inspect</button>` : ''}`
     })
     .join('')
   const road = t.nodes.at(-1).enemy?.road
@@ -502,6 +503,13 @@ function map(at = save.done ? stops.length - 1 : save.at[0]) {
     </section></div>`,
     {
       stop: (el) => map(+el.dataset.at),
+      inspect: (el) => {
+        const n = +el.dataset.n
+        const node = stops[at].nodes[n]
+        const depth = save.depth ?? 0
+        const enemy = scaleEnemy({ ...node.enemy, level: levelAt(at, n), max: Math.round(node.enemy.max * force(levelAt(at, n))) }, depth)
+        show('party', `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet"><h2>Inspect</h2>${inspectHtml(enemy, depth)}</div>`, { back: () => map(at) }, () => map(at))
+      },
       node: (el) => enter(at, +el.dataset.n),
       tale: (el) => act(el.dataset.id, () => map(at), () => map(at)),
       settings: () => options(() => map(at)),
@@ -638,6 +646,9 @@ function gauntletWave(reward, drop, last) {
   )
 }
 let codexTab = 'uniques'
+let codexDepth = 0
+let optimizeGoal = 'power'
+let optimizePreview = null
 let relicNote = ''
 function codex(back) {
   show(
@@ -645,11 +656,15 @@ function codex(back) {
     `<header><h2></h2><button data-do="back">Back</button></header>
     <div class="sheet bounty-sheet"><h2>Codex</h2>
     <div class="choices">${codexTabs(codexTab)}</div>
-    ${codexHtml(save, codexTab)}</div>`,
+    ${codexHtml(save, codexTab, codexDepth)}</div>`,
     {
       back,
       codextab: (el) => {
         codexTab = el.dataset.tab
+        codex(back)
+      },
+      codexdepth: (el) => {
+        codexDepth = +el.dataset.depth
         codex(back)
       },
     },
@@ -787,6 +802,17 @@ function party(back, id = met(save)[0]) {
       },
       wearloot: (el) => {
         store(wearLoot(save, id, el.dataset.slot, el.dataset.item || null))
+        optimizePreview = null
+        party(back, id)
+      },
+      optimize: (el) => {
+        optimizeGoal = el.dataset.goal || optimizeGoal
+        optimizePreview = previewOptimize(save, id, optimizeGoal, fighter)
+        party(back, id)
+      },
+      applyoptimize: () => {
+        if (optimizePreview) store(applyOptimize(save, id, optimizePreview.pick))
+        optimizePreview = null
         party(back, id)
       },
       reroll: (el) => {
@@ -1023,6 +1049,7 @@ function climbBuild(id) {
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
     <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
+    ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
     <div class="choices">${bulk}</div>
     <h3>Auto-salvage</h3>

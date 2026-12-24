@@ -4207,7 +4207,7 @@ main.retro #tip {
 <div id="road" hidden><b></b><span></span></div>
 </div>
 <div id="meters">
-<div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b></div><div class="affixes" id="foeAffixes"></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i></div></div>
+<div id="bossBox"><div class="line"><strong id="enemy"></strong><small id="phase"></small><b id="hp"></b><button id="foeinspect" type="button">Inspect</button></div><div class="affixes" id="foeAffixes"></div><div class="bar" id="bossGauge" role="meter" aria-label="Boss HP" aria-valuemin="0"><i id="trail"></i><i id="health"></i></div></div>
 <div class="conditions" id="ailments"></div>
 <div id="chainBox"><div class="line"><strong id="chainLabel">Chain</strong><small id="stability"></small><b id="chain"></b></div><div class="bar" id="chainMeter"><i id="progress"></i></div>
 <div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div>
@@ -9161,12 +9161,71 @@ main.retro #tip {
     ["sets", "Gear Sets"],
     ["resonance", "Ember Resonance"],
     ["depth", "Depth & Affixes"],
-    ["capstones", "Spec Capstones"]
+    ["capstones", "Spec Capstones"],
+    ["bestiary", "Bestiary"]
   ];
   function ownedUniques(save2) {
     return new Set((save2?.loot ?? []).map((item) => item.unique).filter(Boolean));
   }
-  function codexHtml(save2, tab = "uniques") {
+  function moveList(enemy) {
+    const moves = enemy?.moves;
+    const list = Array.isArray(moves) ? moves : Object.values(moves ?? {});
+    return list.filter((move3) => move3?.danger || move3?.marked || move3?.name);
+  }
+  function dangerTells(enemy) {
+    return moveList(enemy).filter((move3) => move3.danger || move3.marked).map((move3) => move3.name);
+  }
+  function bestiaryEntries() {
+    const climb = stops.flatMap(
+      (stop, s2) => stop.nodes.flatMap(
+        (node, n) => node.enemy ? [{ id: `climb:${s2}:${n}`, group: stop.name, name: node.enemy.name ?? node.title, enemy: node.enemy, level: levelAt(s2, n), boss: node.type === "boss" }] : []
+      )
+    );
+    const journey2 = Object.entries(foes).map(([kind, foe4]) => ({
+      id: `journey:${kind}`,
+      group: "Journey",
+      name: foe4.name,
+      enemy: { ...foe4, kind },
+      level: foe4.level,
+      boss: !!foe4.boss
+    }));
+    return [...climb, ...journey2];
+  }
+  function bestiaryPreview(entry, depth = 0) {
+    const level = entry.level ?? 1;
+    const scaled = scaleEnemy({ ...entry.enemy, level, max: Math.round(entry.enemy.max * force(level)) }, depth);
+    const odds = rarityOdds(depth, entry.boss);
+    return {
+      name: entry.name,
+      depth,
+      hp: scaled.max,
+      power: depthPower(depth),
+      threshold: scaled.threshold ?? entry.enemy.threshold ?? 200,
+      stagger: scaled.stagger ?? entry.enemy.stagger ?? 9,
+      tells: dangerTells(scaled),
+      affixes: scaled.affixes ?? [],
+      drop: dropChance(depth, entry.boss),
+      mythic: odds.mythic ?? 0,
+      coins: depthCoins(10, depth) / 10,
+      xp: depthXp(10, depth) / 10
+    };
+  }
+  function inspectHtml(enemy, depth = 0) {
+    const affixes = (enemy.affixes ?? []).map((affix) => `${affix.name}: ${affix.tip}`).join(" \xB7 ") || "No enemy affixes";
+    return `<p><b>${enemy.name}</b> \xB7 Depth ${depth}</p>
+    <p>HP ${enemy.max} \xB7 Power \xD7${depthPower(depth).toFixed(2)} \xB7 Stagger at ${enemy.threshold ?? 200}% \xB7 Stagger lasts ${enemy.stagger ?? 9}s</p>
+    <p>Danger casts: ${dangerTells(enemy).join(", ") || "none marked"}</p>
+    <p>${affixes}</p>`;
+  }
+  function bestiaryHtml(depth = 0) {
+    const picks = DEPTHS.map((d) => `<button data-do="codexdepth" data-depth="${d}" aria-pressed="${d === depth}">Depth ${d}</button>`).join("");
+    const rows2 = bestiaryEntries().map((entry) => {
+      const row = bestiaryPreview(entry, depth);
+      return `<div class="codex-row"><b>${row.name}</b><span>${entry.group} \xB7 HP ${row.hp} \xB7 Power \xD7${row.power.toFixed(2)} \xB7 Stagger ${row.threshold}% / ${row.stagger}s</span><span>Danger: ${row.tells.join(", ") || "none"} \xB7 ${row.affixes.map((a) => a.name).join(", ") || "No affixes"}</span><span>Drop ${Math.round(row.drop * 100)}% \xB7 Mythic ${Math.round(row.mythic * 100)}% \xB7 Rewards \xD7${row.coins.toFixed(2)} coins / \xD7${row.xp.toFixed(2)} XP</span></div>`;
+    }).join("");
+    return `<div class="choices">${picks}</div>${rows2}`;
+  }
+  function codexHtml(save2, tab = "uniques", depth = 0) {
     const owned = ownedUniques(save2);
     if (tab === "sets") {
       return Object.values(SETS).map((set) => `<div class="codex-row"><b>${set.name}</b><span>${set.two.tip}</span><span>${set.three.tip}</span></div>`).join("");
@@ -9175,10 +9234,11 @@ main.retro #tip {
       return Object.entries(RESONANCE).map(([id, rule]) => `<div class="codex-row"><b>${id}</b><span>${rule.tip}</span></div>`).join("");
     }
     if (tab === "depth") {
-      const rows2 = DEPTHS.map((depth) => `<div class="codex-row"><b>Depth ${depth}</b><span>Power \xD7${depthPower(depth).toFixed(2)} \xB7 ${affixCount(depth)} affix${affixCount(depth) === 1 ? "" : "es"} \xB7 ${depthRewardTip(depth)}</span></div>`).join("");
+      const rows2 = DEPTHS.map((depth2) => `<div class="codex-row"><b>Depth ${depth2}</b><span>Power \xD7${depthPower(depth2).toFixed(2)} \xB7 ${affixCount(depth2)} affix${affixCount(depth2) === 1 ? "" : "es"} \xB7 ${depthRewardTip(depth2)}</span></div>`).join("");
       const affixes = Object.values(FOE_AFFIXES).map((affix) => `<div class="codex-row"><b>${affix.name}</b><span>${affix.tip}</span></div>`).join("");
       return rows2 + affixes;
     }
+    if (tab === "bestiary") return bestiaryHtml(depth);
     if (tab === "capstones") {
       return order.map((id) => {
         const tree2 = TREES[id];
@@ -9190,6 +9250,110 @@ main.retro #tip {
   }
   function codexTabs(tab) {
     return CODEX_TABS.map(([id, label]) => `<button data-do="codextab" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join("");
+  }
+
+  // src/optimize.js
+  var OPTIMIZE_GOALS = [
+    ["power", "Max Power"],
+    ["speed", "Max Speed / Stagger"],
+    ["survival", "Max Survival"],
+    ["sets", "Best Set Bonus"]
+  ];
+  var SLOTS3 = ["weapon", "armor", "relic"];
+  function wornByOther(save2, id, itemId) {
+    return Object.entries(save2.wornLoot ?? {}).some(([who, worn]) => who !== id && Object.values(worn ?? {}).includes(itemId));
+  }
+  function slotChoices(save2, id, slot) {
+    const mine = save2.wornLoot?.[id]?.[slot] ?? null;
+    const items2 = (save2.loot ?? []).filter((item) => item.slot === slot && (item.id === mine || !wornByOther(save2, id, item.id)));
+    return [null, ...items2.map((item) => item.id)];
+  }
+  function withGear(save2, id, pick2) {
+    const next = structuredClone(save2);
+    next.wornLoot ??= {};
+    next.wornLoot[id] = { weapon: pick2.weapon ?? null, armor: pick2.armor ?? null, relic: pick2.relic ?? null };
+    return next;
+  }
+  function setPieces(save2, pick2) {
+    const counts = {};
+    for (const slot of SLOTS3) {
+      const item = (save2.loot ?? []).find((piece) => piece.id === pick2[slot]);
+      if (item?.set) counts[item.set] = (counts[item.set] ?? 0) + 1;
+    }
+    return Object.values(counts).reduce((best, n) => Math.max(best, n), 0);
+  }
+  function goalScore(sheet2, goal2, pieces = 0) {
+    if (goal2 === "speed") return sheet2.charge * 100 + sheet2.stagger * 12 + sheet2.hold * 8 + sheet2.chain * 4;
+    if (goal2 === "survival") return sheet2.hp + sheet2.regen * 25 + (sheet2.calm ? 40 : 0);
+    if (goal2 === "sets") return pieces * 1e3 + (sheet2.sets?.length ?? 0) * 400 + sheet2.atk * 10;
+    return sheet2.atk * 100 + sheet2.chain * 8 + sheet2.hp * 0.01;
+  }
+  function optimizeGear(save2, id, goal2, fighterOf) {
+    const choices = Object.fromEntries(SLOTS3.map((slot) => [slot, slotChoices(save2, id, slot)]));
+    let best = {
+      weapon: save2.wornLoot?.[id]?.weapon ?? null,
+      armor: save2.wornLoot?.[id]?.armor ?? null,
+      relic: save2.wornLoot?.[id]?.relic ?? null
+    };
+    let bestScore = goalScore(sheetOf(fighterOf(withGear(save2, id, best), id)), goal2, setPieces(save2, best));
+    for (const weapon of choices.weapon) {
+      for (const armor of choices.armor) {
+        for (const relic of choices.relic) {
+          const pick2 = { weapon, armor, relic };
+          const next = withGear(save2, id, pick2);
+          const sheet2 = sheetOf(fighterOf(next, id));
+          const score = goalScore(sheet2, goal2, setPieces(save2, pick2));
+          if (score > bestScore) {
+            bestScore = score;
+            best = pick2;
+          }
+        }
+      }
+    }
+    return best;
+  }
+  function previewOptimize(save2, id, goal2, fighterOf) {
+    const pick2 = optimizeGear(save2, id, goal2, fighterOf);
+    const next = withGear(save2, id, pick2);
+    const before2 = fighterOf(save2, id);
+    const after2 = fighterOf(next, id);
+    const nameOf2 = (itemId) => (save2.loot ?? []).find((item) => item.id === itemId)?.name ?? "Nothing";
+    return {
+      goal: goal2,
+      pick: pick2,
+      slots: SLOTS3.map((slot) => ({
+        slot,
+        current: nameOf2(save2.wornLoot?.[id]?.[slot]),
+        recommended: nameOf2(pick2[slot]),
+        changed: (save2.wornLoot?.[id]?.[slot] ?? null) !== (pick2[slot] ?? null)
+      })),
+      delta: sheetDelta(before2, after2),
+      setsBefore: sheetOf(before2).sets,
+      setsAfter: sheetOf(after2).sets,
+      resonanceBefore: sheetOf(before2).resonance,
+      resonanceAfter: sheetOf(after2).resonance
+    };
+  }
+  function applyOptimize(save2, id, pick2) {
+    const next = structuredClone(save2);
+    next.wornLoot ??= {};
+    for (const slot of SLOTS3) {
+      const itemId = pick2?.[slot] ?? null;
+      if (itemId && wornByOther(next, id, itemId)) return save2;
+      if (itemId && !(next.loot ?? []).some((item) => item.id === itemId && item.slot === slot)) return save2;
+    }
+    next.wornLoot[id] = { weapon: pick2.weapon ?? null, armor: pick2.armor ?? null, relic: pick2.relic ?? null };
+    return next;
+  }
+  function optimizeHtml(preview, deltaHtml2) {
+    if (!preview) return '<p class="fine"><button data-do="optimize">Optimize Gear</button></p>';
+    return `<h3>Optimize Gear</h3>
+    <div class="choices">${OPTIMIZE_GOALS.map(([goal2, label]) => `<button data-do="optimize" data-goal="${goal2}" aria-pressed="${preview.goal === goal2}">${label}</button>`).join("")}</div>
+    ${preview.slots.map((row) => `<p class="fine">${row.slot}: ${row.current} \u2192 ${row.recommended}${row.changed ? "" : " \xB7 same"}</p>`).join("")}
+    <p class="fine">${deltaHtml2(preview.delta) || "No stat change."}</p>
+    <p class="fine">Sets: ${preview.setsBefore.join(", ") || "none"} \u2192 ${preview.setsAfter.join(", ") || "none"}</p>
+    <p class="fine">Resonance: ${preview.resonanceBefore.join(", ") || "none"} \u2192 ${preview.resonanceAfter.join(", ") || "none"}</p>
+    <button data-do="applyoptimize">Apply</button>`;
   }
 
   // src/shop.js
@@ -12340,6 +12504,10 @@ main.retro #tip {
     if (resume && mode === "paused" && !document.hidden) play2();
   };
   $("close").onclick = () => dialog.close();
+  $("foeinspect").onclick = () => {
+    if (!s?.enemy) return;
+    openPanel("Inspect", inspectHtml(s.enemy, s.enemy.depth ?? 0));
+  };
   $("help").onclick = () => openPanel(
     "Field guide",
     `
@@ -14525,6 +14693,9 @@ main.retro #tip {
     let dummyDepth2 = save2.depth ?? 0;
     let dummyReport2 = null;
     let codexTab2 = "uniques";
+    let codexDepth2 = 0;
+    let optimizeGoal2 = "power";
+    let optimizePreview2 = null;
     let relicNote2 = "";
     let saveDraft = "";
     let saveNote = "";
@@ -14559,7 +14730,7 @@ main.retro #tip {
         const lootSlot = String(slot ?? "").startsWith("loot-") ? slot.slice(5) : null;
         const spare = lootSlot ? save2.loot.filter((item) => item.slot === lootSlot && item.id !== save2.wornLoot[who]?.[lootSlot]) : [];
         const diff = (k) => deltaHtml(sheetDelta(now, fighter2(save2, who, { ...worn, [slot]: k })));
-        return `${people2()}<div class="split"><section><h3>${names3[who]}</h3>${rows2}${lootRows}
+        return `${people2()}<div class="split"><section><h3>${names3[who]}</h3>${rows2}${lootRows}${optimizeHtml(optimizePreview2, deltaHtml)}
         <p class="fine">HP ${now.max} \xB7 Power ${Math.round(now.attack * 100)} \xB7 Speed ${Math.round(now.charge * 100)}</p></section>
         <section><h3>${slot ? "In the pack" : "Pick a slot"}</h3>${lootSlot ? spare.map((item) => {
           const wearer = Object.keys(save2.wornLoot ?? {}).find((id) => Object.values(save2.wornLoot[id] ?? {}).includes(item.id));
@@ -14632,7 +14803,7 @@ main.retro #tip {
         ${relicNote2 ? `<p class="fine">${relicNote2}</p>` : ""}`;
       },
       codex() {
-        return `<div class="who">${codexTabs(codexTab2)}</div>${codexHtml(save2, codexTab2)}`;
+        return `<div class="who">${codexTabs(codexTab2)}</div>${codexHtml(save2, codexTab2, codexDepth2)}`;
       },
       runs() {
         return runsHtml(save2.runs);
@@ -14852,6 +15023,21 @@ main.retro #tip {
         },
         codextab: (b2) => {
           codexTab2 = b2.dataset.tab;
+        },
+        codexdepth: (b2) => {
+          codexDepth2 = +b2.dataset.depth;
+        },
+        optimize: (b2) => {
+          optimizeGoal2 = b2.dataset.goal || optimizeGoal2;
+          optimizePreview2 = previewOptimize(save2, who, optimizeGoal2, fighter2);
+        },
+        applyoptimize: () => {
+          if (!optimizePreview2) return false;
+          const next = applyOptimize(save2, who, optimizePreview2.pick);
+          save2.wornLoot = next.wornLoot;
+          optimizePreview2 = null;
+          ctx2.changed();
+          return "effect";
         },
         buyrelic: (b2) => {
           const bought = buyShop(save2, b2.dataset.ware, {
@@ -16458,7 +16644,7 @@ main.retro #tip {
       if (next) first = true;
       return `<button data-do="node" data-n="${i}" class="node ${next ? "next" : ""}" ${next ? "data-first" : ""} ${can2 ? "" : "disabled"}>
         <i>${icons[n.type]}</i><span><small>${kinds2[n.type]}</small><b>${can2 ? n.title : "\xB7 \xB7 \xB7"}</b></span>
-        <em>${best ? clock(best) : done ? "\u2713" : next ? "Next" : ""}</em>${n.enemy && (save.depth ?? 0) >= 2 ? `<span class="affixes">${affixBadges(scaleEnemy({ ...n.enemy, level: levelAt(at2, i) }, save.depth))}</span>` : ""}</button>`;
+        <em>${best ? clock(best) : done ? "\u2713" : next ? "Next" : ""}</em>${n.enemy && (save.depth ?? 0) >= 2 ? `<span class="affixes">${affixBadges(scaleEnemy({ ...n.enemy, level: levelAt(at2, i) }, save.depth))}</span>` : ""}</button>${n.enemy && can2 ? `<button data-do="inspect" data-n="${i}">Inspect</button>` : ""}`;
     }).join("");
     const road = t.nodes.at(-1).enemy?.road;
     const picture = t.who ? art(t.who + (isUp ? "-bright" : "-dark")) : art(at2 && save.done ? "cast-bright" : "cast-dark");
@@ -16480,6 +16666,13 @@ main.retro #tip {
     </section></div>`,
       {
         stop: (el) => map(+el.dataset.at),
+        inspect: (el) => {
+          const n = +el.dataset.n;
+          const node = stops[at2].nodes[n];
+          const depth = save.depth ?? 0;
+          const enemy = scaleEnemy({ ...node.enemy, level: levelAt(at2, n), max: Math.round(node.enemy.max * force(levelAt(at2, n))) }, depth);
+          show("party", `<header><h2></h2><button data-do="back">Back</button></header><div class="sheet bounty-sheet"><h2>Inspect</h2>${inspectHtml(enemy, depth)}</div>`, { back: () => map(at2) }, () => map(at2));
+        },
         node: (el) => enter(at2, +el.dataset.n),
         tale: (el) => act(el.dataset.id, () => map(at2), () => map(at2)),
         settings: () => options(() => map(at2)),
@@ -16614,6 +16807,9 @@ main.retro #tip {
     );
   }
   var codexTab = "uniques";
+  var codexDepth = 0;
+  var optimizeGoal = "power";
+  var optimizePreview = null;
   var relicNote = "";
   function codex(back) {
     show(
@@ -16621,11 +16817,15 @@ main.retro #tip {
       `<header><h2></h2><button data-do="back">Back</button></header>
     <div class="sheet bounty-sheet"><h2>Codex</h2>
     <div class="choices">${codexTabs(codexTab)}</div>
-    ${codexHtml(save, codexTab)}</div>`,
+    ${codexHtml(save, codexTab, codexDepth)}</div>`,
       {
         back,
         codextab: (el) => {
           codexTab = el.dataset.tab;
+          codex(back);
+        },
+        codexdepth: (el) => {
+          codexDepth = +el.dataset.depth;
           codex(back);
         }
       },
@@ -16753,6 +16953,17 @@ main.retro #tip {
         },
         wearloot: (el) => {
           store(wearLoot(save, id, el.dataset.slot, el.dataset.item || null));
+          optimizePreview = null;
+          party2(back, id);
+        },
+        optimize: (el) => {
+          optimizeGoal = el.dataset.goal || optimizeGoal;
+          optimizePreview = previewOptimize(save, id, optimizeGoal, fighter);
+          party2(back, id);
+        },
+        applyoptimize: () => {
+          if (optimizePreview) store(applyOptimize(save, id, optimizePreview.pick));
+          optimizePreview = null;
           party2(back, id);
         },
         reroll: (el) => {
@@ -16980,6 +17191,7 @@ main.retro #tip {
     <div class="spec-grid">${nodes}</div>
     <button data-do="respec">Respec</button>
     <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
+    ${optimizeHtml(optimizePreview, deltaHtml)}
     <h3>Forge</h3>
     <div class="choices">${bulk}</div>
     <h3>Auto-salvage</h3>

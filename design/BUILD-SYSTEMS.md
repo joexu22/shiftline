@@ -69,6 +69,8 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Battle speed cycles 1×, 1.5×, and 2× from the battle header or R. The choice persists in settings. The 20 Hz sim still steps in 0.05s ticks, and a long frame is clamped so a hidden tab cannot spiral.
 - Auto-Shift assist is off by default. When on, it shifts among the player's own paradigm deck. A manual shift or turning the toggle off takes over immediately.
 - Auto-salvage can drop Common, Common–Uncommon, or up to Rare post-combat loot into shards. Mythics, set pieces, and any S-grade roll are kept. The victory screen names what was salvaged.
+- Optimize Gear on the Build Sheet and Gear view previews Max Power, Max Speed / Stagger, Max Survival, or Best Set Bonus. It never takes a piece worn by another party member. Apply equips the preview.
+- The Codex Bestiary reads climb and journey enemies, with a Depth 0–10 preview of HP, power, stagger, danger casts, affixes, and drop odds. Inspect on a climb node or in combat shows the same intel for the current enemy.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

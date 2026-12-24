@@ -21,6 +21,7 @@ import { SHOP, buyShop, oddsTip, shopCost } from '../shop.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from '../codes.js'
 import { restoreRpg } from '../rpg.js'
 import { maps } from './maps.js'
+import { applyOptimize, optimizeHtml, previewOptimize } from '../optimize.js'
 import { settings, keep } from '../settings.js'
 import { SALVAGE_FILTERS } from '../farm.js'
 
@@ -109,6 +110,9 @@ export function menu(el, ctx) {
   let dummyDepth = save.depth ?? 0
   let dummyReport = null
   let codexTab = 'uniques'
+  let codexDepth = 0
+  let optimizeGoal = 'power'
+  let optimizePreview = null
   let relicNote = ''
   let saveDraft = ''
   let saveNote = ''
@@ -152,7 +156,7 @@ export function menu(el, ctx) {
       const lootSlot = String(slot ?? '').startsWith('loot-') ? slot.slice(5) : null
       const spare = lootSlot ? save.loot.filter((item) => item.slot === lootSlot && item.id !== save.wornLoot[who]?.[lootSlot]) : []
       const diff = (k) => deltaHtml(sheetDelta(now, S.fighter(save, who, { ...worn, [slot]: k })))
-      return `${people()}<div class="split"><section><h3>${names[who]}</h3>${rows}${lootRows}
+      return `${people()}<div class="split"><section><h3>${names[who]}</h3>${rows}${lootRows}${optimizeHtml(optimizePreview, deltaHtml)}
         <p class="fine">HP ${now.max} · Power ${Math.round(now.attack * 100)} · Speed ${Math.round(now.charge * 100)}</p></section>
         <section><h3>${slot ? 'In the pack' : 'Pick a slot'}</h3>${
           lootSlot
@@ -246,7 +250,7 @@ export function menu(el, ctx) {
         ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}`
     },
     codex() {
-      return `<div class="who">${codexTabs(codexTab)}</div>${codexHtml(save, codexTab)}`
+      return `<div class="who">${codexTabs(codexTab)}</div>${codexHtml(save, codexTab, codexDepth)}`
     },
     runs() {
       return runsHtml(save.runs)
@@ -481,6 +485,21 @@ export function menu(el, ctx) {
       },
       codextab: (b) => {
         codexTab = b.dataset.tab
+      },
+      codexdepth: (b) => {
+        codexDepth = +b.dataset.depth
+      },
+      optimize: (b) => {
+        optimizeGoal = b.dataset.goal || optimizeGoal
+        optimizePreview = previewOptimize(save, who, optimizeGoal, S.fighter)
+      },
+      applyoptimize: () => {
+        if (!optimizePreview) return false
+        const next = applyOptimize(save, who, optimizePreview.pick)
+        save.wornLoot = next.wornLoot
+        optimizePreview = null
+        ctx.changed()
+        return 'effect'
       },
       buyrelic: (b) => {
         const bought = buyShop(save, b.dataset.ware, {

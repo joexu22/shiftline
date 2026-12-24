@@ -25,6 +25,7 @@ import { soundtrack } from './music.js'
 import { arena, portrait, enemyX } from './arena.js'
 import { hear, play as sound, unlockAudio } from './sfx.js'
 import { settings, keep, toggleMute } from './settings.js'
+import { inspectHtml } from './codex.js'
 import { advanceBattleClock, assistIndex, nextSpeed, validSpeed } from './farm.js'
 import { letter } from './letters.js'
 import { embers } from './world/data.js'
@@ -639,6 +640,10 @@ dialog.onclose = () => {
   if (resume && mode === 'paused' && !document.hidden) play()
 }
 $('close').onclick = () => dialog.close()
+$('foeinspect').onclick = () => {
+  if (!s?.enemy) return
+  openPanel('Inspect', inspectHtml(s.enemy, s.enemy.depth ?? 0))
+}
 $('help').onclick = () =>
   openPanel(
     'Field guide',

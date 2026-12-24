@@ -1351,6 +1351,42 @@ select {
 #staggerBadge[hidden] {
   display: none;
 }
+#staggerBar {
+  margin-top: 6px;
+  height: 8px;
+}
+#staggerBar i,
+#staggerFill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: #ffcf65;
+}
+#staggerRead {
+  margin-top: 4px;
+  font: 700 12px/1.2 ui-monospace, monospace;
+  color: #ffcf65;
+}
+#surgeBox {
+  margin-top: 8px;
+}
+#surgeMeter i,
+#surgeFill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: #7ecbff;
+}
+#surge {
+  margin-top: 6px;
+}
+#surge.ready {
+  background: #ffe08a;
+  color: #281c3f;
+  box-shadow: 0 0 0 2px #ffcf65;
+}
 #shiftBanner {
   position: absolute;
   left: 3%;
@@ -4336,7 +4372,10 @@ main.retro #tip {
 <div class="conditions" id="ailments"></div>
 <div id="chainBox"><div class="line"><strong id="chainLabel">Chain</strong><small id="stability"></small><b id="chain"></b></div><div class="bar" id="chainMeter"><i id="progress"></i></div>
 <div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div>
-<div id="staggerBadge" hidden>STAGGERED</div></div>
+<div id="staggerBadge" hidden>STAGGERED</div>
+<div class="bar" id="staggerBar" hidden role="meter" aria-label="Stagger window"><i id="staggerFill"></i></div>
+<div id="staggerRead" hidden></div></div>
+<div id="surgeBox"><div class="line"><strong>Surge</strong><small id="surgeLean">Virtue</small><b id="surgePct">0%</b></div><div class="bar" id="surgeMeter" role="meter" aria-label="Surge gauge" aria-valuemin="0" aria-valuemax="100"><i id="surgeFill"></i></div><button id="surge" type="button" disabled>Virtue Surge <kbd>G</kbd></button></div>
 </div>
 
 <button id="sentry" hidden><svg viewBox="0 0 20 20"><path d="M10 2L17 5V10Q17 15 10 18Q3 15 3 10V5Z"/></svg><span>Sentry</span><kbd>G</kbd></button>
@@ -4543,7 +4582,9 @@ main.retro #tip {
       focus: null,
       power: options2.power ?? 1,
       road: enemy.road ? { ...enemy.road, value: 0, done: false, sealed: false } : null,
-      stats: { blocks: 0, shifts: 0, staggers: 0, refreshes: 0, peak: 100 },
+      stats: { blocks: 0, shifts: 0, staggers: 0, refreshes: 0, peak: 100, surges: 0 },
+      surge: 0,
+      surgeMax: 100,
       events: [],
       serial: 0
     };
@@ -4591,6 +4632,7 @@ main.retro #tip {
         s2.stats.refreshes++;
       }
       emit(s2, "shift", { name: s2.deck[index].name, refill });
+      chargeSurge(s2, 8);
       for (const p of s2.team) if (p.hp && (p.shiftBonus || p.shiftStrike)) onShift(s2, p);
     }
     s2.team.forEach((p, i) => {
@@ -4624,6 +4666,49 @@ main.retro #tip {
       s2.road.sealed = true;
       emit(s2, "sealed");
     }
+  }
+  function chargeSurge(s2, amount) {
+    s2.surge = Math.min(s2.surgeMax ?? 100, (s2.surge ?? 0) + amount);
+  }
+  function partyLean(s2) {
+    let virtue = 0;
+    let sin = 0;
+    for (const p of s2.team ?? []) {
+      virtue += p.virtue ?? 0;
+      sin += p.sin ?? 0;
+    }
+    return sin > virtue ? "sin" : "virtue";
+  }
+  function surgeReady(s2) {
+    return !!s2 && !s2.result && (s2.surge ?? 0) >= (s2.surgeMax ?? 100);
+  }
+  function fireSurge(s2) {
+    if (!surgeReady(s2)) return false;
+    const lean = partyLean(s2);
+    s2.surge = 0;
+    s2.stats.surges = (s2.stats.surges ?? 0) + 1;
+    if (lean === "sin") {
+      const sin = s2.team.reduce((n, p) => n + (p.sin ?? 0), 0);
+      const power2 = s2.team.reduce((n, p) => n + (p.hp ? p.attack : 0), 0);
+      const damage = Math.round(power2 * 900 * (s2.foe.chain / 100) * (1 + sin * 0.08));
+      wound(s2, damage);
+      emit(s2, "surge", { name: "Sin Break", lean, damage });
+      if (s2.foe.hp <= 0) finish(s2, "victory");
+    } else {
+      let healed = 0;
+      for (const p of s2.team) {
+        if (!p.hp) continue;
+        const gain = Math.min(p.max - p.hp, Math.round(p.max * 0.18));
+        p.hp += gain;
+        healed += gain;
+      }
+      s2.buffs.protect = Math.max(s2.buffs.protect, 12);
+      s2.buffs.shell = Math.max(s2.buffs.shell, 12);
+      s2.buffs.haste = Math.max(s2.buffs.haste, 10);
+      if (s2.foe.stagger) s2.foe.stagger = Math.round((s2.foe.stagger + 2) * 1e3) / 1e3;
+      emit(s2, "surge", { name: "Virtue Surge", lean, heal: healed });
+    }
+    return true;
   }
   function leader(s2) {
     const best = s2.team.reduce((a, b2) => b2.dealt > a.dealt ? b2 : a);
@@ -4736,6 +4821,7 @@ main.retro #tip {
     }
     wound(s2, damage);
     emit(s2, "hit", { source: p.id, role: p.role, name, damage, kind, parried });
+    if (damage > 0 && !parried) chargeSurge(s2, 3);
     buildChain(s2, gain * (p.fit ? fit(p) : 1) * (p.chain ?? 1), stability + (p.hold ?? 0));
   }
   function buildChain(s2, gain, stability) {
@@ -4752,6 +4838,7 @@ main.retro #tip {
         f.chain = Math.min(rules.chainCap, f.chain + 100);
         s2.stats.staggers++;
         emit(s2, "stagger");
+        chargeSurge(s2, 14);
       }
     }
     s2.stats.peak = Math.max(s2.stats.peak, f.chain);
@@ -6499,6 +6586,16 @@ main.retro #tip {
     horn: { name: "Horn keystone", tip: "+140 HP. Fights open with Protect.", hp: 140, begin: { protect: 10 } }
   };
   var nodeOf = (id, nodeId) => TREES[id]?.nodes.find((n) => n.id === nodeId) ?? null;
+  function specLean(id, taken = []) {
+    let virtue = 0;
+    let sin = 0;
+    for (const nodeId of taken) {
+      const branch = nodeOf(id, nodeId)?.branch;
+      if (branch === "virtue") virtue++;
+      else if (branch === "sin") sin++;
+    }
+    return { virtue, sin };
+  }
   var specPoints = (level, stacks = 0) => Math.max(0, Math.min(19, (level | 0) - 1) + Math.max(0, stacks | 0) * 2);
   var spentPoints = (id, taken = []) => taken.reduce((n, nodeId) => n + (nodeOf(id, nodeId)?.cost ?? 0), 0);
   var freePoints = (id, level, taken = [], stacks = 0) => specPoints(level, stacks) - spentPoints(id, taken);
@@ -6955,7 +7052,7 @@ main.retro #tip {
     out2.sinBoss = !!raw.sinBoss;
     return out2;
   }
-  function partyLean(save2, ids = save2.party ?? []) {
+  function partyLean2(save2, ids = save2.party ?? []) {
     let virtue = 0;
     let sin = 0;
     for (const id of ids) {
@@ -7013,7 +7110,7 @@ main.retro #tip {
     if (event.win && Number.isFinite(event.depth)) save2.mastery.depth = Math.max(save2.mastery.depth, event.depth | 0);
     if (Number.isFinite(event.dummyDps)) save2.mastery.dummyDps = Math.max(save2.mastery.dummyDps, event.dummyDps);
     if (event.win && event.boss) {
-      const lean = partyLean(save2, event.ids ?? save2.party);
+      const lean = partyLean2(save2, event.ids ?? save2.party);
       if (lean === "virtue") save2.mastery.virtueBoss = true;
       if (lean === "sin") save2.mastery.sinBoss = true;
     }
@@ -7358,7 +7455,7 @@ main.retro #tip {
   }
   function notableLog(event) {
     if (!event) return false;
-    if (event.type === "stagger" || event.type === "shift" || event.type === "dispel" || event.type === "block") return true;
+    if (event.type === "stagger" || event.type === "shift" || event.type === "dispel" || event.type === "block" || event.type === "surge") return true;
     if (event.type === "hit" && (event.big || (event.damage ?? 0) >= 400 || ["Shift strike", "Full spend", "Counter", "Overflow"].includes(event.name))) return true;
     if (event.type === "heal" && ((event.heal ?? 0) >= 200 || event.revive)) return true;
     if (event.type === "effect" && event.name === "Shift") return true;
@@ -8458,7 +8555,7 @@ main.retro #tip {
       begin2 = gearMods.begin;
       for (const [role3, n] of Object.entries(gearMods.fit)) fit3[role3] = (fit3[role3] ?? 0.75) + n;
     }
-    return applyBuild(
+    const built = applyBuild(
       {
         ...p,
         id,
@@ -8477,6 +8574,10 @@ main.retro #tip {
       },
       buildMods(save2, id)
     );
+    const lean = specLean(id, save2.specs?.[id] ?? []);
+    built.virtue = lean.virtue;
+    built.sin = lean.sin;
+    return built;
   }
   var openSpecs = (save2, id) => freePoints(id, fighter(save2, id).level, save2.specs?.[id] ?? [], save2.ascend?.[id] ?? 0);
   var specCap = (save2, id) => specPoints(fighter(save2, id).level, save2.ascend?.[id] ?? 0);
@@ -8927,7 +9028,7 @@ main.retro #tip {
       if (part3.fit) fit3[part3.fit[0]] = (fit3[part3.fit[0]] ?? 0.75) + part3.fit[1];
     }
     const max = Math.round((p.max * vigor(level) * grown + sum(parts, "hp") + (save2.flags.supper ? 60 : 0)) * (1 + sum(sworn, "hp") / 100));
-    return applyBuild(
+    const built = applyBuild(
       {
         ...p,
         id,
@@ -8947,6 +9048,10 @@ main.retro #tip {
       },
       buildMods(save2, id)
     );
+    const lean = specLean(id, save2.specs?.[id] ?? []);
+    built.virtue = lean.virtue;
+    built.sin = lean.sin;
+    return built;
   }
   function openVows(save2, id) {
     return vowLevels.filter((n, i) => levelIn(save2, id) >= n && save2.vows?.[id]?.[i] == null).length;
@@ -9727,6 +9832,7 @@ main.retro #tip {
     sentry: () => tone(240, 480, 0.2, 0.12, "triangle"),
     block: () => (hiss(900, 0.3, 0.35), run([523, 784], 0.03, 0.4, 0.1, "triangle")),
     stagger: () => (hiss(700, 0.4, 0.35), run([392, 523, 659, 1047], 0.05, 0.22, 0.09, "square")),
+    surge: () => (hiss(1400, 0.35, 0.22), run([523, 659, 784, 1047, 1319], 0.05, 0.28, 0.08, "triangle")),
     drop: () => tone(420, 150, 0.22, 0.07, "triangle"),
     phase: () => tone(80, 160, 0.6, 0.2, "sawtooth"),
     sealed: () => run([196, 185], 0.16, 0.3, 0.13, "sawtooth"),
@@ -9770,6 +9876,7 @@ main.retro #tip {
     if (e.type === "hit") play(e.big ? "crit" : e.parried ? "parry" : e.kind);
     else if (e.type === "hurt") play(e.ko ? "ko" : e.intercepted ? "physical" : "hurt");
     else if (e.type === "favor" || e.type === "dispel" || e.type === "cleanse") play("effect");
+    else if (e.type === "surge") play(e.lean === "sin" ? "crit" : "surge");
     else if (e.type === "timeout") play("defeat");
     else play(e.type);
   }
@@ -10094,8 +10201,9 @@ main.retro #tip {
   // src/guide.js
   function guideHtml() {
     return `<h2>Guide</h2>
-    <p><b>1\u20136</b> Paradigm shift \xB7 <b>Space</b> Pause \xB7 <b>R</b> Battle speed 0.5\xD7\u20132\xD7 \xB7 <b>L</b> Combat log \xB7 <b>F</b> Focus \xB7 <b>Q</b> Fire early \xB7 <b>G</b> Sentry \xB7 <b>E</b> Break \xB7 <b>Esc</b> Close \xB7 <b>?</b> This guide</p>
-    <p>Pause to read a danger cast, inspect, or queue a shift. The Forge can imprint a piece once it is tempered to +5. Seeded Trials roll three bosses and one modifier from a short seed.</p>
+    <p><b>1\u20136</b> Paradigm shift \xB7 <b>Space</b> Pause \xB7 <b>R</b> Battle speed 0.5\xD7\u20132\xD7 \xB7 <b>L</b> Combat log \xB7 <b>F</b> Focus \xB7 <b>Q</b> Fire early \xB7 <b>G</b> Sentry, or Surge when the gauge is full \xB7 <b>E</b> Break \xB7 <b>Esc</b> Close \xB7 <b>?</b> This guide</p>
+    <p>Pause to read a danger cast, inspect, or queue a shift or Surge. Hits, shifts, and staggers fill the Surge gauge. At 100%, a Virtue or balanced party fires Virtue Surge. A Sin-leaning party fires Sin Break. The stagger bar shows the seconds left and the chain multiplier.</p>
+    <p>The Forge can imprint a piece once it is tempered to +5. Seeded Trials roll three bosses and one modifier from a short seed.</p>
     <p>Specs spend points on Virtue, Sin, and feats. The Forge rerolls, tempers, and sockets Ember Runes. Rare gear has 1 socket, Mythic gear has 2. Three identical Runes fuse upward.</p>
     <p>Depth 0 is the fight as written. Depth 2\u201310 adds enemy affixes and better rewards. Ascension at level 20 keeps a permanent stack. The Gauntlet is eight bosses in a row. Bounties pay for wins, staggers, and dummy runs. The Target Dummy scores the current build.</p>`;
   }
@@ -11485,7 +11593,15 @@ main.retro #tip {
           }
           for (let j = 0; j < 5; j++) box(x - 12 + j * 6, y - 36 * a - j % 3 * 4, 2, 4, shade);
         }
-        if (e.damage || e.heal || e.overflow) {
+        if (e.type === "surge") {
+          const [x, y] = e.lean === "sin" ? spots[3] : spots[0];
+          const shade = e.lean === "sin" ? "#ff8d79" : "#ffe08a";
+          for (let j = 0; j < 10; j++) {
+            const u = Math.cos(j * 0.628), v = Math.sin(j * 0.628);
+            ray(x + u * 8, y - 16 + v * 8, x + u * (18 + 28 * a), y - 16 + v * (18 + 28 * a), 2, shade);
+          }
+        }
+        if ((e.damage || e.heal || e.overflow) && e.type !== "surge") {
           const out2 = e.type === "hit";
           const [x, y] = spots[out2 ? 3 : e.target];
           const staggered = out2 && s2.foe.stagger;
@@ -13266,6 +13382,24 @@ main.retro #tip {
       f.stagger ? "Seconds of stagger left" : "Seconds until chain resets"
     );
     fill($("hold"), remaining / limit);
+    $("staggerBar").hidden = !f.stagger;
+    $("staggerRead").hidden = !f.stagger;
+    if (f.stagger) {
+      const window2 = Math.max(0.05, (e.stagger ?? 9) + (s.staggerBonus ?? 0));
+      fill($("staggerFill"), f.stagger / window2);
+      $("staggerBar").setAttribute("aria-valuenow", f.stagger);
+      $("staggerBar").setAttribute("aria-valuemax", window2);
+      $("staggerRead").textContent = f.stagger.toFixed(1) + "s \xB7 " + (f.chain / 100).toFixed(2) + "\xD7";
+    }
+    const lean = partyLean(s);
+    const surge = s.surge ?? 0;
+    $("surgePct").textContent = Math.round(surge) + "%";
+    $("surgeLean").textContent = lean === "sin" ? "Sin" : "Virtue";
+    $("surgeMeter").setAttribute("aria-valuenow", Math.round(surge));
+    fill($("surgeFill"), surge / (s.surgeMax ?? 100));
+    $("surge").disabled = !surgeReady(s) || mode === "lesson" || !!s.result;
+    $("surge").classList.toggle("ready", surgeReady(s) && !s.result);
+    $("surge").innerHTML = (lean === "sin" ? "Sin Break" : "Virtue Surge") + " <kbd>G</kbd>";
     $("chainLabel").textContent = f.stagger ? "STAGGER" : "Chain";
     $("stability").textContent = f.stagger ? f.stagger.toFixed(1) + "s left" : f.stability ? (critical ? "Drop in " : "Hold ") + (Math.ceil(f.stability * 10) / 10).toFixed(1) + "s" : "Hold 0.0s";
     $("chain").textContent = f.chain + "%" + (f.stagger ? "" : " / " + e.threshold + "%");
@@ -13328,6 +13462,8 @@ main.retro #tip {
   function describe(e) {
     const by = s.team[e.source]?.name, to = s.team[e.target]?.name;
     switch (e.type) {
+      case "surge":
+        return e.name + (e.damage ? " \u2212" + e.damage : e.heal ? " +" + e.heal : "");
       case "sentry":
         return by + " raised Sentry";
       case "block":
@@ -13396,7 +13532,8 @@ main.retro #tip {
   <p>Choose a formation with <b>1\u20136</b> or tap it. Party members act automatically when all their blue ATB slots fill. <b>Q</b> spends whole slots early for anyone charging. <b>Space</b> pauses.</p>
   <p>The <b>gold bar</b> tracks your chain. The <b>blue bar</b> drains every second. When it runs out your chain drops back to 100%. Each COM strike adds 2.5 seconds. Each RAV spark adds 8 percentage points but barely any time.</p>
   <p>Start with COM + two RAV. Once the blue bar fills, switch to three RAV. Reach ${s.enemy.threshold}% before the hold timer runs out. Stagger freezes the incoming attack for ${s.enemy.stagger}s. Switch to three COM, then brace for the resumed attack.</p>
-  <p>During the final ${rules.sentryWindow}s of a <b>marked attack</b>, shown in red, press <b>G</b> or tap <b>Sentry</b>. You shift to a formation with a living Sentinel who takes a reduced hit for everyone. Switching again drops the shield. A normal SEN still reduces damage without intercepting. You lose if everyone falls or the clock reaches zero.</p>
+  <p>The Surge gauge fills from hits, shifts, and staggers. At 100%, press <b>G</b> or tap the Surge button. Virtue or balanced parties fire Virtue Surge. Sin-leaning parties fire Sin Break. Surge can be fired while paused.</p>
+  <p>During the final ${rules.sentryWindow}s of a <b>marked attack</b>, shown in red, press <b>G</b> or tap <b>Sentry</b> while Surge is not ready. You shift to a formation with a living Sentinel who takes a reduced hit for everyone. Switching again drops the shield. A normal SEN still reduces damage without intercepting. You lose if everyone falls or the clock reaches zero.</p>
   ${s.favorOn ? `<p><b>Focus</b> \xB7 Tap a party card or press <b>F</b>. The next Synergist cast gives that person <b>Favor</b>: 50% more damage for ${rules.favorTime}s. LEAD marks whoever has dealt the most.</p>` : ""}
   ${s.breakOn ? "<p><b>Break</b> \xB7 Press <b>E</b> to spend an unfinished chain as one heavy blow. It needs a living Commando and passes armor and mirrors. A full stagger is worth more, so Break the chains you are about to lose.</p>" : ""}
   ${s.road ? `<p><b>Road \xB7 ${s.road.text}</b> ${s.road.how} The boss cannot fall until this is done.</p>` : ""}
@@ -13466,6 +13603,11 @@ main.retro #tip {
   $("sentry").onclick = () => {
     if (mode === "live" && sentry(s)) render();
   };
+  $("surge").onclick = () => {
+    if ((mode === "live" || mode === "paused") && fireSurge(s)) {
+      render();
+    }
+  };
   $("commit").onclick = fire;
   function paintSpeed() {
     speed = validSpeed(settings.speed);
@@ -13519,8 +13661,10 @@ main.retro #tip {
     else if (ev.code === "KeyE") smash();
     else if (ev.code === "KeyF") cycle();
     else if (ev.code === "KeyR") cycleSpeed();
-    else if (ev.code === "KeyG") $("sentry").click();
-    else if (ev.code === "KeyT" && s.embers) light("all");
+    else if (ev.code === "KeyG") {
+      if (surgeReady(s) && (mode === "live" || mode === "paused")) $("surge").click();
+      else $("sentry").click();
+    } else if (ev.code === "KeyT" && s.embers) light("all");
     else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()));
     else if (ev.code === "KeyM") $("music").click();
     else if (ev.key === "?") $("help").click();
@@ -13536,7 +13680,19 @@ main.retro #tip {
     }
     const dt = Math.min(0.25, (now - last2) / 1e3);
     last2 = now;
-    if (mode === "live" || mode === "ready" || mode === "lesson") {
+    if (mode === "paused") {
+      const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen);
+      seen = s.serial;
+      for (const e of news) {
+        if (notableLog(e)) {
+          combatFeed = pushLog(combatFeed, timer(e.time) + " \xB7 " + describe(e));
+          if (!$("combatLog")?.hidden) renderLog();
+        }
+        hear(e);
+      }
+      if (news.length) render();
+      draw(s, visual, news);
+    } else if (mode === "live" || mode === "ready" || mode === "lesson") {
       visual += dt;
       let changes = false;
       if (mode === "live") {

@@ -1345,6 +1345,42 @@ select {
 #staggerBadge[hidden] {
   display: none;
 }
+#staggerBar {
+  margin-top: 6px;
+  height: 8px;
+}
+#staggerBar i,
+#staggerFill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: #ffcf65;
+}
+#staggerRead {
+  margin-top: 4px;
+  font: 700 12px/1.2 ui-monospace, monospace;
+  color: #ffcf65;
+}
+#surgeBox {
+  margin-top: 8px;
+}
+#surgeMeter i,
+#surgeFill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: #7ecbff;
+}
+#surge {
+  margin-top: 6px;
+}
+#surge.ready {
+  background: #ffe08a;
+  color: #281c3f;
+  box-shadow: 0 0 0 2px #ffcf65;
+}
 #shiftBanner {
   position: absolute;
   left: 3%;

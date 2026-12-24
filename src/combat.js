@@ -84,7 +84,9 @@ export function createBattle(formations = deck, enemy = boss, options = {}) {
     focus: null,
     power: options.power ?? 1,
     road: enemy.road ? { ...enemy.road, value: 0, done: false, sealed: false } : null,
-    stats: { blocks: 0, shifts: 0, staggers: 0, refreshes: 0, peak: 100 },
+    stats: { blocks: 0, shifts: 0, staggers: 0, refreshes: 0, peak: 100, surges: 0 },
+    surge: 0,
+    surgeMax: 100,
     events: [],
     serial: 0,
   }
@@ -132,6 +134,7 @@ export function shift(s, index) {
       s.stats.refreshes++
     }
     emit(s, 'shift', { name: s.deck[index].name, refill })
+    chargeSurge(s, 8)
     for (const p of s.team) if (p.hp && (p.shiftBonus || p.shiftStrike)) onShift(s, p)
   }
   s.team.forEach((p, i) => {
@@ -167,6 +170,49 @@ function wound(s, damage) {
     s.road.sealed = true
     emit(s, 'sealed')
   }
+}
+function chargeSurge(s, amount) {
+  s.surge = Math.min(s.surgeMax ?? 100, (s.surge ?? 0) + amount)
+}
+export function partyLean(s) {
+  let virtue = 0
+  let sin = 0
+  for (const p of s.team ?? []) {
+    virtue += p.virtue ?? 0
+    sin += p.sin ?? 0
+  }
+  return sin > virtue ? 'sin' : 'virtue'
+}
+export function surgeReady(s) {
+  return !!s && !s.result && (s.surge ?? 0) >= (s.surgeMax ?? 100)
+}
+export function fireSurge(s) {
+  if (!surgeReady(s)) return false
+  const lean = partyLean(s)
+  s.surge = 0
+  s.stats.surges = (s.stats.surges ?? 0) + 1
+  if (lean === 'sin') {
+    const sin = s.team.reduce((n, p) => n + (p.sin ?? 0), 0)
+    const power = s.team.reduce((n, p) => n + (p.hp ? p.attack : 0), 0)
+    const damage = Math.round(power * 900 * (s.foe.chain / 100) * (1 + sin * 0.08))
+    wound(s, damage)
+    emit(s, 'surge', { name: 'Sin Break', lean, damage })
+    if (s.foe.hp <= 0) finish(s, 'victory')
+  } else {
+    let healed = 0
+    for (const p of s.team) {
+      if (!p.hp) continue
+      const gain = Math.min(p.max - p.hp, Math.round(p.max * 0.18))
+      p.hp += gain
+      healed += gain
+    }
+    s.buffs.protect = Math.max(s.buffs.protect, 12)
+    s.buffs.shell = Math.max(s.buffs.shell, 12)
+    s.buffs.haste = Math.max(s.buffs.haste, 10)
+    if (s.foe.stagger) s.foe.stagger = Math.round((s.foe.stagger + 2) * 1000) / 1000
+    emit(s, 'surge', { name: 'Virtue Surge', lean, heal: healed })
+  }
+  return true
 }
 export function leader(s) {
   const best = s.team.reduce((a, b) => (b.dealt > a.dealt ? b : a))
@@ -302,6 +348,7 @@ function hit(s, p, name, power, gain, stability, kind = 'physical') {
   }
   wound(s, damage)
   emit(s, 'hit', { source: p.id, role: p.role, name, damage, kind, parried })
+  if (damage > 0 && !parried) chargeSurge(s, 3)
   buildChain(s, gain * (p.fit ? fit(p) : 1) * (p.chain ?? 1), stability + (p.hold ?? 0))
 }
 function buildChain(s, gain, stability) {
@@ -319,6 +366,7 @@ function buildChain(s, gain, stability) {
       f.chain = Math.min(rules.chainCap, f.chain + 100)
       s.stats.staggers++
       emit(s, 'stagger')
+      chargeSurge(s, 14)
     }
   }
   s.stats.peak = Math.max(s.stats.peak, f.chain)

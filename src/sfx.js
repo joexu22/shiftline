@@ -75,6 +75,7 @@ const sounds = {
   sentry: () => tone(240, 480, 0.2, 0.12, 'triangle'),
   block: () => (hiss(900, 0.3, 0.35), run([523, 784], 0.03, 0.4, 0.1, 'triangle')),
   stagger: () => (hiss(700, 0.4, 0.35), run([392, 523, 659, 1047], 0.05, 0.22, 0.09, 'square')),
+  surge: () => (hiss(1400, 0.35, 0.22), run([523, 659, 784, 1047, 1319], 0.05, 0.28, 0.08, 'triangle')),
   drop: () => tone(420, 150, 0.22, 0.07, 'triangle'),
   phase: () => tone(80, 160, 0.6, 0.2, 'sawtooth'),
   sealed: () => run([196, 185], 0.16, 0.3, 0.13, 'sawtooth'),
@@ -118,6 +119,7 @@ export function hear(e) {
   if (e.type === 'hit') play(e.big ? 'crit' : e.parried ? 'parry' : e.kind)
   else if (e.type === 'hurt') play(e.ko ? 'ko' : e.intercepted ? 'physical' : 'hurt')
   else if (e.type === 'favor' || e.type === 'dispel' || e.type === 'cleanse') play('effect')
+  else if (e.type === 'surge') play(e.lean === 'sin' ? 'crit' : 'surge')
   else if (e.type === 'timeout') play('defeat')
   else play(e.type)
 }

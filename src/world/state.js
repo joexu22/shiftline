@@ -4,6 +4,7 @@ import { createBattle } from '../combat.js'
 import { vigor, force, total, levelOf, need, has, BENCH, CAP } from '../growth.js'
 import { items, gear, embers, vows, vowLevels, foes } from './data.js'
 import { applyBuild, buildMods } from '../build.js'
+import { specLean } from '../specs.js'
 import { BAG, DEPTHS, bulkSalvagePlan, emptyWornLoot, rerollPrice, rerollItem, salvageValue, scaleEnemy, upgradeCost, upgradeItem, validItem, rollDrop, depthPower, depthCoins, depthXp, depthShards, wornLootIds, temperCost, temperItem, IMPRINTS, imprintCost, convertCost, convertSetItem, spareSetPiece } from '../loot.js'
 import { claimBounty, emptyBounties, validBounties } from '../bounties.js'
 import { validRuns } from '../analytics.js'
@@ -107,7 +108,7 @@ export function fighter(save, id, worn = save.worn[id]) {
     if (part.fit) fit[part.fit[0]] = (fit[part.fit[0]] ?? 0.75) + part.fit[1]
   }
   const max = Math.round((p.max * vigor(level) * grown + sum(parts, 'hp') + (save.flags.supper ? 60 : 0)) * (1 + sum(sworn, 'hp') / 100))
-  return applyBuild(
+  const built = applyBuild(
     {
       ...p,
       id,
@@ -127,6 +128,10 @@ export function fighter(save, id, worn = save.worn[id]) {
     },
     buildMods(save, id),
   )
+  const lean = specLean(id, save.specs?.[id] ?? [])
+  built.virtue = lean.virtue
+  built.sin = lean.sin
+  return built
 }
 export function openVows(save, id) {
   return vowLevels.filter((n, i) => levelIn(save, id) >= n && save.vows?.[id]?.[i] == null).length

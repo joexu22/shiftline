@@ -13,7 +13,7 @@ How to test, from the title screen Playtest launcher or these jumps:
 - Forge: open Forge, fuse with Fuse All Ready when three matching Runes are loose, and use Temper Max to spend shards up to +5 or the highest affordable tier
 - Badges: Saltfoot tabs and the climb map mark Bounties ready to claim, unspent spec points or a ready Ascension, and Runes ready to fuse
 
-Milestones 1–18 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, and a seven-character integration and navigation pass.
+Milestones 1–19 cover spec trees, loot and Depth, the unified save, gear deltas and loadouts, synergy showcases, Forge grades and Bounties, paradigm decks, fight breakdowns and the Codex, Gauntlet and build codes, battle speed and auto-salvage, gear optimize and the Bestiary, Mastery and camp lines, Ember Runes, dummy comparison and the session ledger, itemization scaling, Forge batch actions, bench XP with roster swaps, tactical pause, Seeded Trials, and +5 imprints, a seven-character integration and navigation pass, and party Surge with a stagger countdown.
 
 Recorded 2026-12-24. These are design decisions for the systems-first direction of the game. Story work remains paused in `PICK-UP-HERE.md`. This note is about how a fight is earned: items, specs, and the grind that feeds them.
 
@@ -107,6 +107,8 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - A piece tempered to +5 can take one imprint: Staggering, Vampiric, Relentless, or Warded. Imprints show on item cards, the Build Sheet, the Target Dummy, the Codex, and SL1 build codes. Older saves and codes still load.
 - Any of the seven can lead or fill a party on Saltfoot, the climb, the Target Dummy, and Playtest. Vex, Nia, Rue, and Len have Saltfoot vows. The overworld walker follows the party leader. Learned journey powers stay available after a roster swap.
 - Saltfoot tabs, the climb map, and the combat header group primary actions apart from Codex, Runs, Bounties, Mastery, and Guide. Every tool stays one click away.
+- Combat has a Surge gauge from 0 to 100. Hits, paradigm shifts, and staggers fill it. At 100, G or the Surge button fires Virtue Surge for a Virtue or balanced party, or Sin Break for a Sin-leaning party. Surge can be fired while paused. Leaving Surge unused keeps Depth 0 bare fights unchanged.
+- During stagger, a countdown bar shows the seconds left beside the chain multiplier.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

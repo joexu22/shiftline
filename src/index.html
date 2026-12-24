@@ -41,7 +41,10 @@
 <div class="conditions" id="ailments"></div>
 <div id="chainBox"><div class="line"><strong id="chainLabel">Chain</strong><small id="stability"></small><b id="chain"></b></div><div class="bar" id="chainMeter"><i id="progress"></i></div>
 <div class="bar" id="holdMeter" role="meter" aria-valuemin="0" aria-label="Seconds until chain resets"><i id="hold"></i></div>
-<div id="staggerBadge" hidden>STAGGERED</div></div>
+<div id="staggerBadge" hidden>STAGGERED</div>
+<div class="bar" id="staggerBar" hidden role="meter" aria-label="Stagger window"><i id="staggerFill"></i></div>
+<div id="staggerRead" hidden></div></div>
+<div id="surgeBox"><div class="line"><strong>Surge</strong><small id="surgeLean">Virtue</small><b id="surgePct">0%</b></div><div class="bar" id="surgeMeter" role="meter" aria-label="Surge gauge" aria-valuemin="0" aria-valuemax="100"><i id="surgeFill"></i></div><button id="surge" type="button" disabled>Virtue Surge <kbd>G</kbd></button></div>
 </div>
 
 <button id="sentry" hidden><svg viewBox="0 0 20 20"><path d="M10 2L17 5V10Q17 15 10 18Q3 15 3 10V5Z"/></svg><span>Sentry</span><kbd>G</kbd></button>

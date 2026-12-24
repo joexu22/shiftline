@@ -32,7 +32,7 @@ import {
   wornLootIds,
 } from './loot.js'
 import { applyLoadout, emptyLoadouts, snapshotLoadout, validLoadouts, cleanName, LOADOUT_SLOTS } from './loadouts.js'
-import { canTake, emptySockets, emptySpecs, freePoints, specPoints, takeNode, validTaken } from './specs.js'
+import { canTake, emptySockets, emptySpecs, freePoints, specLean, specPoints, takeNode, validTaken } from './specs.js'
 import { ASCEND_CAP, ascendGrowth, emptyAscend, maxDepthFor } from './sets.js'
 import { claimBounty, emptyBounties, validBounties } from './bounties.js'
 import { validRuns } from './analytics.js'
@@ -878,7 +878,7 @@ export function fighter(save, id) {
     begin = gearMods.begin
     for (const [role, n] of Object.entries(gearMods.fit)) fit[role] = (fit[role] ?? 0.75) + n
   }
-  return applyBuild(
+  const built = applyBuild(
     {
       ...p,
       id,
@@ -897,6 +897,10 @@ export function fighter(save, id) {
     },
     buildMods(save, id),
   )
+  const lean = specLean(id, save.specs?.[id] ?? [])
+  built.virtue = lean.virtue
+  built.sin = lean.sin
+  return built
 }
 export const openSpecs = (save, id) => freePoints(id, fighter(save, id).level, save.specs?.[id] ?? [], save.ascend?.[id] ?? 0)
 export const specCap = (save, id) => specPoints(fighter(save, id).level, save.ascend?.[id] ?? 0)

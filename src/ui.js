@@ -4,6 +4,9 @@ import {
   createBattle,
   validDeck,
   shift,
+  fireSurge,
+  partyLean,
+  surgeReady,
   step,
   commit,
   targets,
@@ -471,6 +474,24 @@ function render() {
     f.stagger ? 'Seconds of stagger left' : 'Seconds until chain resets',
   )
   fill($('hold'), remaining / limit)
+  $('staggerBar').hidden = !f.stagger
+  $('staggerRead').hidden = !f.stagger
+  if (f.stagger) {
+    const window = Math.max(0.05, (e.stagger ?? 9) + (s.staggerBonus ?? 0))
+    fill($('staggerFill'), f.stagger / window)
+    $('staggerBar').setAttribute('aria-valuenow', f.stagger)
+    $('staggerBar').setAttribute('aria-valuemax', window)
+    $('staggerRead').textContent = f.stagger.toFixed(1) + 's · ' + (f.chain / 100).toFixed(2) + '×'
+  }
+  const lean = partyLean(s)
+  const surge = s.surge ?? 0
+  $('surgePct').textContent = Math.round(surge) + '%'
+  $('surgeLean').textContent = lean === 'sin' ? 'Sin' : 'Virtue'
+  $('surgeMeter').setAttribute('aria-valuenow', Math.round(surge))
+  fill($('surgeFill'), surge / (s.surgeMax ?? 100))
+  $('surge').disabled = !surgeReady(s) || mode === 'lesson' || !!s.result
+  $('surge').classList.toggle('ready', surgeReady(s) && !s.result)
+  $('surge').innerHTML = (lean === 'sin' ? 'Sin Break' : 'Virtue Surge') + ' <kbd>G</kbd>'
   $('chainLabel').textContent = f.stagger ? 'STAGGER' : 'Chain'
   $('stability').textContent = f.stagger
     ? f.stagger.toFixed(1) + 's left'
@@ -578,6 +599,8 @@ function describe(e) {
   const by = s.team[e.source]?.name,
     to = s.team[e.target]?.name
   switch (e.type) {
+    case 'surge':
+      return e.name + (e.damage ? ' −' + e.damage : e.heal ? ' +' + e.heal : '')
     case 'sentry':
       return by + ' raised Sentry'
     case 'block':
@@ -655,7 +678,8 @@ $('help').onclick = () =>
   <p>Choose a formation with <b>1–6</b> or tap it. Party members act automatically when all their blue ATB slots fill. <b>Q</b> spends whole slots early for anyone charging. <b>Space</b> pauses.</p>
   <p>The <b>gold bar</b> tracks your chain. The <b>blue bar</b> drains every second. When it runs out your chain drops back to 100%. Each COM strike adds 2.5 seconds. Each RAV spark adds 8 percentage points but barely any time.</p>
   <p>Start with COM + two RAV. Once the blue bar fills, switch to three RAV. Reach ${s.enemy.threshold}% before the hold timer runs out. Stagger freezes the incoming attack for ${s.enemy.stagger}s. Switch to three COM, then brace for the resumed attack.</p>
-  <p>During the final ${rules.sentryWindow}s of a <b>marked attack</b>, shown in red, press <b>G</b> or tap <b>Sentry</b>. You shift to a formation with a living Sentinel who takes a reduced hit for everyone. Switching again drops the shield. A normal SEN still reduces damage without intercepting. You lose if everyone falls or the clock reaches zero.</p>
+  <p>The Surge gauge fills from hits, shifts, and staggers. At 100%, press <b>G</b> or tap the Surge button. Virtue or balanced parties fire Virtue Surge. Sin-leaning parties fire Sin Break. Surge can be fired while paused.</p>
+  <p>During the final ${rules.sentryWindow}s of a <b>marked attack</b>, shown in red, press <b>G</b> or tap <b>Sentry</b> while Surge is not ready. You shift to a formation with a living Sentinel who takes a reduced hit for everyone. Switching again drops the shield. A normal SEN still reduces damage without intercepting. You lose if everyone falls or the clock reaches zero.</p>
   ${s.favorOn ? `<p><b>Focus</b> · Tap a party card or press <b>F</b>. The next Synergist cast gives that person <b>Favor</b>: 50% more damage for ${rules.favorTime}s. LEAD marks whoever has dealt the most.</p>` : ''}
   ${s.breakOn ? '<p><b>Break</b> · Press <b>E</b> to spend an unfinished chain as one heavy blow. It needs a living Commando and passes armor and mirrors. A full stagger is worth more, so Break the chains you are about to lose.</p>' : ''}
   ${s.road ? `<p><b>Road · ${s.road.text}</b> ${s.road.how} The boss cannot fall until this is done.</p>` : ''}
@@ -736,6 +760,11 @@ $('start').onclick = $('pause').onclick = play
 $('sentry').onclick = () => {
   if (mode === 'live' && sentry(s)) render()
 }
+$('surge').onclick = () => {
+  if ((mode === 'live' || mode === 'paused') && fireSurge(s)) {
+    render()
+  }
+}
 $('commit').onclick = fire
 function paintSpeed() {
   speed = validSpeed(settings.speed)
@@ -789,7 +818,10 @@ document.addEventListener('keydown', (ev) => {
   else if (ev.code === 'KeyE') smash()
   else if (ev.code === 'KeyF') cycle()
   else if (ev.code === 'KeyR') cycleSpeed()
-  else if (ev.code === 'KeyG') $('sentry').click()
+  else if (ev.code === 'KeyG') {
+    if (surgeReady(s) && (mode === 'live' || mode === 'paused')) $('surge').click()
+    else $('sentry').click()
+  }
   else if (ev.code === 'KeyT' && s.embers) light('all')
   else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()))
   else if (ev.code === 'KeyM') $('music').click()
@@ -806,7 +838,19 @@ function frame(now) {
   }
   const dt = Math.min(0.25, (now - last) / 1000)
   last = now
-  if (mode === 'live' || mode === 'ready' || mode === 'lesson') {
+  if (mode === 'paused') {
+    const news = s.serial === seen ? [] : s.events.filter((e) => e.id > seen)
+    seen = s.serial
+    for (const e of news) {
+      if (notableLog(e)) {
+        combatFeed = pushLog(combatFeed, timer(e.time) + ' · ' + describe(e))
+        if (!$('combatLog')?.hidden) renderLog()
+      }
+      hear(e)
+    }
+    if (news.length) render()
+    draw(s, visual, news)
+  } else if (mode === 'live' || mode === 'ready' || mode === 'lesson') {
     visual += dt
     let changes = false
     if (mode === 'live') {

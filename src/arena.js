@@ -428,7 +428,16 @@ export function arena(canvas) {
         }
         for (let j = 0; j < 5; j++) box(x - 12 + j * 6, y - 36 * a - (j % 3) * 4, 2, 4, shade)
       }
-      if (e.damage || e.heal || e.overflow) {
+      if (e.type === 'surge') {
+        const [x, y] = e.lean === 'sin' ? spots[3] : spots[0]
+        const shade = e.lean === 'sin' ? '#ff8d79' : '#ffe08a'
+        for (let j = 0; j < 10; j++) {
+          const u = Math.cos(j * 0.628),
+            v = Math.sin(j * 0.628)
+          ray(x + u * 8, y - 16 + v * 8, x + u * (18 + 28 * a), y - 16 + v * (18 + 28 * a), 2, shade)
+        }
+      }
+      if ((e.damage || e.heal || e.overflow) && e.type !== 'surge') {
         const out = e.type === 'hit'
         const [x, y] = spots[out ? 3 : e.target]
         const staggered = out && s.foe.stagger

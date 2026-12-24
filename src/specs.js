@@ -145,6 +145,16 @@ export const KEYSTONES = {
 }
 
 export const nodeOf = (id, nodeId) => TREES[id]?.nodes.find((n) => n.id === nodeId) ?? null
+export function specLean(id, taken = []) {
+  let virtue = 0
+  let sin = 0
+  for (const nodeId of taken) {
+    const branch = nodeOf(id, nodeId)?.branch
+    if (branch === 'virtue') virtue++
+    else if (branch === 'sin') sin++
+  }
+  return { virtue, sin }
+}
 export const specPoints = (level, stacks = 0) => Math.max(0, Math.min(19, (level | 0) - 1) + Math.max(0, stacks | 0) * 2)
 export const spentPoints = (id, taken = []) => taken.reduce((n, nodeId) => n + (nodeOf(id, nodeId)?.cost ?? 0), 0)
 export const freePoints = (id, level, taken = [], stacks = 0) => specPoints(level, stacks) - spentPoints(id, taken)

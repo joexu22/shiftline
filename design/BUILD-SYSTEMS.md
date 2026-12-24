@@ -66,6 +66,9 @@ The cast's tone and art stay open. One direction is a mainstream, high-appeal st
 - Build codes export and import a party build. Playtest import may add the coded gear. The main save applies only specs the character can take, the paradigm deck, and gear already owned.
 - Settings and the Saltfoot system menu can export or import the save JSON after schema validation.
 - Esc closes Codex, Bounties, Relic shop, Runs, Gauntlet, and the Build Sheet.
+- Battle speed cycles 1×, 1.5×, and 2× from the battle header or R. The choice persists in settings. The 20 Hz sim still steps in 0.05s ticks, and a long frame is clamped so a hidden tab cannot spiral.
+- Auto-Shift assist is off by default. When on, it shifts among the player's own paradigm deck. A manual shift or turning the toggle off takes over immediately.
+- Auto-salvage can drop Common, Common–Uncommon, or up to Rare post-combat loot into shards. Mythics, set pieces, and any S-grade roll are kept. The victory screen names what was salvaged.
 - `src/combat.js` stays deterministic. Enemy affixes arrive as data on the enemy record (`armor`, `castRate`, `volatile`, `vamp`, `startBarrier`). The only battle addition is an optional starting paradigm index.
 - Depth 0, empty specs, and empty loot slots leave existing fights, saves, and tests unchanged.
 

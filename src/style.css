@@ -120,11 +120,17 @@ select:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
-#mute {
+#mute,
+#speed,
+#assist {
   width: auto;
   min-width: 52px;
   padding: 0 8px;
   font-size: 11px;
+}
+#assist[aria-pressed="true"] {
+  background: #3d4a32;
+  border-color: #9dbe78;
 }
 nav button,
 #close {

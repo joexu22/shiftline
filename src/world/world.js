@@ -9,6 +9,7 @@ import { figure, looks } from './people.js'
 import { menu, shopMenu } from './menu.js'
 import { play, unlockAudio } from '../sfx.js'
 import { settings, toggleMute } from '../settings.js'
+import { applyAutoSalvage } from '../farm.js'
 import { rpgSaveKey } from '../playtest.js'
 import { restoreRpg } from '../rpg.js'
 import { noteFight, rolesOf } from '../bounties.js'
@@ -435,6 +436,9 @@ export function journey(host) {
             })
             const levels = Object.fromEntries(save.party.map((id) => [id, S.levelIn(save, id)]))
             const won = S.spoils(save, kind, s.team)
+            const filtered = applyAutoSalvage(save, won.loot, settings.autoSalvage)
+            won.loot = filtered.kept
+            won.salvaged = filtered.summary
             back('won')
             await tally(won, levels)
           },
@@ -468,7 +472,7 @@ export function journey(host) {
     sheet.hidden = false
     sheet.className = 'sheet tally'
     sheet.innerHTML = `<div class="panel"><h2>${won.gains.some((g) => g.to > g.from) ? 'Level up!' : 'Victory'}</h2>${rows}
-      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.loot ? ` · ${won.loot.name}` : ''}</p>
+      <p class="coins">+${won.coins} coins${won.drop ? ' · ' + nameOf(won.drop) : ''}${won.loot ? ` · ${won.loot.name}` : ''}${won.salvaged ? ` · ${won.salvaged.text}` : ''}</p>
       ${breakdownHtml(save.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names[id]).join(' and ')} can choose a vow. Open the menu.</p>` : ''}
       <button class="done">Continue</button></div>`

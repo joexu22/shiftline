@@ -126,11 +126,17 @@ select:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
-#mute {
+#mute,
+#speed,
+#assist {
   width: auto;
   min-width: 52px;
   padding: 0 8px;
   font-size: 11px;
+}
+#assist[aria-pressed="true"] {
+  background: #3d4a32;
+  border-color: #9dbe78;
 }
 nav button,
 #close {
@@ -4184,7 +4190,8 @@ main.retro #tip {
 <button id="leave" title="Leave the fight" aria-label="Leave the fight"><svg viewBox="0 0 20 20"><path d="M9 3H3v14h6M8 10h10M14 6l4 4-4 4"/></svg></button>
 <button id="music" title="Music · Cinder Rush (M)" aria-label="Music" aria-pressed="true">♫</button>
 <button id="mute" title="Mute effects" aria-label="Mute effects" aria-pressed="false">Mute</button>
-<button id="speed" title="Battle speed">1×</button>
+<button id="speed" title="Battle speed (R)">1×</button>
+<button id="assist" title="Auto-Shift assist" aria-pressed="false">Shift</button>
 <button id="pause" title="Pause or resume (Space)" aria-label="Pause" disabled>Ⅱ</button>
 <button id="retry" title="Restart" aria-label="Restart">↻</button>
 <button id="log" title="Combat log" aria-label="Combat log"><svg viewBox="0 0 20 20"><path d="M2 4h2m3 0h11M2 10h2m3 0h11M2 16h2m3 0h11"/></svg></button>
@@ -4228,7 +4235,7 @@ main.retro #tip {
 <div id="team"></div>
 </section>
 </div>
-<footer><span><kbd>1–6</kbd> Shift &nbsp; <kbd>Space</kbd> Pause &nbsp; <kbd>Q</kbd> Fire early &nbsp; <kbd>G</kbd> Sentry<span id="learned"></span></span><button id="skip" type="button">Skip the lessons</button><span id="tip">Actions fire automatically at full ATB.</span></footer>
+<footer><span><kbd>1–6</kbd> Shift &nbsp; <kbd>Space</kbd> Pause &nbsp; <kbd>Q</kbd> Fire early &nbsp; <kbd>G</kbd> Sentry &nbsp; <kbd>R</kbd> Speed<span id="learned"></span></span><button id="skip" type="button">Skip the lessons</button><span id="tip">Actions fire automatically at full ATB.</span></footer>
 </main>
 <dialog><div class="line"><h2 id="title"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div></dialog>
 <script>(() => {
@@ -8925,18 +8932,98 @@ main.retro #tip {
     ${matrix.alerts.map((alert) => `<p class="fine alert">${alert}</p>`).join("") || '<p class="fine">No synergy alerts.</p>'}`;
   }
 
+  // src/farm.js
+  var BATTLE_SPEEDS = [1, 1.5, 2];
+  var BATTLE_DT_CAP = 0.25;
+  var SALVAGE_FILTERS = ["off", "common", "uncommon", "rare"];
+  var FILTER_RANK = { common: 1, uncommon: 2, rare: 3 };
+  function validSpeed(value) {
+    return BATTLE_SPEEDS.includes(value) ? value : 1;
+  }
+  function nextSpeed(value) {
+    const i = BATTLE_SPEEDS.indexOf(validSpeed(value));
+    return BATTLE_SPEEDS[(i + 1) % BATTLE_SPEEDS.length];
+  }
+  function clampBattleDt(dt) {
+    if (!Number.isFinite(dt) || dt <= 0) return 0;
+    return Math.min(BATTLE_DT_CAP, dt);
+  }
+  function advanceBattleClock(acc2, dt, speed2, step3 = 0.05) {
+    let next = (Number.isFinite(acc2) ? acc2 : 0) + clampBattleDt(dt) * validSpeed(speed2);
+    const cap = Math.ceil(BATTLE_DT_CAP * 2 / step3);
+    let steps = 0;
+    while (next >= step3 && steps < cap) {
+      next -= step3;
+      steps++;
+    }
+    if (steps >= cap) next = 0;
+    return { steps, acc: next };
+  }
+  function assistIndex(state) {
+    const deck2 = state?.deck ?? [];
+    if (!deck2.length) return state?.active ?? 0;
+    const low2 = state.team?.some((p) => !p.hp || p.hp / p.max < 0.42);
+    const danger = state.foe?.move?.danger && !state.foe?.stagger;
+    const want = low2 ? ["MED", "SEN"] : danger ? ["SEN", "MED"] : state.foe?.stagger ? ["COM", "RAV"] : ["COM", "RAV", "SAB"];
+    let best = state.active ?? 0;
+    let score = -1;
+    deck2.forEach((formation, i) => {
+      const n = (formation.roles ?? []).filter((role3) => want.includes(role3)).length;
+      if (n > score) {
+        score = n;
+        best = i;
+      }
+    });
+    return best;
+  }
+  function validSalvageFilter(value) {
+    return SALVAGE_FILTERS.includes(value) ? value : "off";
+  }
+  function hasSGrade(item) {
+    return (item?.affixes ?? []).some((affix) => {
+      const grade = rollGrade(affix, item);
+      return grade.max > grade.min && grade.grade === "S";
+    });
+  }
+  function canAutoSalvage(item, filter) {
+    const mode2 = validSalvageFilter(filter);
+    if (mode2 === "off" || !item) return false;
+    if (item.rarity === "mythic" || item.unique || item.set) return false;
+    if (hasSGrade(item)) return false;
+    const rank = FILTER_RANK[item.rarity] ?? 99;
+    return rank <= FILTER_RANK[mode2];
+  }
+  function salvageSummary(items2) {
+    if (!items2.length) return null;
+    const shards = items2.reduce((n, item) => n + salvageValue(item), 0);
+    const names3 = [...new Set(items2.map((item) => RARITY[item.rarity]?.name ?? item.rarity))];
+    return { count: items2.length, shards, label: names3.join("\u2013"), text: `Auto-salvaged ${items2.length} ${names3.join("\u2013")} \u2192 +${shards} Shards` };
+  }
+  function applyAutoSalvage(save2, item, filter) {
+    if (!canAutoSalvage(item, filter)) return { save: save2, kept: item ?? null, summary: null };
+    const loot = (save2.loot ?? []).filter((piece) => piece.id !== item.id);
+    const next = { ...save2, loot, shards: (save2.shards ?? 0) + salvageValue(item) };
+    return { save: next, kept: null, summary: salvageSummary([item]) };
+  }
+
   // src/settings.js
   var key = "shiftline-settings-v1";
-  var settings = { music: 50, sound: 60, voice: 85, mute: 0 };
+  var settings = { music: 50, sound: 60, voice: 85, mute: 0, speed: 1, autoShift: 0, autoSalvage: "off" };
   try {
     const kept = JSON.parse(localStorage.getItem(key));
-    for (const k of Object.keys(settings))
+    for (const k of ["music", "sound", "voice"])
       if (Number.isFinite(kept?.[k])) settings[k] = Math.max(0, Math.min(100, kept[k]));
     if (kept?.mute === true || kept?.mute === 1) settings.mute = 1;
+    settings.speed = validSpeed(kept?.speed);
+    settings.autoShift = kept?.autoShift === true || kept?.autoShift === 1 ? 1 : 0;
+    settings.autoSalvage = validSalvageFilter(kept?.autoSalvage);
   } catch {
   }
   function keep(k, v) {
-    settings[k] = k === "mute" ? v ? 1 : 0 : v;
+    if (k === "mute" || k === "autoShift") settings[k] = v ? 1 : 0;
+    else if (k === "speed") settings.speed = validSpeed(v);
+    else if (k === "autoSalvage") settings.autoSalvage = validSalvageFilter(v);
+    else settings[k] = v;
     try {
       localStorage.setItem(key, JSON.stringify(settings));
     } catch {
@@ -11823,7 +11910,8 @@ main.retro #tip {
   var beat = 0;
   var flags = { armedEarly: false, auto: false, earlyHit: false };
   var lesson = null;
-  var speed = 1;
+  var speed = validSpeed(settings.speed);
+  var assistHold = 0;
   var acc = 0;
   var visual = 0;
   var last2 = 0;
@@ -11981,7 +12069,10 @@ main.retro #tip {
   function choose2(i) {
     if (mode === "paused" || mode === "end" || mode === "lesson") return;
     if (chapter === "gate" && mode !== "live") return;
-    if (shift(s, i)) render();
+    if (shift(s, i)) {
+      assistHold = (s.time ?? 0) + 2;
+      render();
+    }
   }
   function choosePerson(i) {
     if (mode !== "live" && mode !== "ready") return;
@@ -12316,10 +12407,22 @@ main.retro #tip {
     if (mode === "live" && sentry(s)) render();
   };
   $("commit").onclick = fire;
-  $("speed").onclick = () => {
-    speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1;
+  function paintSpeed() {
+    speed = validSpeed(settings.speed);
     $("speed").textContent = speed + "\xD7";
+    $("assist").setAttribute("aria-pressed", settings.autoShift ? "true" : "false");
+    $("assist").textContent = settings.autoShift ? "Auto" : "Shift";
+  }
+  function cycleSpeed() {
+    keep("speed", nextSpeed(settings.speed));
+    paintSpeed();
+  }
+  $("speed").onclick = cycleSpeed;
+  $("assist").onclick = () => {
+    keep("autoShift", settings.autoShift ? 0 : 1);
+    paintSpeed();
   };
+  paintSpeed();
   $("skip").onclick = () => cfg.onWin(s);
   $("break").onclick = smash;
   $("back").onclick = () => cfg.onLeave(s);
@@ -12355,6 +12458,7 @@ main.retro #tip {
     else if (ev.code === "KeyQ" && mode === "live") fire();
     else if (ev.code === "KeyE") smash();
     else if (ev.code === "KeyF") cycle();
+    else if (ev.code === "KeyR") cycleSpeed();
     else if (ev.code === "KeyG") $("sentry").click();
     else if (ev.code === "KeyT" && s.embers) light("all");
     else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()));
@@ -12377,10 +12481,14 @@ main.retro #tip {
       if (mode === "live") {
         if (freeze > 0) freeze = Math.max(0, freeze - dt);
         else {
-          acc += dt * speed;
-          while (acc >= STEP && !s.result && mode === "live") {
+          const clock2 = advanceBattleClock(acc, dt, speed, STEP);
+          acc = clock2.acc;
+          for (let i = 0; i < clock2.steps && !s.result && mode === "live"; i++) {
+            if (settings.autoShift && s.time >= assistHold && s.tick % Math.round(1.5 / STEP) === 0) {
+              const want = assistIndex(s);
+              if (want !== s.active) shift(s, want);
+            }
             step(s);
-            acc -= STEP;
             changes = true;
             if (chapter === "gate") {
               const card = beatStatus(beat, s, flags);
@@ -14486,6 +14594,9 @@ main.retro #tip {
         }).join("");
         return `${people2()}<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} salvage shards \xB7 ${save2.setTokens ?? 0} set tokens. Compare against ${names3[who]}\u2019s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}</div>
+        <h3>Auto-salvage</h3>
+        <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
+        <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
         ${looking2 ? `<p class="fine">If ${names3[who]} wears ${looking2.name}: ${deltaHtml(compareLoot(save2, who, looking2.slot, looking2.id, fighter2)) || "no change"}</p>` : ""}
         ${bag.map((item) => {
           const reroll = rerollPrice(item);
@@ -14763,6 +14874,9 @@ main.retro #tip {
           note = ok ? "" : "Not enough coins or shards, or the piece is already at the top.";
           ctx2.changed();
           return ok ? "coin" : false;
+        },
+        autosalvage: (b2) => {
+          keep("autoSalvage", b2.dataset.filter);
         },
         salvage: (b2) => {
           const ok = salvageLoot2(save2, b2.dataset.item);
@@ -15297,6 +15411,9 @@ main.retro #tip {
               });
               const levels2 = Object.fromEntries(save2.party.map((id) => [id, levelIn(save2, id)]));
               const won = spoils(save2, kind, s2.team);
+              const filtered = applyAutoSalvage(save2, won.loot, settings.autoSalvage);
+              won.loot = filtered.kept;
+              won.salvaged = filtered.summary;
               back("won");
               await tally(won, levels2);
             }
@@ -15328,7 +15445,7 @@ main.retro #tip {
       sheet2.hidden = false;
       sheet2.className = "sheet tally";
       sheet2.innerHTML = `<div class="panel"><h2>${won.gains.some((g) => g.to > g.from) ? "Level up!" : "Victory"}</h2>${rows2}
-      <p class="coins">+${won.coins} coins${won.drop ? " \xB7 " + nameOf(won.drop) : ""}${won.loot ? ` \xB7 ${won.loot.name}` : ""}</p>
+      <p class="coins">+${won.coins} coins${won.drop ? " \xB7 " + nameOf(won.drop) : ""}${won.loot ? ` \xB7 ${won.loot.name}` : ""}${won.salvaged ? ` \xB7 ${won.salvaged.text}` : ""}</p>
       ${breakdownHtml(save2.runs?.[0])}
       ${vow.length ? `<p class="vowed">${vow.map((id) => names2[id]).join(" and ")} can choose a vow. Open the menu.</p>` : ""}
       <button class="done">Continue</button></div>`;
@@ -16651,6 +16768,10 @@ main.retro #tip {
           store(salvageLoot(save, el.dataset.item));
           party2(back, id);
         },
+        autosalvage: (el) => {
+          keep("autoSalvage", el.dataset.filter);
+          party2(back, id);
+        },
         lock: (el) => {
           store(lockLoot(save, el.dataset.item));
           party2(back, id);
@@ -16861,6 +16982,9 @@ main.retro #tip {
     <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
     <h3>Forge</h3>
     <div class="choices">${bulk}</div>
+    <h3>Auto-salvage</h3>
+    <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
+    <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
     ${forge || '<p class="fine">The forge is empty.</p>'}`;
   }
   function spoils2(gains, opened, done, haul = null) {
@@ -16878,7 +17002,7 @@ main.retro #tip {
         <b>${cast[g.id].name}<small>${g.fought ? "" : "watched"}</small></b><div class="xp"><u style="--from:${start * 100}%;width:${part2(g.after, g.to) * 100}%"></u></div>
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ""}</div>`;
       }).join("")}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` \xB7 ${haul.loot.name}` : ""}</p>` : ""}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` \xB7 ${haul.loot.name}` : ""}${haul.salvaged ? ` \xB7 ${haul.salvaged.text}` : ""}</p>` : ""}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
       { next: done, party: () => party2(() => spoils2(gains, opened, done, haul)) },
@@ -17078,6 +17202,10 @@ main.retro #tip {
         const won = award(save, s2, n, ids ?? field(save, s2, n).ids);
         next = record({ ...next, xp: won.save.xp }, s2, n, state.time);
         const haul = harvest(next, s2, n, ids ?? field(save, s2, n).ids);
+        const filtered = applyAutoSalvage(haul.save, haul.loot, settings.autoSalvage);
+        haul.save = filtered.save;
+        haul.loot = filtered.kept;
+        haul.salvaged = filtered.summary;
         next = noteFight(structuredClone(haul.save), {
           win: true,
           climb: true,
@@ -17140,6 +17268,7 @@ main.retro #tip {
     ["Q", "Fire early"],
     ["G", "Sentry"],
     ["F", "Focus"],
+    ["R", "Battle speed"],
     ["E", "Break"],
     ["M", "Music on or off"],
     ["?", "Field guide"]
@@ -17158,6 +17287,9 @@ main.retro #tip {
     ${walking2 || save ? `<section><h3>Difficulty</h3><div class="choices">${Object.entries(levels).map(([k, v]) => `<button data-do="level" data-k="${k}" aria-pressed="${k === level}"><b>${v.name}</b><small>${v.tip}</small></button>`).join("")}</div></section>` : ""}
     ${document.fullscreenEnabled ? `<section><h3>Screen</h3><div class="choices two"><button data-do="window" aria-pressed="${!full}"><b>Window</b></button><button data-do="full" aria-pressed="${full}"><b>Full screen</b></button></div></section>` : ""}
     <section class="controls">${walking2 ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}<h3>${walking2 ? "Fighting" : "Controls"}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl></section>
+    <section><h3>Auto-salvage</h3>
+      <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === "off" ? "Off" : filter === "common" ? "Common" : filter === "uncommon" ? "Common\u2013Uncommon" : "Up to Rare"}</button>`).join("")}</div>
+      <p class="fine">Mythics, set pieces, and S-grade rolls stay in the bag.</p></section>
     <section><h3>Save backup</h3>
       <textarea data-save-json rows="4" aria-label="Save JSON"></textarea>
       <div class="choices"><button data-do="exportsave">Export save</button><button data-do="importsave">Import save</button></div>
@@ -17176,6 +17308,10 @@ main.retro #tip {
         full: () => document.documentElement.requestFullscreen().then(() => options(back, "[data-do=full]", walking2), () => {
         }),
         window: () => document.fullscreenElement && document.exitFullscreen().then(() => options(back, "[data-do=window]", walking2)),
+        autosalvage: (el) => {
+          keep("autoSalvage", el.dataset.filter);
+          options(back, `[data-filter="${el.dataset.filter}"]`, walking2);
+        },
         exportsave: () => {
           const box2 = screen.querySelector("[data-save-json]");
           const current = unified && rpg ? rpg : walking2 ?? save;

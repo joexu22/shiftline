@@ -21,6 +21,8 @@ import { SHOP, buyShop, oddsTip, shopCost } from '../shop.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from '../codes.js'
 import { restoreRpg } from '../rpg.js'
 import { maps } from './maps.js'
+import { settings, keep } from '../settings.js'
+import { SALVAGE_FILTERS } from '../farm.js'
 
 const role = (r) => `<i class="role" style="--r:${roles[r].color}">${r}</i>`
 const part = (xp, level) => (level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level)))
@@ -202,6 +204,9 @@ export function menu(el, ctx) {
       }).join('')
       return `${people()}<p class="lead">${save.coins} coins · ${save.shards ?? 0} salvage shards · ${save.setTokens ?? 0} set tokens. Compare against ${names[who]}’s worn piece. Lock one affix, then reroll the rest. Temper to +5. A set token, or a spare piece of the same set, converts the slot.</p>
         <div class="who">${bulk}</div>
+        <h3>Auto-salvage</h3>
+        <div class="who">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" data-k="auto-${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
+        <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
         ${looking ? `<p class="fine">If ${names[who]} wears ${looking.name}: ${deltaHtml(compareLoot(save, who, looking.slot, looking.id, S.fighter)) || 'no change'}</p>` : ''}
         ${
           bag
@@ -498,6 +503,9 @@ export function menu(el, ctx) {
         note = ok ? '' : 'Not enough coins or shards, or the piece is already at the top.'
         ctx.changed()
         return ok ? 'coin' : false
+      },
+      autosalvage: (b) => {
+        keep('autoSalvage', b.dataset.filter)
       },
       salvage: (b) => {
         const ok = S.salvageLoot(save, b.dataset.item)

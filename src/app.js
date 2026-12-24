@@ -55,7 +55,8 @@ import { dummyEnemy, dummyFromClimb, DUMMY_TIMES } from './dummy.js'
 import { LOADOUT_SLOTS } from './loadouts.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from './paradigm.js'
 import { matrixHtml, partyMatrix } from './matrix.js'
-import { toggleMute } from './settings.js'
+import { settings, keep as keepSetting, toggleMute } from './settings.js'
+import { applyAutoSalvage, SALVAGE_FILTERS } from './farm.js'
 import { unlockAudio } from './sfx.js'
 import { breakdownHtml, recordRun, runsHtml, summarizeFight } from './analytics.js'
 import { codexHtml, codexTabs } from './codex.js'
@@ -67,7 +68,6 @@ import { letter } from './letters.js'
 import { titleScene } from './title.js'
 import { fit, keepFitting } from './fit.js'
 import { openBattle, closeBattle, music } from './ui.js'
-import { settings, keep } from './settings.js'
 import { play } from './sfx.js'
 import { tales, vows, chapters, takeId } from './tales.js'
 import { novelHtml, perform } from './novel.js'
@@ -802,6 +802,10 @@ function party(back, id = met(save)[0]) {
         store(salvageLoot(save, el.dataset.item))
         party(back, id)
       },
+      autosalvage: (el) => {
+        keepSetting('autoSalvage', el.dataset.filter)
+        party(back, id)
+      },
       lock: (el) => {
         store(lockLoot(save, el.dataset.item))
         party(back, id)
@@ -1021,6 +1025,9 @@ function climbBuild(id) {
     <h3>Rolled gear</h3>${lootRows || '<p class="fine">Win fights to find rolled gear.</p>'}
     <h3>Forge</h3>
     <div class="choices">${bulk}</div>
+    <h3>Auto-salvage</h3>
+    <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
+    <p class="fine">Mythics, set pieces, and S-grade rolls are never auto-salvaged.</p>
     ${forge || '<p class="fine">The forge is empty.</p>'}`
 }
 // What a win was worth. Bars fill, then the climb goes on.
@@ -1042,7 +1049,7 @@ function spoils(gains, opened, done, haul = null) {
         <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ''}</div>`
       })
       .join('')}
-    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` · ${haul.loot.name}` : ''}</p>` : ''}
+    ${haul ? `<p class="fine">+${haul.coins} coins${haul.loot ? ` · ${haul.loot.name}` : ''}${haul.salvaged ? ` · ${haul.salvaged.text}` : ''}</p>` : ''}
     ${breakdownHtml(save.runs?.[0])}
     <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
     { next: done, party: () => party(() => spoils(gains, opened, done, haul)) },
@@ -1260,6 +1267,10 @@ function fight(s, n, ids) {
       const won = award(save, s, n, ids ?? field(save, s, n).ids)
       next = record({ ...next, xp: won.save.xp }, s, n, state.time)
       const haul = harvest(next, s, n, ids ?? field(save, s, n).ids)
+      const filtered = applyAutoSalvage(haul.save, haul.loot, settings.autoSalvage)
+      haul.save = filtered.save
+      haul.loot = filtered.kept
+      haul.salvaged = filtered.summary
       next = noteFight(structuredClone(haul.save), {
         win: true,
         climb: true,
@@ -1324,6 +1335,7 @@ const keyList = [
   ['Q', 'Fire early'],
   ['G', 'Sentry'],
   ['F', 'Focus'],
+  ['R', 'Battle speed'],
   ['E', 'Break'],
   ['M', 'Music on or off'],
   ['?', 'Field guide'],
@@ -1344,6 +1356,9 @@ function options(back, focusOn = null, walking = null) {
       .join('')}</div></section>` : ''}
     ${document.fullscreenEnabled ? `<section><h3>Screen</h3><div class="choices two"><button data-do="window" aria-pressed="${!full}"><b>Window</b></button><button data-do="full" aria-pressed="${full}"><b>Full screen</b></button></div></section>` : ''}
     <section class="controls">${walking ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}<h3>${walking ? 'Fighting' : 'Controls'}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl></section>
+    <section><h3>Auto-salvage</h3>
+      <div class="choices">${SALVAGE_FILTERS.map((filter) => `<button data-do="autosalvage" data-filter="${filter}" aria-pressed="${settings.autoSalvage === filter}">${filter === 'off' ? 'Off' : filter === 'common' ? 'Common' : filter === 'uncommon' ? 'Common–Uncommon' : 'Up to Rare'}</button>`).join('')}</div>
+      <p class="fine">Mythics, set pieces, and S-grade rolls stay in the bag.</p></section>
     <section><h3>Save backup</h3>
       <textarea data-save-json rows="4" aria-label="Save JSON"></textarea>
       <div class="choices"><button data-do="exportsave">Export save</button><button data-do="importsave">Import save</button></div>
@@ -1361,6 +1376,10 @@ function options(back, focusOn = null, walking = null) {
       },
       full: () => document.documentElement.requestFullscreen().then(() => options(back, '[data-do=full]', walking), () => {}),
       window: () => document.fullscreenElement && document.exitFullscreen().then(() => options(back, '[data-do=window]', walking)),
+      autosalvage: (el) => {
+        keepSetting('autoSalvage', el.dataset.filter)
+        options(back, `[data-filter="${el.dataset.filter}"]`, walking)
+      },
       exportsave: () => {
         const box = screen.querySelector('[data-save-json]')
         const current = unified && rpg ? rpg : walking ?? save
@@ -1398,7 +1417,7 @@ function options(back, focusOn = null, walking = null) {
   screen.querySelector(focusOn ?? 'input').focus({ preventScroll: true })
   screen.querySelectorAll('input').forEach((el) => {
     el.oninput = () => {
-      keep(el.dataset.k, +el.value)
+      keepSetting(el.dataset.k, +el.value)
       el.style.setProperty('--v', el.value + '%')
       el.nextElementSibling.textContent = +el.value || 'Off'
       music.level()

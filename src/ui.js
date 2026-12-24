@@ -24,7 +24,8 @@ import { beats, closing, setupBeat, beatStatus, coach } from './intro.js'
 import { soundtrack } from './music.js'
 import { arena, portrait, enemyX } from './arena.js'
 import { hear, play as sound, unlockAudio } from './sfx.js'
-import { settings, toggleMute } from './settings.js'
+import { settings, keep, toggleMute } from './settings.js'
+import { advanceBattleClock, assistIndex, nextSpeed, validSpeed } from './farm.js'
 import { letter } from './letters.js'
 import { embers } from './world/data.js'
 import { deckSaveKey } from './playtest.js'
@@ -103,7 +104,8 @@ let s,
   beat = 0,
   flags = { armedEarly: false, auto: false, earlyHit: false },
   lesson = null,
-  speed = 1,
+  speed = validSpeed(settings.speed),
+  assistHold = 0,
   acc = 0,
   visual = 0,
   last = 0,
@@ -267,7 +269,10 @@ function hold(card) {
 function choose(i) {
   if (mode === 'paused' || mode === 'end' || mode === 'lesson') return
   if (chapter === 'gate' && mode !== 'live') return
-  if (shift(s, i)) render()
+  if (shift(s, i)) {
+    assistHold = (s.time ?? 0) + 2
+    render()
+  }
 }
 function choosePerson(i) {
   if (mode !== 'live' && mode !== 'ready') return
@@ -720,10 +725,22 @@ $('sentry').onclick = () => {
   if (mode === 'live' && sentry(s)) render()
 }
 $('commit').onclick = fire
-$('speed').onclick = () => {
-  speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1
+function paintSpeed() {
+  speed = validSpeed(settings.speed)
   $('speed').textContent = speed + '×'
+  $('assist').setAttribute('aria-pressed', settings.autoShift ? 'true' : 'false')
+  $('assist').textContent = settings.autoShift ? 'Auto' : 'Shift'
 }
+function cycleSpeed() {
+  keep('speed', nextSpeed(settings.speed))
+  paintSpeed()
+}
+$('speed').onclick = cycleSpeed
+$('assist').onclick = () => {
+  keep('autoShift', settings.autoShift ? 0 : 1)
+  paintSpeed()
+}
+paintSpeed()
 $('skip').onclick = () => cfg.onWin(s)
 $('break').onclick = smash
 $('back').onclick = () => cfg.onLeave(s)
@@ -760,6 +777,7 @@ document.addEventListener('keydown', (ev) => {
   else if (ev.code === 'KeyQ' && mode === 'live') fire()
   else if (ev.code === 'KeyE') smash()
   else if (ev.code === 'KeyF') cycle()
+  else if (ev.code === 'KeyR') cycleSpeed()
   else if (ev.code === 'KeyG') $('sentry').click()
   else if (ev.code === 'KeyT' && s.embers) light('all')
   else if (s.embers && emberKeys.includes(ev.key.toUpperCase())) light(emberKeys.indexOf(ev.key.toUpperCase()))
@@ -782,10 +800,14 @@ function frame(now) {
     if (mode === 'live') {
       if (freeze > 0) freeze = Math.max(0, freeze - dt)
       else {
-        acc += dt * speed
-        while (acc >= STEP && !s.result && mode === 'live') {
+        const clock = advanceBattleClock(acc, dt, speed, STEP)
+        acc = clock.acc
+        for (let i = 0; i < clock.steps && !s.result && mode === 'live'; i++) {
+          if (settings.autoShift && s.time >= assistHold && s.tick % Math.round(1.5 / STEP) === 0) {
+            const want = assistIndex(s)
+            if (want !== s.active) shift(s, want)
+          }
           step(s)
-          acc -= STEP
           changes = true
           if (chapter === 'gate') {
             const card = beatStatus(beat, s, flags)

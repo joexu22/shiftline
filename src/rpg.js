@@ -92,6 +92,7 @@ export function fromClimb(rpg, climb) {
     loadouts: climb.loadouts ?? rpg.loadouts,
     comps: climb.comps ?? rpg.comps,
     sovereignClear: !!(climb.sovereignClear || rpg.sovereignClear),
+    mythicPity: climb.mythicPity ?? rpg.mythicPity ?? 0,
     bounties: climb.bounties ?? rpg.bounties,
     requests: climb.requests ?? rpg.requests,
     setTokens: climb.setTokens ?? rpg.setTokens,

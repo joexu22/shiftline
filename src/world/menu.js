@@ -21,7 +21,7 @@ import { runsHtml } from '../analytics.js'
 import { codexHtml, codexTabs } from '../codex.js'
 import { claimRequest, requestsHtml } from '../requests.js'
 import { stashControls, stashView } from '../stash.js'
-import { SHOP, buyShop, oddsTip, shopCost } from '../shop.js'
+import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from '../shop.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from '../codes.js'
 import { restoreRpg } from '../rpg.js'
 import { maps } from './maps.js'
@@ -70,10 +70,11 @@ const dummyHtml = (report) =>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(' · ')}</p>
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(' · ') || 'No enemy affixes'}</p></div>`
     : '<p class="fine">Run the dummy to score this party’s current build.</p>'
-import { deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from '../compare.js'
+import { compShootoutHtml, compShootoutRows, deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from '../compare.js'
 import { noteSession, resetSession, sessionHtml } from '../session.js'
 let dummyBaseline = null
 let dummyShootout = null
+let dummyCompShootout = null
 let buildDraft = ''
 let buildNote = ''
 const loadoutHtml = (save, who) =>
@@ -275,7 +276,9 @@ export function menu(el, ctx) {
       }
       return `<p class="lead">${save.coins} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
         <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
+        <p class="fine">${pityLine(save)}</p>
         <div class="who">${ware('pouch')}${ware('token')}${ware('runepouch')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
+        <button data-do="craftmythic" data-k="craft-mythic" ${(save.shards ?? 0) < 16 || (save.setTokens ?? 0) < 1 ? 'disabled' : ''}>Forge Undiscovered Mythic · 16 shards + 1 set token</button>
         ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}`
     },
     guide() {
@@ -342,10 +345,11 @@ export function menu(el, ctx) {
         <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec}s at Depth ${dummyDepth}</span></button>
         <button data-do="pinbaseline" data-k="pin-baseline" ${dummyReport ? '' : 'disabled'}>Pin Baseline (A)</button>
         <button data-do="shootout" data-k="shootout">Compare Saved Loadouts</button>
+        <button data-do="compshootout" data-k="compshootout">Compare Party Comps</button>
         <p class="fine affixes">${affixBadges(dummyEnemy(dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
         ${dummyHtml(dummyReport)}
         ${dummyBaseline && dummyReport ? deltaStripHtml(dummyDelta(dummyBaseline, dummyReport)) : ''}
-        ${shootoutHtml(dummyShootout)}
+        ${dummyCompShootout ? compShootoutHtml(dummyCompShootout) : shootoutHtml(dummyShootout)}
         <h3>Depth</h3>
         <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 2+ adds enemy affixes. Depth 6–10 opens after an Ascension.</p>
         <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > S.depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
@@ -572,6 +576,12 @@ export function menu(el, ctx) {
         ctx.changed()
         return 'effect'
       },
+      craftmythic: () => {
+        const made = craftUndiscoveredMythic(save, { seed: (save.lootSeq ?? 1) * 23 + (save.shards ?? 0) })
+        relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : '') : made.reason
+        ctx.changed()
+        return made.ok ? 'coin' : false
+      },
       buyrelic: (b) => {
         const bought = buyShop(save, b.dataset.ware, {
           depth: save.depth ?? 0,
@@ -716,6 +726,7 @@ export function menu(el, ctx) {
         if (dummyReport) dummyBaseline = dummyReport
       },
       shootout: () => {
+        dummyCompShootout = null
         dummyShootout = shootoutRows(save, {
           seconds: dummySec,
           depth: dummyDepth,
@@ -724,6 +735,15 @@ export function menu(el, ctx) {
             S.loadLoadout(next, who, slot)
             return next
           },
+        })
+      },
+      compshootout: () => {
+        dummyShootout = null
+        dummyCompShootout = compShootoutRows(save, {
+          seconds: dummySec,
+          depth: dummyDepth,
+          run: (next, opts) => dummyFromWorld(next, { ...opts, useSurge: dummySurge }),
+          applyComp: (next, pack) => applyComp(next, pack, { known: save.met ?? save.party, levelOf: (id) => S.levelIn(save, id), people: save.met ?? save.party }),
         })
       },
       resetsession: () => resetSession(),

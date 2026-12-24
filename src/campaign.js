@@ -803,6 +803,7 @@ export const fresh = () => ({
   loadouts: emptyLoadouts(order),
   comps: [null, null, null],
   sovereignClear: false,
+  mythicPity: 0,
   bounties: emptyBounties(),
   requests: { done: {}, claimed: {}, thanks: '' },
   setTokens: 0,
@@ -1032,6 +1033,7 @@ export function restore(text) {
   if (Number.isInteger(s) && Number.isInteger(n) && stops[s]?.nodes[n]) save.at = [s, n]
   save.done = raw.done === true
   save.sovereignClear = raw.sovereignClear === true
+  save.mythicPity = Number.isInteger(raw.mythicPity) ? Math.max(0, Math.min(4, raw.mythicPity)) : 0
   if (raw.playtestAll === true) save.playtestAll = true
   if (Object.hasOwn(levels, raw.level)) save.level = raw.level
   if (Array.isArray(raw.party)) {

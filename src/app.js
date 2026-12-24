@@ -76,10 +76,11 @@ import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from '
 import { applyTrialMod, cleanSeed, noteTrial, rollTrial, trialScore } from './trial.js'
 import { IMPRINTS, imprintCost } from './loot.js'
 import { guideHtml } from './guide.js'
-import { deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
+import { compShootoutHtml, compShootoutRows, deltaStripHtml, dummyDelta, shootoutHtml, shootoutRows } from './compare.js'
+import { saveSummaryHtml } from './summary.js'
 import { noteSession, resetSession, sessionHtml } from './session.js'
 import { lootCardHtml } from './quickloot.js'
-import { SHOP, buyShop, oddsTip, shopCost } from './shop.js'
+import { SHOP, buyShop, craftUndiscoveredMythic, oddsTip, pityLine, shopCost } from './shop.js'
 import { gauntletWaves, noteGauntlet, waveReward } from './gauntlet.js'
 import { exportBuildCode, importBuildCode, previewBuildCode, exportSaveJson, importSaveJson } from './codes.js'
 import { CAP, perks, total, vigor, force } from './growth.js'
@@ -134,6 +135,7 @@ let stashSort = 'newest'
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 let dummyBaseline = null
 let dummyShootout = null
+let dummyCompShootout = null
 const dummyHtml = (report) =>
   report
     ? `<div class="dummy-report"><p><b>${report.damage}</b> damage · <b>${report.dps}</b> DPS · ${report.seconds}s · Depth ${report.depth}</p>
@@ -226,7 +228,7 @@ function title() {
     ${
       started
         ? `<div class="menu">
-      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === 'climb' ? 'The climb' : maps[walked.map]?.name ?? 'Journey'}</small></button>` : ''}
+      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === 'climb' ? 'The climb' : maps[walked.map]?.name ?? 'Journey'}</small></button>${saveSummaryHtml(walked, (id) => cast[id]?.name ?? id)}` : ''}
       <button data-do="arrive" ${walked ? '' : 'data-first'}>New journey</button>
       <button data-do="arena">Quick climb${save ? `<small>${place}</small>` : '<small>Sandbox</small>'}</button>
       <button data-do="playtest">Playtest</button>
@@ -809,10 +811,19 @@ function relics(back) {
     <div class="sheet bounty-sheet"><h2>Relic shop</h2>
     <p>${save.coins ?? 0} coins · ${save.shards ?? 0} shards · ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
     <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
+    <p class="fine">${pityLine(save)}</p>
     <div class="choices">${ware('pouch')}${ware('token')}${ware('runepouch')}${ware('weapon')}${ware('armor')}${ware('relic')}</div>
+    <button data-do="craftmythic" ${(save.shards ?? 0) < 16 || (save.setTokens ?? 0) < 1 ? 'disabled' : ''}>Forge Undiscovered Mythic · 16 shards + 1 set token</button>
     ${relicNote ? `<p class="fine">${relicNote}</p>` : ''}</div>`,
     {
       back,
+      craftmythic: () => {
+        const next = structuredClone(save)
+        const made = craftUndiscoveredMythic(next, { seed: (save.lootSeq ?? 1) * 23 + (save.shards ?? 0) })
+        relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : '') : made.reason
+        if (made.ok) store(next)
+        relics(back)
+      },
       buyrelic: (el) => {
         const next = structuredClone(save)
         const bought = buyShop(next, el.dataset.ware, { depth, terrace, seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0) })
@@ -1113,11 +1124,22 @@ function party(back, id = met(save)[0]) {
         party(back, id)
       },
       shootout: () => {
+        dummyCompShootout = null
         dummyShootout = shootoutRows(save, {
           seconds: dummySec,
           depth: dummyDepth,
           run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge }),
           applySlot: (next, who, slot) => loadLoadout(next, who, slot),
+        })
+        party(back, id)
+      },
+      compshootout: () => {
+        dummyShootout = null
+        dummyCompShootout = compShootoutRows(save, {
+          seconds: dummySec,
+          depth: dummyDepth,
+          run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge }),
+          applyComp: (next, pack) => applyComp(next, pack, { known: met(next), levelOf: (who) => fighter(next, who).level, people: order }),
         })
         party(back, id)
       },
@@ -1128,6 +1150,7 @@ function party(back, id = met(save)[0]) {
       dummyrun: () => {
         dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge })
         dummyShootout = null
+        dummyCompShootout = null
         const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 })
         if (unlocked.length) masteryBanner = masteryToast(unlocked)
         store(save)
@@ -1298,9 +1321,10 @@ function climbBuild(id) {
     <button data-do="dummyrun">Run dummy · ${dummySec}s · Depth ${dummyDepth}</button>
     <button data-do="pinbaseline" ${dummyReport ? '' : 'disabled'}>Pin Baseline (A)</button>
     <button data-do="shootout">Compare Saved Loadouts</button>
+    <button data-do="compshootout">Compare Party Comps</button>
     ${dummyHtml(dummyReport)}
     ${dummyBaseline && dummyReport ? deltaStripHtml(dummyDelta(dummyBaseline, dummyReport)) : ''}
-    ${shootoutHtml(dummyShootout)}
+    ${dummyCompShootout ? compShootoutHtml(dummyCompShootout) : shootoutHtml(dummyShootout)}
     <p class="fine">${affixBadges(dummyEnemy(dummyDepth)) || 'No dummy affixes at this Depth.'}</p>
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>

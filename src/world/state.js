@@ -60,6 +60,7 @@ export const fresh = () => ({
   loadouts: emptyLoadouts(people),
   comps: [null, null, null],
   sovereignClear: false,
+  mythicPity: 0,
   bounties: emptyBounties(),
   requests: { done: {}, claimed: {}, thanks: '' },
   setTokens: 0,
@@ -529,6 +530,7 @@ export function restore(text, maps = null) {
   save.loadouts = validLoadouts(raw.loadouts, people)
   save.comps = validComps(raw.comps)
   save.sovereignClear = raw.sovereignClear === true
+  save.mythicPity = Number.isInteger(raw.mythicPity) ? Math.max(0, Math.min(4, raw.mythicPity)) : 0
   save.bounties = validBounties(raw.bounties)
   save.requests = validRequests(raw.requests)
   save.setTokens = Math.round(num(raw.setTokens, 0, 999) ?? 0)

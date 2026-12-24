@@ -189,6 +189,19 @@
   display: grid;
   justify-items: start;
 }
+.title .save-summary {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 10px 1.6em;
+  max-width: 28em;
+  color: #fff8ea;
+  text-shadow: 2px 2px 0 #1a132e;
+  font: 600 13px/1.35 system-ui, sans-serif;
+}
+.title .save-summary em {
+  color: #ffcf65;
+  font-style: normal;
+}
 #screen.title button {
   padding: 0.55em 0.5em;
   color: #fff8ea;

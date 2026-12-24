@@ -44,6 +44,46 @@ export function shootoutRows(save, { seconds, depth, run, applySlot }) {
   return rows.sort((a, b) => b.dps - a.dps || b.damage - a.damage || a.slot - b.slot)
 }
 
+export function compShootoutRows(save, { seconds, depth, run, applyComp }) {
+  const rows = []
+  for (let slot = 0; slot < 3; slot++) {
+    const pack = save.comps?.[slot]
+    if (!pack) continue
+    const next = structuredClone(save)
+    if (!applyComp(next, pack)) continue
+    const report = run(next, { seconds, depth })
+    rows.push({
+      slot: slot + 1,
+      name: pack.name,
+      party: (pack.party ?? []).join(', '),
+      dps: report.dps,
+      staggers: report.staggers,
+      fastest: report.fastest,
+      survival: report.taken ?? 0,
+      held: report.result !== 'defeat',
+      report,
+    })
+  }
+  return rows.sort(
+    (a, b) =>
+      b.dps - a.dps ||
+      b.staggers - a.staggers ||
+      (a.fastest ?? 999) - (b.fastest ?? 999) ||
+      a.survival - b.survival ||
+      a.slot - b.slot,
+  )
+}
+
+export function compShootoutHtml(rows) {
+  if (!rows?.length) return '<p class="fine">Save a party comp to run a shootout.</p>'
+  return `<table class="shootout"><thead><tr><th>Rank</th><th>Comp</th><th>Party</th><th>DPS</th><th>Staggers</th><th>Time-to-stagger</th><th>Survival</th></tr></thead><tbody>${rows
+    .map(
+      (row, i) =>
+        `<tr><td>${i + 1}</td><td>${row.name}</td><td>${row.party}</td><td>${row.dps}</td><td>${row.staggers}</td><td>${row.fastest == null ? '—' : row.fastest.toFixed(2) + 's'}</td><td>${row.held ? 'Held' : 'Fell'} · ${row.survival} taken</td></tr>`,
+    )
+    .join('')}</tbody></table>`
+}
+
 export function shootoutHtml(rows) {
   if (!rows?.length) return '<p class="fine">Save a loadout to run a shootout.</p>'
   return `<table class="shootout"><thead><tr><th>Rank</th><th>Slot</th><th>Build</th><th>DPS</th><th>Damage</th><th>Staggers</th></tr></thead><tbody>${rows

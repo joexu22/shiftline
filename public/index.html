@@ -1694,6 +1694,19 @@ main.danger-cast #cast.danger {
   display: grid;
   justify-items: start;
 }
+.title .save-summary {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 10px 1.6em;
+  max-width: 28em;
+  color: #fff8ea;
+  text-shadow: 2px 2px 0 #1a132e;
+  font: 600 13px/1.35 system-ui, sans-serif;
+}
+.title .save-summary em {
+  color: #ffcf65;
+  font-style: normal;
+}
 #screen.title button {
   padding: 0.55em 0.5em;
   color: #fff8ea;
@@ -8756,6 +8769,7 @@ main.retro #tip {
     loadouts: emptyLoadouts(order),
     comps: [null, null, null],
     sovereignClear: false,
+    mythicPity: 0,
     bounties: emptyBounties(),
     requests: { done: {}, claimed: {}, thanks: "" },
     setTokens: 0
@@ -8963,6 +8977,7 @@ main.retro #tip {
     if (Number.isInteger(s2) && Number.isInteger(n) && stops[s2]?.nodes[n]) save2.at = [s2, n];
     save2.done = raw.done === true;
     save2.sovereignClear = raw.sovereignClear === true;
+    save2.mythicPity = Number.isInteger(raw.mythicPity) ? Math.max(0, Math.min(4, raw.mythicPity)) : 0;
     if (raw.playtestAll === true) save2.playtestAll = true;
     if (Object.hasOwn(levels, raw.level)) save2.level = raw.level;
     if (Array.isArray(raw.party)) {
@@ -9317,6 +9332,7 @@ main.retro #tip {
     loadouts: emptyLoadouts(people),
     comps: [null, null, null],
     sovereignClear: false,
+    mythicPity: 0,
     bounties: emptyBounties(),
     requests: { done: {}, claimed: {}, thanks: "" },
     setTokens: 0,
@@ -9775,6 +9791,7 @@ main.retro #tip {
     save2.loadouts = validLoadouts(raw.loadouts, people);
     save2.comps = validComps(raw.comps);
     save2.sovereignClear = raw.sovereignClear === true;
+    save2.mythicPity = Number.isInteger(raw.mythicPity) ? Math.max(0, Math.min(4, raw.mythicPity)) : 0;
     save2.bounties = validBounties(raw.bounties);
     save2.requests = validRequests(raw.requests);
     save2.setTokens = Math.round(num2(raw.setTokens, 0, 999) ?? 0);
@@ -10759,9 +10776,63 @@ main.retro #tip {
     }
     return rows2.sort((a, b2) => b2.dps - a.dps || b2.damage - a.damage || a.slot - b2.slot);
   }
+  function compShootoutRows(save2, { seconds, depth, run: run2, applyComp: applyComp2 }) {
+    const rows2 = [];
+    for (let slot = 0; slot < 3; slot++) {
+      const pack2 = save2.comps?.[slot];
+      if (!pack2) continue;
+      const next = structuredClone(save2);
+      if (!applyComp2(next, pack2)) continue;
+      const report = run2(next, { seconds, depth });
+      rows2.push({
+        slot: slot + 1,
+        name: pack2.name,
+        party: (pack2.party ?? []).join(", "),
+        dps: report.dps,
+        staggers: report.staggers,
+        fastest: report.fastest,
+        survival: report.taken ?? 0,
+        held: report.result !== "defeat",
+        report
+      });
+    }
+    return rows2.sort(
+      (a, b2) => b2.dps - a.dps || b2.staggers - a.staggers || (a.fastest ?? 999) - (b2.fastest ?? 999) || a.survival - b2.survival || a.slot - b2.slot
+    );
+  }
+  function compShootoutHtml(rows2) {
+    if (!rows2?.length) return '<p class="fine">Save a party comp to run a shootout.</p>';
+    return `<table class="shootout"><thead><tr><th>Rank</th><th>Comp</th><th>Party</th><th>DPS</th><th>Staggers</th><th>Time-to-stagger</th><th>Survival</th></tr></thead><tbody>${rows2.map(
+      (row, i) => `<tr><td>${i + 1}</td><td>${row.name}</td><td>${row.party}</td><td>${row.dps}</td><td>${row.staggers}</td><td>${row.fastest == null ? "\u2014" : row.fastest.toFixed(2) + "s"}</td><td>${row.held ? "Held" : "Fell"} \xB7 ${row.survival} taken</td></tr>`
+    ).join("")}</tbody></table>`;
+  }
   function shootoutHtml(rows2) {
     if (!rows2?.length) return '<p class="fine">Save a loadout to run a shootout.</p>';
     return `<table class="shootout"><thead><tr><th>Rank</th><th>Slot</th><th>Build</th><th>DPS</th><th>Damage</th><th>Staggers</th></tr></thead><tbody>${rows2.map((row, i) => `<tr><td>${i + 1}</td><td>${row.slot}</td><td>${row.name}</td><td>${row.dps}</td><td>${row.damage}</td><td>${row.staggers}</td></tr>`).join("")}</tbody></table>`;
+  }
+
+  // src/summary.js
+  function saveSummary(save2, nameOf2 = (id) => id) {
+    if (!save2) return null;
+    const party3 = (save2.climbParty ?? save2.party ?? []).map((id) => nameOf2(id)).filter(Boolean);
+    const depth = Math.max(save2.mastery?.depth ?? 0, save2.depth ?? 0);
+    const stars = Object.values(save2.ascend ?? {}).reduce((n, value) => n + (Number(value) || 0), 0);
+    const owned = new Set((save2.loot ?? []).map((item) => item.unique).filter(Boolean));
+    const total2 = Object.keys(UNIQUES).length;
+    return {
+      party: party3,
+      depth,
+      stars,
+      mythics: owned.size,
+      mythicTotal: total2,
+      sovereign: !!(save2.sovereignClear || save2.mastery?.sovereign)
+    };
+  }
+  function saveSummaryHtml(save2, nameOf2) {
+    const summary = saveSummary(save2, nameOf2);
+    if (!summary) return "";
+    const names3 = summary.party.join(", ") || "No party";
+    return `<div class="save-summary"><b>Continue</b><span>${names3}</span><span>Depth ${summary.depth} \xB7 Ascension \u2605${summary.stars} \xB7 Mythics ${summary.mythics}/${summary.mythicTotal}</span>${summary.sovereign ? "<em>Sovereign Cleared</em>" : ""}</div>`;
   }
 
   // src/session.js
@@ -10869,11 +10940,46 @@ main.retro #tip {
       addRune(save2, rune);
       return { ok: true, text: `Bought ${item.name}. ${runeName(rune)}.` };
     }
+    const pity = Math.max(0, Math.min(4, save2.mythicPity | 0));
+    const forceMythic = pity >= 4;
     const seq = save2.lootSeq ?? 1;
     save2.lootSeq = seq + 1;
-    const rolled = rollItem({ seed, id: `loot-${seq}`, slot: item.slot, ilvl: 4 + terrace, depth });
+    const rolled = rollItem({ seed, id: `loot-${seq}`, slot: item.slot, ilvl: 4 + terrace, depth, rarity: forceMythic ? "mythic" : void 0 });
     save2.loot = [...save2.loot ?? [], rolled];
-    return { ok: true, item: rolled, text: `${rolled.name} \xB7 ${rolled.rarity} \xB7 ${describeItem(rolled)}` };
+    save2.mythicPity = rolled.rarity === "mythic" ? 0 : pity + 1;
+    const pityNote = forceMythic ? " Pity guarantee." : ` Pity ${save2.mythicPity}/5.`;
+    return { ok: true, item: rolled, text: `${rolled.name} \xB7 ${rolled.rarity} \xB7 ${describeItem(rolled)}${pityNote}` };
+  }
+  var MYTHIC_CRAFT = { shards: 16, tokens: 1 };
+  function undiscoveredUnique(save2) {
+    const owned = new Set((save2.loot ?? []).map((item) => item.unique).filter(Boolean));
+    return Object.keys(UNIQUES).find((key2) => !owned.has(key2)) ?? null;
+  }
+  function craftUndiscoveredMythic(save2, { seed = 1 } = {}) {
+    if ((save2.loot?.length ?? 0) >= BAG) return { ok: false, reason: "The bag is full." };
+    if ((save2.shards ?? 0) < MYTHIC_CRAFT.shards || (save2.setTokens ?? 0) < MYTHIC_CRAFT.tokens) {
+      return { ok: false, reason: "Need 16 shards and 1 set token." };
+    }
+    const unique = undiscoveredUnique(save2);
+    save2.shards -= MYTHIC_CRAFT.shards;
+    save2.setTokens -= MYTHIC_CRAFT.tokens;
+    const seq = save2.lootSeq ?? 1;
+    save2.lootSeq = seq + 1;
+    const rolled = rollItem({
+      seed,
+      id: `loot-${seq}`,
+      slot: "weapon",
+      rarity: "mythic",
+      ilvl: 8,
+      unique: unique ?? void 0
+    });
+    save2.loot = [...save2.loot ?? [], rolled];
+    const label = unique ? "Undiscovered Mythic" : "Mythic, Codex already complete";
+    return { ok: true, item: rolled, text: `${label}: ${rolled.name} \xB7 ${describeItem(rolled)}` };
+  }
+  function pityLine(save2) {
+    const pity = Math.max(0, Math.min(4, save2.mythicPity | 0));
+    return `Mythic pity ${pity}/5. The fifth Mystery Relic roll is a Mythic.`;
   }
 
   // src/codes.js
@@ -16162,6 +16268,7 @@ main.retro #tip {
       loadouts: climb.loadouts ?? rpg2.loadouts,
       comps: climb.comps ?? rpg2.comps,
       sovereignClear: !!(climb.sovereignClear || rpg2.sovereignClear),
+      mythicPity: climb.mythicPity ?? rpg2.mythicPity ?? 0,
       bounties: climb.bounties ?? rpg2.bounties,
       requests: climb.requests ?? rpg2.requests,
       setTokens: climb.setTokens ?? rpg2.setTokens,
@@ -16306,6 +16413,7 @@ main.retro #tip {
       <p class="fine">${(report.affixes ?? []).map((a) => a.name).join(" \xB7 ") || "No enemy affixes"}</p></div>` : '<p class="fine">Run the dummy to score this party\u2019s current build.</p>';
   var dummyBaseline = null;
   var dummyShootout = null;
+  var dummyCompShootout = null;
   var buildDraft = "";
   var buildNote = "";
   var loadoutHtml = (save2, who) => `<h3>Loadouts</h3><p class="fine">Save specs, rolled gear, and the socketed keystone. Load swaps this character in one click.</p>` + Array.from({ length: LOADOUT_SLOTS }, (_, i) => {
@@ -16475,7 +16583,9 @@ main.retro #tip {
         };
         return `<p class="lead">${save2.coins} coins \xB7 ${save2.shards ?? 0} shards \xB7 ${save2.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
         <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
+        <p class="fine">${pityLine(save2)}</p>
         <div class="who">${ware("pouch")}${ware("token")}${ware("runepouch")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
+        <button data-do="craftmythic" data-k="craft-mythic" ${(save2.shards ?? 0) < 16 || (save2.setTokens ?? 0) < 1 ? "disabled" : ""}>Forge Undiscovered Mythic \xB7 16 shards + 1 set token</button>
         ${relicNote2 ? `<p class="fine">${relicNote2}</p>` : ""}`;
       },
       guide() {
@@ -16542,10 +16652,11 @@ main.retro #tip {
         <button data-do="dummyrun" data-k="dummy-run" class="row"><b>Run dummy</b><span>${dummySec2}s at Depth ${dummyDepth2}</span></button>
         <button data-do="pinbaseline" data-k="pin-baseline" ${dummyReport2 ? "" : "disabled"}>Pin Baseline (A)</button>
         <button data-do="shootout" data-k="shootout">Compare Saved Loadouts</button>
+        <button data-do="compshootout" data-k="compshootout">Compare Party Comps</button>
         <p class="fine affixes">${affixBadges(dummyEnemy(dummyDepth2)) || "No dummy affixes at this Depth."}</p>
         ${dummyHtml(dummyReport2)}
         ${dummyBaseline && dummyReport2 ? deltaStripHtml(dummyDelta(dummyBaseline, dummyReport2)) : ""}
-        ${shootoutHtml(dummyShootout)}
+        ${dummyCompShootout ? compShootoutHtml(dummyCompShootout) : shootoutHtml(dummyShootout)}
         <h3>Depth</h3>
         <p class="lead">Repeatable fights. Higher Depth raises enemy HP, power, wards and armor, and improves loot. Depth 2+ adds enemy affixes. Depth 6\u201310 opens after an Ascension.</p>
         <div class="who">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" data-k="depth-${d}" aria-pressed="${(save2.depth ?? 0) === d}" ${d > depthCap2(save2) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
@@ -16757,6 +16868,12 @@ main.retro #tip {
           ctx2.changed();
           return "effect";
         },
+        craftmythic: () => {
+          const made = craftUndiscoveredMythic(save2, { seed: (save2.lootSeq ?? 1) * 23 + (save2.shards ?? 0) });
+          relicNote2 = made.ok ? made.text + (made.item ? itemMarks(made.item).html : "") : made.reason;
+          ctx2.changed();
+          return made.ok ? "coin" : false;
+        },
         buyrelic: (b2) => {
           const bought = buyShop(save2, b2.dataset.ware, {
             depth: save2.depth ?? 0,
@@ -16901,6 +17018,7 @@ main.retro #tip {
           if (dummyReport2) dummyBaseline = dummyReport2;
         },
         shootout: () => {
+          dummyCompShootout = null;
           dummyShootout = shootoutRows(save2, {
             seconds: dummySec2,
             depth: dummyDepth2,
@@ -16909,6 +17027,15 @@ main.retro #tip {
               loadLoadout2(next, who2, slot2);
               return next;
             }
+          });
+        },
+        compshootout: () => {
+          dummyShootout = null;
+          dummyCompShootout = compShootoutRows(save2, {
+            seconds: dummySec2,
+            depth: dummyDepth2,
+            run: (next, opts) => dummyFromWorld(next, { ...opts, useSurge: dummySurge2 }),
+            applyComp: (next, pack2) => applyComp(next, pack2, { known: save2.met ?? save2.party, levelOf: (id) => levelIn(save2, id), people: save2.met ?? save2.party })
           });
         },
         resetsession: () => resetSession(),
@@ -18154,6 +18281,7 @@ main.retro #tip {
   var esc3 = (s2) => String(s2).replace(/[&<>"]/g, (c3) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c3]);
   var dummyBaseline2 = null;
   var dummyShootout2 = null;
+  var dummyCompShootout2 = null;
   var dummyHtml2 = (report) => report ? `<div class="dummy-report"><p><b>${report.damage}</b> damage \xB7 <b>${report.dps}</b> DPS \xB7 ${report.seconds}s \xB7 Depth ${report.depth}</p>
       <p>Staggers ${report.staggers}${report.fastest != null ? " \xB7 fastest " + report.fastest.toFixed(2) + "s" : ""} \xB7 Heal ${report.heal} \xB7 Taken ${report.taken} \xB7 Mitigated ${report.mitigated} \xB7 Blocks ${report.blocks}</p>
       <p class="fine">${report.party.map((p) => `${p.name} ${p.damage}`).join(" \xB7 ")}</p>
@@ -18241,7 +18369,7 @@ main.retro #tip {
     <div class="scan"></div>
     <div class="logo"><h1>SHIFT<span>LINE</span></h1><p>The Climb Out</p></div>
     ${started ? `<div class="menu">
-      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === "climb" ? "The climb" : maps[walked.map]?.name ?? "Journey"}</small></button>` : ""}
+      ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === "climb" ? "The climb" : maps[walked.map]?.name ?? "Journey"}</small></button>${saveSummaryHtml(walked, (id) => cast[id]?.name ?? id)}` : ""}
       <button data-do="arrive" ${walked ? "" : "data-first"}>New journey</button>
       <button data-do="arena">Quick climb${save ? `<small>${place}</small>` : "<small>Sandbox</small>"}</button>
       <button data-do="playtest">Playtest</button>
@@ -18804,10 +18932,19 @@ main.retro #tip {
     <div class="sheet bounty-sheet"><h2>Relic shop</h2>
     <p>${save.coins ?? 0} coins \xB7 ${save.shards ?? 0} shards \xB7 ${save.setTokens ?? 0} set tokens. Depth ${depth}, terrace ${terrace}.</p>
     <p class="fine">Mystery relic odds: ${oddsTip(depth)}</p>
+    <p class="fine">${pityLine(save)}</p>
     <div class="choices">${ware("pouch")}${ware("token")}${ware("runepouch")}${ware("weapon")}${ware("armor")}${ware("relic")}</div>
+    <button data-do="craftmythic" ${(save.shards ?? 0) < 16 || (save.setTokens ?? 0) < 1 ? "disabled" : ""}>Forge Undiscovered Mythic \xB7 16 shards + 1 set token</button>
     ${relicNote ? `<p class="fine">${relicNote}</p>` : ""}</div>`,
       {
         back,
+        craftmythic: () => {
+          const next = structuredClone(save);
+          const made = craftUndiscoveredMythic(next, { seed: (save.lootSeq ?? 1) * 23 + (save.shards ?? 0) });
+          relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : "") : made.reason;
+          if (made.ok) store(next);
+          relics(back);
+        },
         buyrelic: (el) => {
           const next = structuredClone(save);
           const bought = buyShop(next, el.dataset.ware, { depth, terrace, seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0) });
@@ -19098,11 +19235,22 @@ main.retro #tip {
           party2(back, id);
         },
         shootout: () => {
+          dummyCompShootout2 = null;
           dummyShootout2 = shootoutRows(save, {
             seconds: dummySec,
             depth: dummyDepth,
             run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge }),
             applySlot: (next, who, slot) => loadLoadout(next, who, slot)
+          });
+          party2(back, id);
+        },
+        compshootout: () => {
+          dummyShootout2 = null;
+          dummyCompShootout2 = compShootoutRows(save, {
+            seconds: dummySec,
+            depth: dummyDepth,
+            run: (next, opts) => dummyFromClimb(next, { ...opts, useSurge: dummySurge }),
+            applyComp: (next, pack2) => applyComp(next, pack2, { known: met(next), levelOf: (who) => fighter(next, who).level, people: order })
           });
           party2(back, id);
         },
@@ -19113,6 +19261,7 @@ main.retro #tip {
         dummyrun: () => {
           dummyReport = dummyFromClimb(save, { seconds: dummySec, depth: dummyDepth, useSurge: dummySurge });
           dummyShootout2 = null;
+          dummyCompShootout2 = null;
           const unlocked = noteMastery(save, { dummyDps: dummyReport.dps ?? 0 });
           if (unlocked.length) masteryBanner2 = masteryToast(unlocked);
           store(save);
@@ -19277,9 +19426,10 @@ main.retro #tip {
     <button data-do="dummyrun">Run dummy \xB7 ${dummySec}s \xB7 Depth ${dummyDepth}</button>
     <button data-do="pinbaseline" ${dummyReport ? "" : "disabled"}>Pin Baseline (A)</button>
     <button data-do="shootout">Compare Saved Loadouts</button>
+    <button data-do="compshootout">Compare Party Comps</button>
     ${dummyHtml2(dummyReport)}
     ${dummyBaseline2 && dummyReport ? deltaStripHtml(dummyDelta(dummyBaseline2, dummyReport)) : ""}
-    ${shootoutHtml(dummyShootout2)}
+    ${dummyCompShootout2 ? compShootoutHtml(dummyCompShootout2) : shootoutHtml(dummyShootout2)}
     <p class="fine">${affixBadges(dummyEnemy(dummyDepth)) || "No dummy affixes at this Depth."}</p>
     <h3>Depth</h3>
     <div class="choices">${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>

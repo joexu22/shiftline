@@ -1,5 +1,5 @@
 // Relic shop coin sink. Rolls use the same loot tables as fight drops.
-import { BAG, describeItem, rarityOdds, rollItem } from './loot.js'
+import { BAG, UNIQUES, describeItem, rarityOdds, rollItem } from './loot.js'
 import { addRune, rollRune, runeName } from './runes.js'
 
 export const SHOP = {
@@ -45,9 +45,48 @@ export function buyShop(save, key, { depth = save.depth ?? 0, terrace = 0, seed 
     addRune(save, rune)
     return { ok: true, text: `Bought ${item.name}. ${runeName(rune)}.` }
   }
+  const pity = Math.max(0, Math.min(4, save.mythicPity | 0))
+  const forceMythic = pity >= 4
   const seq = save.lootSeq ?? 1
   save.lootSeq = seq + 1
-  const rolled = rollItem({ seed, id: `loot-${seq}`, slot: item.slot, ilvl: 4 + terrace, depth })
+  const rolled = rollItem({ seed, id: `loot-${seq}`, slot: item.slot, ilvl: 4 + terrace, depth, rarity: forceMythic ? 'mythic' : undefined })
   save.loot = [...(save.loot ?? []), rolled]
-  return { ok: true, item: rolled, text: `${rolled.name} · ${rolled.rarity} · ${describeItem(rolled)}` }
+  save.mythicPity = rolled.rarity === 'mythic' ? 0 : pity + 1
+  const pityNote = forceMythic ? ' Pity guarantee.' : ` Pity ${save.mythicPity}/5.`
+  return { ok: true, item: rolled, text: `${rolled.name} · ${rolled.rarity} · ${describeItem(rolled)}${pityNote}` }
+}
+
+export const MYTHIC_CRAFT = { shards: 16, tokens: 1 }
+
+export function undiscoveredUnique(save) {
+  const owned = new Set((save.loot ?? []).map((item) => item.unique).filter(Boolean))
+  return Object.keys(UNIQUES).find((key) => !owned.has(key)) ?? null
+}
+
+export function craftUndiscoveredMythic(save, { seed = 1 } = {}) {
+  if ((save.loot?.length ?? 0) >= BAG) return { ok: false, reason: 'The bag is full.' }
+  if ((save.shards ?? 0) < MYTHIC_CRAFT.shards || (save.setTokens ?? 0) < MYTHIC_CRAFT.tokens) {
+    return { ok: false, reason: 'Need 16 shards and 1 set token.' }
+  }
+  const unique = undiscoveredUnique(save)
+  save.shards -= MYTHIC_CRAFT.shards
+  save.setTokens -= MYTHIC_CRAFT.tokens
+  const seq = save.lootSeq ?? 1
+  save.lootSeq = seq + 1
+  const rolled = rollItem({
+    seed,
+    id: `loot-${seq}`,
+    slot: 'weapon',
+    rarity: 'mythic',
+    ilvl: 8,
+    unique: unique ?? undefined,
+  })
+  save.loot = [...(save.loot ?? []), rolled]
+  const label = unique ? 'Undiscovered Mythic' : 'Mythic, Codex already complete'
+  return { ok: true, item: rolled, text: `${label}: ${rolled.name} · ${describeItem(rolled)}` }
+}
+
+export function pityLine(save) {
+  const pity = Math.max(0, Math.min(4, save.mythicPity | 0))
+  return `Mythic pity ${pity}/5. The fifth Mystery Relic roll is a Mythic.`
 }

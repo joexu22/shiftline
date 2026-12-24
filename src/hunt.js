@@ -58,6 +58,20 @@ export function pinHuntButton(save, kind, id) {
   return `<button data-do="pinhunt" data-kind="${kind}" data-id="${id}" aria-pressed="${!!on}">${on ? 'Pinned' : 'Pin Hunt'}</button>`
 }
 
+export function huntMatch(save, item) {
+  const pin = validPinnedHunt(save?.pinnedHunt)
+  if (!pin || !item) return false
+  if (pin.kind === 'mythic') return item.unique === pin.id
+  return item.set === pin.id
+}
+
+export function lockHuntDrop(save, item) {
+  if (!huntMatch(save, item)) return { save, item, found: false }
+  const loot = (save.loot ?? []).map((piece) => (piece.id === item.id ? { ...piece, locked: true } : piece))
+  const locked = loot.find((piece) => piece.id === item.id) ?? { ...item, locked: true }
+  return { save: { ...save, loot }, item: locked, found: true }
+}
+
 export function huntingPillHtml(save) {
   const target = huntTarget(save?.pinnedHunt)
   if (!target) return ''

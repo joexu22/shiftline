@@ -3,6 +3,7 @@ import { compareLoot, deltaHtml } from './build.js'
 import { RARITY, rollGrade } from './loot.js'
 import { socketCount } from './runes.js'
 import { itemMarks } from './identity.js'
+import { huntMatch } from './hunt.js'
 
 export function bestGrade(item) {
   const grades = (item?.affixes ?? []).map((affix) => rollGrade(affix, item).grade)
@@ -35,7 +36,8 @@ export function lootCardHtml(save, item, fighterOf, nameOf = (id) => id) {
     : pick
       ? `<span class="loot-compare">${nameOf(pick.id)} ${deltaHtml(pick.delta) || 'no sheet change'}${pick.upgrade ? '' : ' · no upgrade'}</span>`
       : ''
-  return `<div class="loot-card ${itemMarks(item).className}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.name}</b>
+  const hunt = huntMatch(save, item) ? '<span class="hunt-found">HUNT TARGET FOUND</span>' : ''
+  return `<div class="loot-card ${itemMarks(item).className}">${hunt}${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.name}</b>
     <span>${RARITY[item.rarity].name} · grade ${bestGrade(item)} · ${sockets} socket${sockets === 1 ? '' : 's'}</span>
     ${badge}
     <button data-do="victoryequip" data-item="${item.id}" data-who="${pick?.id ?? ''}" ${worn || !pick?.upgrade ? 'disabled' : ''}>Equip</button>

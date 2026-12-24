@@ -1,17 +1,17 @@
 # Shiftline: pick up here
 
-Written 2026-12-24. Story work is paused. The systems sprint through Milestone 39 is in `design/BUILD-SYSTEMS.md`.
+Written 2026-12-24. Story work is paused. The systems sprint through Milestone 40 is in `design/BUILD-SYSTEMS.md`.
 
 ## Morning briefing
 
 The climb and New journey share one RPG save. Depth 0 with empty gear and empty specs still matches the original fights. `src/combat.js` stays deterministic. Playtest writes only `shiftline-playtest-*` keys.
 
-Milestones 1–39, in short:
+Milestones 1–40, in short:
 
 1–10 specs, loot, unified save, deltas, showcases, Forge grades, decks, Codex, Gauntlet, dummy compare
 11–20 Mastery, Runes, dummy A/B, item power, batch Forge, bench XP, pause, trials, roster, Surge
 21–30 stash filters, comps, Sovereign, shootouts, pity, rematch, slots, forecasts, Phase 2, grades, jump, presets, build URLs
-31–39 contribution bars, keybind footer, Next Mastery, victory spacing, Phase 2 tick, power pills, profile drawer, stagger burst, Upgrades Only, climb bests, Personal Bests, Salvage Downgrades, dummy profiles, trial seeds, hotkey guards, slot Rename/Clone/Delete, danger-cast counter pill, battle-engine barrel, paradigm role pills, Saltfoot campaign pill, Victory level-up strip, Auto-Socket Best, Bestiary hunter log, deck role coverage, Pinned Hunt, tactical pause banner
+31–40 contribution bars, keybind footer, Next Mastery, victory spacing, Phase 2 tick, power pills, profile drawer, stagger burst, Upgrades Only, climb bests, Personal Bests, Salvage Downgrades, dummy profiles, trial seeds, hotkey guards, slot Rename/Clone/Delete, danger-cast counter pill, battle-engine barrel, paradigm role pills, Saltfoot campaign pill, Victory level-up strip, Auto-Socket Best, Bestiary hunter log, deck role coverage, Pinned Hunt, tactical pause banner, roster attention strip, hunt-target auto-lock
 
 How to jump:
 
@@ -28,6 +28,8 @@ How to jump:
 - Paradigm Deck: coverage pills and missing SEN/MED warnings
 - Codex: Pin Hunt a Mythic or Set. Climb map Hunting pill can Jump or Clear
 - Combat: Space pause shows the PAUSED action banner
+- Party Matrix: seven-character attention strip with Spec, Socket, and Ascend flags
+- Hunt: a matching Victory or Relic drop is auto-locked and marked HUNT TARGET FOUND
 
 `npm test` and `npm run build`. Local preview is `npm run preview`.
 

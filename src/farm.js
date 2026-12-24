@@ -59,7 +59,7 @@ export function hasSGrade(item) {
 export function canAutoSalvage(item, filter) {
   const mode = validSalvageFilter(filter)
   if (mode === 'off' || !item) return false
-  if (item.rarity === 'mythic' || item.unique || item.set) return false
+  if (item.locked || item.rarity === 'mythic' || item.unique || item.set) return false
   if (hasSGrade(item)) return false
   const rank = FILTER_RANK[item.rarity] ?? 99
   return rank <= FILTER_RANK[mode]

@@ -6,6 +6,7 @@ import { SETS, wornSetPieces } from './sets.js'
 import { TREES } from './specs.js'
 import { deckStartOf } from './paradigm.js'
 import { synergyChipsHtml } from './synergy.js'
+import { rosterAttentionHtml } from './attention.js'
 
 const ROLE_LIST = ['COM', 'RAV', 'SEN', 'MED', 'SYN', 'SAB']
 
@@ -65,7 +66,8 @@ export function partyMatrix(save, ids, fighterOf, deck) {
   return { rows, coverage, alerts, start, startName: deck[start]?.name ?? deck[0]?.name ?? '' }
 }
 
-export function matrixHtml(matrix, save = null) {
+export function matrixHtml(matrix, save = null, fighterOf = null) {
+  const strip = save && fighterOf ? rosterAttentionHtml(save, fighterOf) : ''
   const head = `<div class="matrix-row head"><span>Fighter</span><span>Lv</span><span>HP</span><span>ATK</span><span>MAG</span><span>DEF</span><span>SPD</span><span>Crit</span><span>Lean</span></div>`
   const rows = matrix.rows
     .map(
@@ -77,7 +79,7 @@ export function matrixHtml(matrix, save = null) {
   const cover = Object.entries(matrix.coverage)
     .map(([role, n]) => `${role} ${n}`)
     .join(' · ')
-  return `<div class="matrix">${head}${rows}</div>
+  return `${strip}<div class="matrix">${head}${rows}</div>
     <p class="fine">Role coverage across the deck: ${cover}. Opens on ${matrix.startName}.</p>
     ${matrix.alerts.map((alert) => `<p class="fine alert">${alert}</p>`).join('') || '<p class="fine">No synergy alerts.</p>'}`
 }

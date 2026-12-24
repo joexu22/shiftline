@@ -21,6 +21,7 @@ import { breakdownHtml, recordRun, summarizeFight } from '../analytics.js'
 import { noteMastery, masteryToast } from '../mastery.js'
 import { levelUpStripHtml } from '../levelup.js'
 import { noteBossClear } from '../records.js'
+import { lockHuntDrop } from '../hunt.js'
 import { tacticalGrade } from '../grade.js'
 import { noteSession } from '../session.js'
 import { lootCardHtml } from '../quickloot.js'
@@ -474,6 +475,11 @@ export function journey(host) {
               save.bossClears = noted.bossClears
             }
             const won = S.spoils(save, kind, s.team)
+            if (won.loot) {
+              const locked = lockHuntDrop(save, won.loot)
+              save.loot = locked.save.loot
+              won.loot = locked.item
+            }
             const filtered = applyAutoSalvage(save, won.loot, settings.autoSalvage)
             won.loot = filtered.kept
             won.salvaged = filtered.summary

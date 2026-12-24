@@ -2887,6 +2887,11 @@ textarea[data-save-json] {
 .jump-list button.on {
   outline: 2px solid #c45c26;
 }
+.roster-attention { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.roster-attention button { display: grid; gap: 2px; min-width: 7.5em; padding: 4px 6px; text-align: left; }
+.roster-attention button.active { outline: 1px solid #ffcf65; }
+.roster-attention i { font-style: normal; font-size: 10px; color: #8a341c; }
+.hunt-found { display: inline-block; margin-right: 6px; padding: 2px 6px; background: #ffcf65; color: #281c3f; font-weight: 800; }
 .matrix {
   display: grid;
   gap: 6px;
@@ -4614,6 +4619,8 @@ main.retro #cast.danger {
 #screen.world .plan select {
   padding-left: calc(var(--u) * 2);
 }
+#screen.world .roster-attention { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+#screen.world .roster-attention button { width: auto; }
 #screen.world .matrix-row,
 #screen.world .matrix-row.head {
   display: grid;
@@ -8417,7 +8424,7 @@ main.retro #tip {
   function canAutoSalvage(item, filter) {
     const mode2 = validSalvageFilter(filter);
     if (mode2 === "off" || !item) return false;
-    if (item.rarity === "mythic" || item.unique || item.set) return false;
+    if (item.locked || item.rarity === "mythic" || item.unique || item.set) return false;
     if (hasSGrade(item)) return false;
     const rank = FILTER_RANK[item.rarity] ?? 99;
     return rank <= FILTER_RANK[mode2];
@@ -11068,6 +11075,44 @@ main.retro #tip {
     return `<div class="synergy-chips" aria-label="Active synergies">${chips.map((chip) => `<span class="synergy-chip ${chip.kind}">${chip.label}</span>`).join("")}</div>`;
   }
 
+  // src/attention.js
+  function emptySockets2(save2, id) {
+    return Object.values(save2.wornLoot?.[id] ?? {}).some((itemId) => {
+      const item = (save2.loot ?? []).find((piece) => piece.id === itemId);
+      if (!item || !socketCount(item)) return false;
+      const runes = item.runes ?? [];
+      return Array.from({ length: socketCount(item) }, (_, slot) => runes[slot]).some((rune) => !rune);
+    });
+  }
+  function rosterAttention(save2, fighterOf) {
+    const loose = Object.values(save2?.runes ?? {}).some((n) => n > 0);
+    return order.map((id) => {
+      const fighter3 = fighterOf?.(save2, id) ?? { level: 1, attack: 1 };
+      const flags2 = [];
+      if (openSpecs(save2, id) > 0) flags2.push("Spec");
+      if (loose && emptySockets2(save2, id)) flags2.push("Socket");
+      if (canAscend(save2, id)) flags2.push("Ascend");
+      const badges2 = badgesFor(save2, id, cast);
+      return {
+        id,
+        name: cast[id]?.name ?? id,
+        level: fighter3.level ?? 1,
+        ascend: save2.ascend?.[id] ?? 0,
+        align: badges2.align,
+        power: Math.round((fighter3.attack ?? 1) * 100),
+        active: (save2.party ?? []).includes(id),
+        flags: flags2
+      };
+    });
+  }
+  function rosterAttentionHtml(save2, fighterOf) {
+    const rows2 = rosterAttention(save2, fighterOf);
+    return `<div class="roster-attention" aria-label="Roster attention">${rows2.map((row) => {
+      const flags2 = row.flags.map((flag) => `<i>${flag}</i>`).join("");
+      return `<button type="button" data-do="who" data-id="${row.id}" class="${row.active ? "active" : "bench"}"><b>${row.name}</b><span>Lv ${row.level}${row.ascend ? " \u2605" + row.ascend : ""} \xB7 ${row.align} \xB7 ${row.power}</span>${flags2}</button>`;
+    }).join("")}</div>`;
+  }
+
   // src/matrix.js
   var ROLE_LIST = ["COM", "RAV", "SEN", "MED", "SYN", "SAB"];
   function partyMatrix(save2, ids, fighterOf, deck2) {
@@ -11122,7 +11167,8 @@ main.retro #tip {
     const start = deckStartOf(save2, ids);
     return { rows: rows2, coverage, alerts, start, startName: deck2[start]?.name ?? deck2[0]?.name ?? "" };
   }
-  function matrixHtml(matrix, save2 = null) {
+  function matrixHtml(matrix, save2 = null, fighterOf = null) {
+    const strip = save2 && fighterOf ? rosterAttentionHtml(save2, fighterOf) : "";
     const head = `<div class="matrix-row head"><span>Fighter</span><span>Lv</span><span>HP</span><span>ATK</span><span>MAG</span><span>DEF</span><span>SPD</span><span>Crit</span><span>Lean</span></div>`;
     const rows2 = matrix.rows.map(
       (row) => `<div class="matrix-row"><b>${row.name}</b>${fighterBadges({ home: cast[row.id]?.home, second: cast[row.id]?.second, third: cast[row.id]?.third, virtue: row.virtue, sin: row.sin, ascend: row.ascend }).html}<span>${row.level}${row.ascend ? " \xB7 A" + row.ascend : ""}</span><span>${row.hp}</span><span>${row.atk.toFixed(2)}</span><span>${row.mag.toFixed(2)}</span><span>${row.def.toFixed(2)}</span><span>${row.spd.toFixed(2)}</span><span>${row.crit}%</span><span>${row.lean === "Virtue" ? "V" : row.lean === "Sin" ? "S" : "Even"} ${row.virtue}/${row.sin}</span>
@@ -11130,7 +11176,7 @@ main.retro #tip {
       ${save2 ? synergyChipsHtml(save2, row.id) : ""}</div>`
     ).join("");
     const cover = Object.entries(matrix.coverage).map(([role3, n]) => `${role3} ${n}`).join(" \xB7 ");
-    return `<div class="matrix">${head}${rows2}</div>
+    return `${strip}<div class="matrix">${head}${rows2}</div>
     <p class="fine">Role coverage across the deck: ${cover}. Opens on ${matrix.startName}.</p>
     ${matrix.alerts.map((alert) => `<p class="fine alert">${alert}</p>`).join("") || '<p class="fine">No synergy alerts.</p>'}`;
   }
@@ -11349,6 +11395,18 @@ main.retro #tip {
     const pin = validPinnedHunt(save2?.pinnedHunt);
     const on = pin && pin.kind === kind && pin.id === id;
     return `<button data-do="pinhunt" data-kind="${kind}" data-id="${id}" aria-pressed="${!!on}">${on ? "Pinned" : "Pin Hunt"}</button>`;
+  }
+  function huntMatch(save2, item) {
+    const pin = validPinnedHunt(save2?.pinnedHunt);
+    if (!pin || !item) return false;
+    if (pin.kind === "mythic") return item.unique === pin.id;
+    return item.set === pin.id;
+  }
+  function lockHuntDrop(save2, item) {
+    if (!huntMatch(save2, item)) return { save: save2, item, found: false };
+    const loot = (save2.loot ?? []).map((piece) => piece.id === item.id ? { ...piece, locked: true } : piece);
+    const locked = loot.find((piece) => piece.id === item.id) ?? { ...item, locked: true };
+    return { save: { ...save2, loot }, item: locked, found: true };
   }
   function huntingPillHtml(save2) {
     const target = huntTarget(save2?.pinnedHunt);
@@ -12038,7 +12096,8 @@ main.retro #tip {
     const sockets = socketCount(item);
     const pick2 = fighterOf ? bestWearer(save2, item, fighterOf) : null;
     const badge = worn ? '<span class="loot-compare">Equipped</span>' : pick2 ? `<span class="loot-compare">${nameOf2(pick2.id)} ${deltaHtml(pick2.delta) || "no sheet change"}${pick2.upgrade ? "" : " \xB7 no upgrade"}</span>` : "";
-    return `<div class="loot-card ${itemMarks(item).className}">${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.name}</b>
+    const hunt = huntMatch(save2, item) ? '<span class="hunt-found">HUNT TARGET FOUND</span>' : "";
+    return `<div class="loot-card ${itemMarks(item).className}">${hunt}${itemMarks(item).html}<b style="color:${RARITY[item.rarity].color}">${item.name}</b>
     <span>${RARITY[item.rarity].name} \xB7 grade ${bestGrade(item)} \xB7 ${sockets} socket${sockets === 1 ? "" : "s"}</span>
     ${badge}
     <button data-do="victoryequip" data-item="${item.id}" data-who="${pick2?.id ?? ""}" ${worn || !pick2?.upgrade ? "disabled" : ""}>Equip</button>
@@ -18080,7 +18139,7 @@ main.retro #tip {
         ${runsHtml(save2.runs)}
         ${compsHtml(save2)}
         <h3>Party matrix</h3>
-        ${matrixHtml(partyMatrix(save2, save2.party, fighter2, deckOf(save2)), save2)}
+        ${matrixHtml(partyMatrix(save2, save2.party, fighter2, deckOf(save2)), save2, fighter2)}
         <h3>Target Dummy</h3>
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec2 === n}">${n}s</button>`).join("")}</div>
@@ -18341,7 +18400,12 @@ main.retro #tip {
         },
         craftmythic: () => {
           const made = craftUndiscoveredMythic(save2, { seed: (save2.lootSeq ?? 1) * 23 + (save2.shards ?? 0) });
-          relicNote2 = made.ok ? made.text + (made.item ? itemMarks(made.item).html : "") : made.reason;
+          if (made.ok && made.item) {
+            const locked = lockHuntDrop(save2, made.item);
+            save2.loot = locked.save.loot;
+            made.item = locked.item;
+          }
+          relicNote2 = made.ok ? made.text + (made.item ? itemMarks(made.item).html : "") + (made.item && huntMatch(save2, made.item) ? " \xB7 HUNT TARGET FOUND" : "") : made.reason;
           ctx2.changed();
           return made.ok ? "coin" : false;
         },
@@ -18351,7 +18415,12 @@ main.retro #tip {
             terrace: save2.climbAt?.[0] ?? 1,
             seed: (save2.lootSeq ?? 1) * 19 + (save2.coins ?? 0)
           });
-          relicNote2 = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") : bought.reason;
+          if (bought.ok && bought.item) {
+            const locked = lockHuntDrop(save2, bought.item);
+            save2.loot = locked.save.loot;
+            bought.item = locked.item;
+          }
+          relicNote2 = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") + (bought.item && huntMatch(save2, bought.item) ? " \xB7 HUNT TARGET FOUND" : "") : bought.reason;
           ctx2.changed();
           return bought.ok ? "coin" : false;
         },
@@ -19129,6 +19198,11 @@ main.retro #tip {
                 save2.bossClears = noted.bossClears;
               }
               const won = spoils(save2, kind, s2.team);
+              if (won.loot) {
+                const locked = lockHuntDrop(save2, won.loot);
+                save2.loot = locked.save.loot;
+                won.loot = locked.item;
+              }
               const filtered = applyAutoSalvage(save2, won.loot, settings.autoSalvage);
               won.loot = filtered.kept;
               won.salvaged = filtered.summary;
@@ -20771,14 +20845,24 @@ main.retro #tip {
         craftmythic: () => {
           const next = structuredClone(save);
           const made = craftUndiscoveredMythic(next, { seed: (save.lootSeq ?? 1) * 23 + (save.shards ?? 0) });
-          relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : "") : made.reason;
+          if (made.ok && made.item) {
+            const locked = lockHuntDrop(next, made.item);
+            Object.assign(next, locked.save);
+            made.item = locked.item;
+          }
+          relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : "") + (made.item && huntMatch(next, made.item) ? " \xB7 HUNT TARGET FOUND" : "") : made.reason;
           if (made.ok) store(next);
           relics(back);
         },
         buyrelic: (el) => {
           const next = structuredClone(save);
           const bought = buyShop(next, el.dataset.ware, { depth, terrace, seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0) });
-          relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") : bought.reason;
+          if (bought.ok && bought.item) {
+            const locked = lockHuntDrop(next, bought.item);
+            Object.assign(next, locked.save);
+            bought.item = locked.item;
+          }
+          relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : "") + (bought.item && huntMatch(next, bought.item) ? " \xB7 HUNT TARGET FOUND" : "") : bought.reason;
           if (bought.ok) store(next);
           relics(back);
         }
@@ -21310,7 +21394,7 @@ main.retro #tip {
     <p class="fine"><button data-do="codex">Open Codex</button></p>
     ${compsHtml(save)}
     <h3>Party matrix</h3>
-    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)), save)}
+    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)), save, fighter)}
     <h3>Paradigm deck</h3>
     ${deckEditorHtml(save, save.party, deckFor(save, save.party), { nameOf: (who) => cast[who].name, levelOf: (who) => fighter(save, who).level, roleColor: (role3) => roles[role3].color })}
     <h3>Target Dummy</h3>
@@ -21606,6 +21690,11 @@ main.retro #tip {
           gauntletWave: next.gauntletRecords?.bestWave ?? 0
         });
         const haul = harvest(next, s2, n, ids ?? field(save, s2, n).ids);
+        if (haul.loot) {
+          const locked = lockHuntDrop(haul.save, haul.loot);
+          haul.save = locked.save;
+          haul.loot = locked.item;
+        }
         const grade = tacticalGrade(state, { boss: node.type === "boss", sovereign: stops[s2].key === "sovereign" });
         const gained = Math.max(0, (haul.save.shards ?? 0) - (next.shards ?? 0));
         const bonus = shardBonus(gained, grade.grade);

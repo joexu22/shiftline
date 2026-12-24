@@ -1090,6 +1090,8 @@ main.retro #cast.danger {
 #screen.world .plan select {
   padding-left: calc(var(--u) * 2);
 }
+#screen.world .roster-attention { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+#screen.world .roster-attention button { width: auto; }
 #screen.world .matrix-row,
 #screen.world .matrix-row.head {
   display: grid;

@@ -76,7 +76,7 @@ import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.
 import { templateDeck } from './paradigm.js'
 import { addRune, autoSocketBest, autoSocketPreview, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
 import { levelUpStripHtml } from './levelup.js'
-import { clearHunt, huntTarget, huntingPillHtml, pinHunt } from './hunt.js'
+import { clearHunt, huntMatch, huntTarget, huntingPillHtml, lockHuntDrop, pinHunt } from './hunt.js'
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from './forge.js'
 import { applyTrialMod, cleanSeed, noteTrial, noteTrialClear, randomSeed, rollTrial, trialLogHtml, trialScore } from './trial.js'
 import { typingInField } from './hotkeys.js'
@@ -981,14 +981,24 @@ function relics(back) {
       craftmythic: () => {
         const next = structuredClone(save)
         const made = craftUndiscoveredMythic(next, { seed: (save.lootSeq ?? 1) * 23 + (save.shards ?? 0) })
-        relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : '') : made.reason
+        if (made.ok && made.item) {
+          const locked = lockHuntDrop(next, made.item)
+          Object.assign(next, locked.save)
+          made.item = locked.item
+        }
+        relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : '') + (made.item && huntMatch(next, made.item) ? ' · HUNT TARGET FOUND' : '') : made.reason
         if (made.ok) store(next)
         relics(back)
       },
       buyrelic: (el) => {
         const next = structuredClone(save)
         const bought = buyShop(next, el.dataset.ware, { depth, terrace, seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0) })
-        relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') : bought.reason
+        if (bought.ok && bought.item) {
+          const locked = lockHuntDrop(next, bought.item)
+          Object.assign(next, locked.save)
+          bought.item = locked.item
+        }
+        relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') + (bought.item && huntMatch(next, bought.item) ? ' · HUNT TARGET FOUND' : '') : bought.reason
         if (bought.ok) store(next)
         relics(back)
       },
@@ -1535,7 +1545,7 @@ function climbBuild(id) {
     <p class="fine"><button data-do="codex">Open Codex</button></p>
     ${compsHtml(save)}
     <h3>Party matrix</h3>
-    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)), save)}
+    ${matrixHtml(partyMatrix(save, save.party, fighter, deckFor(save, save.party)), save, fighter)}
     <h3>Paradigm deck</h3>
     ${deckEditorHtml(save, save.party, deckFor(save, save.party), { nameOf: (who) => cast[who].name, levelOf: (who) => fighter(save, who).level, roleColor: (role) => roles[role].color })}
     <h3>Target Dummy</h3>
@@ -1851,6 +1861,11 @@ function fight(s, n, ids) {
         gauntletWave: next.gauntletRecords?.bestWave ?? 0,
       })
       const haul = harvest(next, s, n, ids ?? field(save, s, n).ids)
+      if (haul.loot) {
+        const locked = lockHuntDrop(haul.save, haul.loot)
+        haul.save = locked.save
+        haul.loot = locked.item
+      }
       const grade = tacticalGrade(state, { boss: node.type === 'boss', sovereign: stops[s].key === 'sovereign' })
       const gained = Math.max(0, (haul.save.shards ?? 0) - (next.shards ?? 0))
       const bonus = shardBonus(gained, grade.grade)

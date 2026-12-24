@@ -1338,6 +1338,11 @@ textarea[data-save-json] {
 .jump-list button.on {
   outline: 2px solid #c45c26;
 }
+.roster-attention { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.roster-attention button { display: grid; gap: 2px; min-width: 7.5em; padding: 4px 6px; text-align: left; }
+.roster-attention button.active { outline: 1px solid #ffcf65; }
+.roster-attention i { font-style: normal; font-size: 10px; color: #8a341c; }
+.hunt-found { display: inline-block; margin-right: 6px; padding: 2px 6px; background: #ffcf65; color: #281c3f; font-weight: 800; }
 .matrix {
   display: grid;
   gap: 6px;

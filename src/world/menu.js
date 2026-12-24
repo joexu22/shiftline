@@ -16,7 +16,7 @@ import { LOADOUT_SLOTS } from '../loadouts.js'
 import { applyComp, compsHtml, snapshotComp, validComps, COMP_NAMES } from '../comps.js'
 import { isPlaytest } from '../playtest.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from '../paradigm.js'
-import { pinHunt } from '../hunt.js'
+import { huntMatch, lockHuntDrop, pinHunt } from '../hunt.js'
 import { matrixHtml, partyMatrix } from '../matrix.js'
 import { runsHtml } from '../analytics.js'
 import { codexCounts, codexSearchBox, codexSearchHtml, codexTabs } from '../codex.js'
@@ -367,7 +367,7 @@ export function menu(el, ctx) {
         ${runsHtml(save.runs)}
         ${compsHtml(save)}
         <h3>Party matrix</h3>
-        ${matrixHtml(partyMatrix(save, save.party, S.fighter, S.deckOf(save)), save)}
+        ${matrixHtml(partyMatrix(save, save.party, S.fighter, S.deckOf(save)), save, S.fighter)}
         <h3>Target Dummy</h3>
         <p class="lead">A deterministic headless fight using the live combat ticks and the same bot as the tests. Same build, same numbers.</p>
         <div class="who">${DUMMY_TIMES.map((n) => `<button data-do="dummytime" data-sec="${n}" data-k="dummy-${n}" aria-pressed="${dummySec === n}">${n}s</button>`).join('')}</div>
@@ -642,7 +642,12 @@ export function menu(el, ctx) {
       },
       craftmythic: () => {
         const made = craftUndiscoveredMythic(save, { seed: (save.lootSeq ?? 1) * 23 + (save.shards ?? 0) })
-        relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : '') : made.reason
+        if (made.ok && made.item) {
+          const locked = lockHuntDrop(save, made.item)
+          save.loot = locked.save.loot
+          made.item = locked.item
+        }
+        relicNote = made.ok ? made.text + (made.item ? itemMarks(made.item).html : '') + (made.item && huntMatch(save, made.item) ? ' · HUNT TARGET FOUND' : '') : made.reason
         ctx.changed()
         return made.ok ? 'coin' : false
       },
@@ -652,7 +657,12 @@ export function menu(el, ctx) {
           terrace: save.climbAt?.[0] ?? 1,
           seed: (save.lootSeq ?? 1) * 19 + (save.coins ?? 0),
         })
-        relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') : bought.reason
+        if (bought.ok && bought.item) {
+          const locked = lockHuntDrop(save, bought.item)
+          save.loot = locked.save.loot
+          bought.item = locked.item
+        }
+        relicNote = bought.ok ? bought.text + (bought.item ? itemMarks(bought.item).html : '') + (bought.item && huntMatch(save, bought.item) ? ' · HUNT TARGET FOUND' : '') : bought.reason
         ctx.changed()
         return bought.ok ? 'coin' : false
       },

@@ -1,0 +1,2 @@
+# Spawn 7 world root for the Shiftline starter tree.
+tools: [arena, hud]

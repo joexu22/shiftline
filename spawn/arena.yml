@@ -1,0 +1,39 @@
+# Shiftline arena: one shared fight. Bars read typed fields in the shader.
+tools: [arena, hud]
+
+camera:
+  at: [0, 0, 0, 4.2]
+  camera: 0
+  size: [8, 4.5, 0.1]
+
+arena:
+  at: [0, 0, 0, 0]
+  size: [8, 4.5, 0.1]
+  arena:
+    partyCount: 3
+    p0Hp: 1
+    p0Max: 1
+    p0Atb: 0
+    p0Role: 0
+    p1Hp: 1
+    p1Max: 1
+    p1Atb: 0
+    p1Role: 0
+    p2Hp: 1
+    p2Max: 1
+    p2Atb: 0
+    p2Role: 0
+    enemyHp: 1
+    enemyMax: 1
+    enemyStagger: 0
+    enemyChain: 100
+    enemyPhase: 0
+    dangerCast: 0
+    surge: 0
+    paradigm: 1
+    dps: 0
+    gradeScore: 0
+    elapsed: 0
+    status: 0
+    paused: 0
+    sharedCharge: 0

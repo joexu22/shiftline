@@ -1,0 +1,19 @@
+{
+  "name": "shiftline",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "letters": "node lettering/make.mjs",
+    "voice": "node voice/record.mjs",
+    "themes": "node music/themes.mjs",
+    "test": "node --test tests/*.test.js",
+    "preview": "python3 -m http.server 7634 --bind 127.0.0.1 -d dist"
+  },
+  "devDependencies": {
+    "@patchgg/cli": "^2.9.1",
+    "esbuild": "^0.28.2",
+    "exceljs": "^4.4.0"
+  }
+}

@@ -1,0 +1,253 @@
+// What the journey remembers, and what a person is worth in a fight. No DOM.
+import { cast, defaultDeck, fits, levels } from '../campaign.js'
+import { createBattle } from '../combat.js'
+import { vigor, force, total, levelOf, need, has, CAP } from '../growth.js'
+import { items, gear, embers, vows, vowLevels, foes } from './data.js'
+
+export const key = 'shiftline-world-v1'
+export const people = ['ash', 'io', 'cal']
+const plain = (hand) => ({ hand, coat: null, charm: null })
+export const fresh = () => ({
+  v: 1,
+  map: 'shore',
+  at: [14, 17],
+  face: 'up',
+  party: ['ash'],
+  xp: {},
+  hp: {},
+  worn: { ash: plain('worn'), io: plain('wardbook'), cal: plain('watch') },
+  bag: { broth: 1 },
+  // Gear owned but not worn, as counts.
+  trunk: {},
+  embers: {},
+  vows: { ash: {}, io: {}, cal: {} },
+  decks: {},
+  flags: {},
+  beaten: {},
+  seen: {},
+  coins: 20,
+  grace: 12,
+  lamp: null,
+  level: 'standard',
+  time: 0,
+})
+export const graceMax = (save) => 12 + (save.flags.shrine ? 6 : 0)
+export const xpOf = (save, id) => save.xp[id] ?? 0
+export const levelIn = (save, id) => levelOf(xpOf(save, id))
+export const carried = (save, id) => Object.keys(embers).filter((e) => save.embers[e] === id)
+export const found = (save) => Object.keys(embers).filter((e) => e in save.embers)
+
+// Everything a person wears, carries and has sworn, added up.
+export function fighter(save, id, worn = save.worn[id]) {
+  const p = cast[id],
+    level = levelIn(save, id)
+  const parts = [
+    ...Object.values(worn).filter(Boolean).map((k) => gear[k]),
+    ...carried(save, id).map((k) => ({ atk: embers[k].atk, chg: embers[k].chg, hp: embers[k].hp })),
+  ]
+  const sworn = Object.entries(save.vows[id]).map(([n, pick]) => vows[id][n][pick])
+  const sum = (list, k) => list.reduce((n, x) => n + (x[k] ?? 0), 0)
+  const fit = {
+    [p.home]: has('home', level) ? 1.25 : 1.15,
+    [p.second]: has('second', level) ? 1.15 : 1,
+    ...(has('third', level) ? { [p.third]: 1 } : {}),
+  }
+  const begin = {}
+  for (const part of [...parts, ...sworn]) {
+    for (const [k, v] of Object.entries(part.begin ?? {})) begin[k] = Math.max(begin[k] ?? 0, v)
+    if (part.fit) fit[part.fit[0]] = (fit[part.fit[0]] ?? 0.75) + part.fit[1]
+  }
+  const max = Math.round((p.max * vigor(level) + sum(parts, 'hp') + (save.flags.supper ? 60 : 0)) * (1 + sum(sworn, 'hp') / 100))
+  return {
+    ...p,
+    id,
+    level,
+    max,
+    now: Math.min(max, save.hp[id] ?? max),
+    attack: p.attack * force(level) * (1 + (sum(parts, 'atk') + sum(sworn, 'atk')) / 100),
+    charge: p.charge * (1 + (sum(parts, 'chg') + sum(sworn, 'chg')) / 100),
+    mend: vigor(level),
+    regen: sum(parts, 'mend'),
+    calm: parts.some((x) => x.calm),
+    purse: sum(parts, 'purse'),
+    slots: save.flags.shrine ? 3 : 2,
+    fit,
+    begin,
+  }
+}
+export function openVows(save, id) {
+  return vowLevels.filter((n, i) => levelIn(save, id) >= n && save.vows[id][i] == null).length
+}
+
+const deckKey = (ids) => ids.join('-')
+export function deckOf(save) {
+  const kept = save.decks[deckKey(save.party)]
+  return structuredClone(fits(kept, save.party) ? kept : defaultDeck(save.party))
+}
+export function keepDeck(save, d) {
+  save.decks[deckKey(save.party)] = structuredClone(d)
+}
+// Attack chain opens warm when the party got the first step in.
+export function battle(save, kind, { edge = false } = {}) {
+  const base = foes[kind]
+  const enemy = { ...base, max: Math.round(base.max * force(base.level)), kind }
+  const roster = save.party.map((id) => fighter(save, id))
+  const s = createBattle(deckOf(save), enemy, {
+    roster,
+    schemaGauges: roster.length === 1,
+    favor: !!save.flags.shrine,
+    break: save.party.includes('cal'),
+    power: levels[save.level].power * vigor(base.level),
+  })
+  s.team.forEach((p, i) => {
+    p.hp = Math.max(1, roster[i].now)
+    if (edge) p.atb = p.slots
+  })
+  for (const p of roster) for (const [k, v] of Object.entries(p.begin)) s.buffs[k] = Math.max(s.buffs[k], v)
+  s.embers = save.party.flatMap((id, i) => carried(save, id).map((k) => ({ key: k, who: i, spent: false })))
+  s.chorus = false
+  return s
+}
+export const prize = (kind) => {
+  const f = foes[kind]
+  return Math.round(need(f.level) * (f.boss ? 1.4 : 0.5))
+}
+export function spoils(save, kind, team, luck = Math.random()) {
+  const f = foes[kind]
+  const gains = save.party.map((id) => {
+    const before = xpOf(save, id),
+      from = levelOf(before)
+    // Someone behind the foe's level catches up faster.
+    const share = Math.max(0.25, Math.min(1.6, 1 + (f.level - from) * 0.18))
+    save.xp[id] = Math.min(total(CAP), before + Math.round(prize(kind) * share))
+    return { id, before, after: save.xp[id], from, to: levelOf(save.xp[id]) }
+  })
+  const purse = Math.max(0, ...save.party.map((id) => fighter(save, id).purse))
+  const coins = Math.round(f.coins * (1 + purse))
+  save.coins += coins
+  const drop = f.drop && luck < f.drop[1] ? f.drop[0] : null
+  if (drop) save.bag[drop] = (save.bag[drop] ?? 0) + 1
+  save.seen[kind] = (save.seen[kind] ?? 0) + 1
+  keepHp(save, team)
+  for (const g of gains) if (g.to > g.from) save.hp[g.id] = Math.min(fighter(save, g.id).max, save.hp[g.id] + Math.round(fighter(save, g.id).max * 0.3))
+  return { gains, coins, drop }
+}
+export function keepHp(save, team) {
+  for (const p of team) save.hp[nameToId(p.name)] = Math.max(Math.ceil(p.max * 0.1), p.hp)
+}
+const nameToId = (name) => people.find((id) => cast[id].name === name)
+export function rest(save) {
+  for (const id of save.party) save.hp[id] = fighter(save, id).max
+  save.grace = graceMax(save)
+  save.beaten = {}
+}
+export function use(save, item, id) {
+  if (!save.bag[item]) return false
+  const all = save.party.map((k) => fighter(save, k))
+  if (item === 'broth') {
+    if (all.every((p) => p.now >= p.max)) return false
+    all.forEach((p) => (save.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max / 2))))
+  } else if (item === 'candle') {
+    const p = all.find((q) => q.id === id)
+    if (!p || p.now >= p.max) return false
+    save.hp[id] = p.max
+  } else if (item === 'tonic') {
+    if (save.grace >= graceMax(save)) return false
+    save.grace = graceMax(save)
+  } else return false
+  if (!--save.bag[item]) delete save.bag[item]
+  return true
+}
+export const MEND = 3
+export function mend(save) {
+  const all = save.party.map((k) => fighter(save, k))
+  if (save.grace < MEND || all.every((p) => p.now >= p.max)) return false
+  save.grace -= MEND
+  all.forEach((p) => (save.hp[p.id] = Math.min(p.max, p.now + Math.round(p.max * 0.3))))
+  return true
+}
+export const canWear = (id, k) => !gear[k].who || gear[k].who === id
+export function wear(save, id, slot, k) {
+  if (k && (!save.trunk[k] || gear[k].slot !== slot || !canWear(id, k))) return false
+  const old = save.worn[id][slot]
+  if (!k && slot === 'hand') return false
+  if (old) save.trunk[old] = (save.trunk[old] ?? 0) + 1
+  if (k && !--save.trunk[k]) delete save.trunk[k]
+  save.worn[id][slot] = k
+  const p = fighter(save, id)
+  if (save.hp[id] != null) save.hp[id] = Math.min(p.max, save.hp[id])
+  return true
+}
+export const priceOf = (k) => (items[k] ?? gear[k]).price ?? 0
+export const worthOf = (k) => Math.round((priceOf(k) || (gear[k] ? 120 : 0)) * 0.4)
+export function buy(save, k) {
+  const price = priceOf(k)
+  if (!price || save.coins < price) return false
+  save.coins -= price
+  give(save, k)
+  return true
+}
+export function sell(save, k) {
+  if (!save.trunk[k]) return false
+  if (!--save.trunk[k]) delete save.trunk[k]
+  save.coins += worthOf(k)
+  return true
+}
+export function give(save, k, n = 1) {
+  if (embers[k]) {
+    // The lightest load carries it, until told otherwise.
+    save.embers[k] ??= save.party.reduce((a, b) => (carried(save, b).length < carried(save, a).length ? b : a))
+  } else if (gear[k]) save.trunk[k] = (save.trunk[k] ?? 0) + n
+  else save.bag[k] = (save.bag[k] ?? 0) + n
+}
+export function join(save, id) {
+  if (save.party.includes(id)) return
+  save.party.push(id)
+  // Newcomers arrive a little behind whoever has been walking.
+  save.xp[id] = Math.max(xpOf(save, id), Math.round(xpOf(save, 'ash') * 0.92))
+  save.hp[id] = fighter(save, id).max
+}
+export function restore(text, maps = null) {
+  let raw
+  try {
+    raw = JSON.parse(text)
+  } catch {}
+  if (!raw || raw.v !== 1) return null
+  const save = fresh()
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {})
+  const num = (x, a, b) => (Number.isFinite(x) ? Math.max(a, Math.min(b, x)) : null)
+  if (Array.isArray(raw.party)) {
+    const party = people.filter((id) => raw.party.includes(id))
+    if (party.includes('ash')) save.party = party
+  }
+  for (const id of people) {
+    const xp = num(raw.xp?.[id], 0, total(CAP))
+    if (xp != null) save.xp[id] = Math.round(xp)
+    for (const slot of ['hand', 'coat', 'charm']) {
+      const k = raw.worn?.[id]?.[slot]
+      if (Object.hasOwn(gear, k ?? '') && gear[k].slot === slot && canWear(id, k)) save.worn[id][slot] = k
+    }
+    for (const [n, pick] of Object.entries(obj(raw.vows?.[id]))) if (vows[id][n]?.[pick]) save.vows[id][n] = pick
+  }
+  const counts = (from, table) =>
+    Object.fromEntries(Object.entries(obj(from)).filter(([k, n]) => Object.hasOwn(table, k) && Number.isInteger(n) && n > 0 && n < 1000))
+  if (raw.bag) save.bag = counts(raw.bag, items)
+  save.trunk = counts(raw.trunk, gear)
+  save.seen = counts(raw.seen, foes)
+  for (const k of Object.keys(embers)) if (save.party.includes(raw.embers?.[k])) save.embers[k] = raw.embers[k]
+  for (const [k, v] of Object.entries(obj(raw.flags))) if (v === true || Number.isFinite(v)) save.flags[k] = v
+  for (const [k, v] of Object.entries(obj(raw.beaten))) if (v === true) save.beaten[k] = true
+  for (const [k, d] of Object.entries(obj(raw.decks))) if (k.split('-').every((id) => people.includes(id)) && fits(d, k.split('-'))) save.decks[k] = d
+  save.coins = Math.round(num(raw.coins, 0, 99999) ?? 20)
+  save.grace = Math.round(num(raw.grace, 0, graceMax(save)) ?? 12)
+  save.time = num(raw.time, 0, 1e8) ?? 0
+  if (Object.hasOwn(levels, raw.level ?? '')) save.level = raw.level
+  const place = (map, at) => (!maps || maps[map]) && Array.isArray(at) && at.length === 2 && at.every(Number.isInteger)
+  if (place(raw.map, raw.at)) Object.assign(save, { map: raw.map, at: raw.at, face: ['up', 'down', 'left', 'right'].includes(raw.face) ? raw.face : 'down' })
+  if (raw.lamp && place(raw.lamp.map, raw.lamp.at)) save.lamp = { map: raw.lamp.map, at: raw.lamp.at }
+  for (const id of save.party) {
+    const hp = num(raw.hp?.[id], 1, 1e6)
+    if (hp != null) save.hp[id] = Math.min(fighter(save, id).max, Math.round(hp))
+  }
+  return save
+}

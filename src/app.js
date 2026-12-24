@@ -1,0 +1,675 @@
+// The screens around the fight: title, map, story, party, settings and the ending.
+import { roles } from './content.js'
+import {
+  cast,
+  order,
+  stops,
+  epilogue,
+  levels,
+  fresh,
+  restore,
+  cleared,
+  open,
+  climbed,
+  met,
+  advance,
+  field,
+  defaultDeck,
+  deckFor,
+  keepDeck,
+  setup,
+  record,
+  fighter,
+  levelAt,
+  xpOf,
+  award,
+} from './campaign.js'
+import { CAP, perks, total, vigor, force } from './growth.js'
+import { letter } from './letters.js'
+import { titleScene } from './title.js'
+import { fit, keepFitting } from './fit.js'
+import { openBattle, closeBattle, music } from './ui.js'
+import { settings, keep } from './settings.js'
+import { play } from './sfx.js'
+import { tales, vows, chapters, takeId } from './tales.js'
+import { novelHtml, perform } from './novel.js'
+import { journey, readSave } from './world/world.js'
+import { fresh as freshJourney } from './world/state.js'
+import { maps } from './world/maps.js'
+
+// The acted tales are still a draft. Set this to false for the original prose prologues.
+const ACTED = true
+
+const screen = document.getElementById('screen')
+const key = 'shiftline-climb-v1'
+const art = (name) => window.SHIFTLINE_ART?.[name] ?? 'art/' + name + '.jpg'
+// Io and Nia stand further back in their dark portraits.
+const likeness = (id, up) =>
+  `background-image:url(${art(id + (up ? '-bright' : '-dark'))});background-position:50% ${!up && (id === 'nia' || id === 'io') ? 25 : 8}%`
+const clock = (n) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
+const role = (r) => `<span class="role" style="color:${roles[r].color}" title="${roles[r].name}">${r}</span>`
+
+let save = null
+try {
+  save = restore(localStorage.getItem(key))
+} catch {}
+function store(next) {
+  save = next
+  try {
+    localStorage.setItem(key, JSON.stringify(save))
+  } catch {}
+}
+let escape = null
+let acting = null
+// Every screen is a string and a set of handlers keyed by data-do.
+function show(name, html, on, back = null) {
+  closeBattle()
+  acting?.stop()
+  acting = null
+  screen.className = name
+  screen.innerHTML = html
+  screen.hidden = false
+  escape = back
+  document.title = 'Shiftline'
+  screen.removeAttribute('style')
+  screen.onclick = (ev) => {
+    const el = ev.target.closest('[data-do]')
+    if (!el || el.disabled) return
+    if (name !== 'novel') play('ui')
+    on[el.dataset.do]?.(el)
+  }
+  fit(screen)
+  screen.scrollTop = 0
+  scrollTo(0, 0)
+  screen.querySelector('[data-first]')?.focus({ preventScroll: true })
+}
+const hum = (who = null) => music(true, false, true, who)
+function fightOn(config) {
+  screen.hidden = true
+  escape = null
+  openBattle(config)
+  fit(document.querySelector('main'))
+}
+
+// The entry page asks for its music at once. Where the browser holds sound back, the
+// first key or click anywhere starts it, and also counts as pressing start.
+let started = false
+function title() {
+  const place = save && (save.done ? 'Finished' : stops[save.at[0]].name)
+  const walked = readSave()
+  hum('opening')
+  show(
+    'title' + (started ? '' : ' boot'),
+    `<canvas role="img" aria-label="Seven people at the foot of a mountain stair"></canvas>
+    <div class="scan"></div>
+    <div class="logo"><h1>SHIFT<span>LINE</span></h1><p>The Climb Out</p></div>
+    ${
+      started
+        ? `<div class="menu">
+      ${walked ? `<button data-do="walk" data-first>Continue<small>${maps[walked.map].name}</small></button>` : ''}
+      <button data-do="arrive" ${walked ? '' : 'data-first'}>New journey</button>
+      <button data-do="arena">Battle climb${save ? `<small>${place}</small>` : ''}</button>
+      <button data-do="settings">Settings</button></div>`
+        : '<button class="press" data-do="press" data-first>Press start</button>'
+    }`,
+    {
+      press: () => {
+        started = true
+        title()
+      },
+      walk: () => travel(walked),
+      arrive: () => (walked ? confirmArrive() : travel(freshJourney())),
+      arena: climbMenu,
+      settings: () => options(title),
+    },
+  )
+  titleScene(screen.querySelector('canvas'), save?.done)
+  if (!started) screen.querySelector('.scan').onclick = () => screen.querySelector('.press').click()
+}
+// The walking game: towns, roads and what is under them.
+function travel(from) {
+  closeBattle()
+  acting?.stop()
+  acting = null
+  escape = null
+  document.title = 'Shiftline'
+  journey({ screen, save: from, hum, art, fightOn, fightOff: closeBattle, onTitle: title, options: (back) => options(back, null, from) })
+}
+function confirmArrive() {
+  show(
+    'plain bit',
+    `<div class="sheet"><h2>Start over?</h2>
+    <p>Your journey through Saltfoot will be erased. The battle climb is separate and stays as it is.</p>
+    <div class="row"><button data-do="no" data-first>Keep my journey</button><button class="warn" data-do="yes">Erase and start over</button></div></div>`,
+    { no: title, yes: () => travel(freshJourney()) },
+    title,
+  )
+}
+// The first version of the game: fights in order, with the tales between them.
+function climbMenu() {
+  show(
+    'plain bit',
+    `<div class="sheet"><h2>Battle climb</h2>
+    <p>The fights of all seven terraces, one after another, with a map in place of a world. It has its own save.</p>
+    <div class="row">${save ? '<button class="main" data-do="go" data-first>Continue</button>' : ''}<button data-do="new" ${save ? '' : 'data-first'}>New climb</button><button data-do="trial">Warden trial</button><button data-do="back">Back</button></div></div>`,
+    { go: () => map(), new: () => (save ? confirmNew() : begin()), trial, back: title },
+    title,
+  )
+}
+function confirmNew() {
+  show(
+    'plain bit',
+    `<div class="sheet"><h2>Start over?</h2>
+    <p>Your current climb, best times and edited formations will be erased.</p>
+    <div class="row"><button data-do="no" data-first>Keep my climb</button><button class="warn" data-do="yes">Erase and start over</button></div></div>`,
+    { no: title, yes: begin },
+    title,
+  )
+}
+function begin() {
+  store({ ...fresh(), level: save?.level ?? 'standard' })
+  if (ACTED) return act('opening', () => fight(0, 0), map)
+  hum()
+  read(
+    {
+      title: 'Seven who fell',
+      kicker: 'Shiftline',
+      image: 'cast-dark',
+      wide: true,
+      pages: [
+        'Seven people did the thing they were proudest of. Each of them had a good word for it. Each time, someone died of it.',
+        'There is a mountain with a stair. Every terrace keeps one of them, and asks for the one thing that person would not do.',
+        'Ash is already at the bottom step, in the place Ash always stands: in front, alone.',
+      ],
+      last: 'Take the first step',
+    },
+    () => fight(0, 0),
+    map,
+  )
+}
+function trial() {
+  fightOn({
+    kind: 'trial',
+    title: 'Warden trial',
+    scene: 'city',
+    back: 'Back to the title',
+    onLeave: title,
+  })
+}
+
+let looking = null
+function map(at = save.done ? stops.length - 1 : save.at[0]) {
+  looking = at
+  const t = stops[at]
+  hum(t.who ?? (at ? null : 'opening'))
+  const isUp = t.who ? climbed(save, t.who) : cleared(save, at, t.nodes.length - 1)
+  const known = met(save)
+  const face = (s, i) => {
+    const up = s.who && climbed(save, s.who)
+    const seen = s.who && (known.includes(s.who) || open(save, i, 0))
+    return s.who
+      ? `<span class="face ${seen ? '' : 'unmet'}" style="${likeness(s.who, up)}"></span>`
+      : `<span class="face sign">${i ? '⚙' : '⌂'}</span>`
+  }
+  const column = stops
+    .map((s, i) => {
+      const can = open(save, i, 0),
+        done = cleared(save, i, s.nodes.length - 1)
+      return `<button data-do="stop" data-at="${i}" class="stop ${done ? 'done' : ''} ${i === at ? 'on' : ''}" ${can ? '' : 'disabled'} aria-current="${i === at}">
+        ${face(s, i)}<span><b>${s.name}</b><small>${can ? s.place : 'Shut'}</small></span><em>${done ? '✓' : can ? '●' : ''}</em></button>`
+    })
+    .reverse()
+    .join('')
+  const icons = { story: '❧', fight: '⚔', boss: '♛', gate: '⚔' }
+  const kinds = { story: 'Prologue', fight: 'Fight', boss: 'Boss', gate: 'Lessons' }
+  let first = false
+  const nodes = t.nodes
+    .map((n, i) => {
+      const can = open(save, at, i),
+        done = cleared(save, at, i),
+        best = save.best[at + '.' + i]
+      const next = can && !done && !first
+      if (next) first = true
+      return `<button data-do="node" data-n="${i}" class="node ${next ? 'next' : ''}" ${next ? 'data-first' : ''} ${can ? '' : 'disabled'}>
+        <i>${icons[n.type]}</i><span><small>${kinds[n.type]}</small><b>${can ? n.title : '· · ·'}</b></span>
+        <em>${best ? clock(best) : done ? '✓' : next ? 'Next' : ''}</em></button>`
+    })
+    .join('')
+  const road = t.nodes.at(-1).enemy?.road
+  const picture = t.who
+    ? art(t.who + (isUp ? '-bright' : '-dark'))
+    : art(at && save.done ? 'cast-bright' : 'cast-dark')
+  show(
+    'map',
+    `<header><h1><i></i>SHIFT<span>LINE</span></h1><p>${met(save).length} of 7 met · ${order.filter((id) => climbed(save, id)).length} climbed</p>
+      <button data-do="party">Party</button><button data-do="settings">Settings</button><button data-do="title">Title</button></header>
+    <div class="columns"><nav aria-label="The climb">${column}</nav>
+    <section class="${isUp ? 'up' : ''}">
+      <img src="${picture}" alt="${t.who ? cast[t.who].name : 'The seven'}" class="${t.who ? '' : 'broad'}">
+      <div class="about"><small class="kicker">${at && t.who ? 'Terrace ' + ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][at - 1] + ' · ' + t.virtue : t.place}</small>
+      <h2>${t.name}</h2><p>${t.line}</p>
+      ${road ? `<p class="roadline"><b>${isUp ? 'The road taken' : 'The road out'}</b> ${road.text}.</p>` : ''}
+      <div class="nodes">${nodes}</div>
+      ${ACTED && t.who && save.told[t.who] ? `<div class="again"><small>Watch again</small><button data-do="tale" data-id="${t.who}2">The Shade</button>${isUp ? `<button data-do="tale" data-id="${t.who}3">The Return</button>` : ''}</div>` : ''}
+      ${save.done && at === stops.length - 1 ? '<button data-do="end">See the ending again</button>' : ''}</div>
+    </section></div>`,
+    {
+      stop: (el) => map(+el.dataset.at),
+      node: (el) => enter(at, +el.dataset.n),
+      tale: (el) => act(el.dataset.id, () => map(at), () => map(at)),
+      settings: () => options(() => map(at)),
+      party: () => party(() => map(at)),
+      title,
+      end: ending,
+    },
+    title,
+  )
+  if (!first) screen.querySelector('.stop.on')?.focus({ preventScroll: true })
+}
+// How far into the current level someone is, from 0 to 1.
+const part = (xp, level) =>
+  level >= CAP ? 1 : (xp - total(level)) / (total(level + 1) - total(level))
+// Everyone met so far, one page each.
+function party(back, id = met(save)[0]) {
+  const known = met(save),
+    p = fighter(save, id),
+    up = climbed(save, id),
+    t = stops.find((x) => x.who === id),
+    xp = xpOf(save, id),
+    top = p.level >= CAP
+  const hp = (n) => Math.round(cast[id].max * vigor(n)),
+    power = (n) => Math.round(cast[id].attack * force(n) * 100)
+  const stat = (name, now, next, share) => `<div class="stat"><span>${name}</span><b>${now.toLocaleString('en-US')}</b>
+    <em>${top || next === now ? '' : '→ ' + next.toLocaleString('en-US')}</em><i><u style="width:${share * 100}%"></u></i></div>`
+  const jobs = [p.home, p.second, p.third].map((r) => {
+    const f = p.fit[r] ?? 0.75,
+      n = Math.round((f - 1) * 100)
+    return `<li>${role(r)}<b>${roles[r].name}</b><em class="${n < 0 ? 'low' : ''}">${n > 0 ? '+' + n + '%' : n < 0 ? '−' + -n + '%' : 'Learned'}</em></li>`
+  })
+  const names = { home: roles[p.home].name, second: roles[p.second].name, third: roles[p.third].name }
+  const steps = [
+    ...perks.map((k) => [p.level >= k.level, 'Lv ' + k.level, k.name, k.tip(names)]),
+    [up, t.name, 'The fourth slot', `Climb ${t.name} and ${p.name} acts four times a turn.`],
+  ]
+  show(
+    'party',
+    `<header><h2>${letter('The Party')}</h2><button data-do="back">Back</button></header>
+    <div class="pages"><nav aria-label="Party">${order
+      .map((k) => {
+        const seen = known.includes(k)
+        return `<button data-do="who" data-id="${k}" class="${k === id ? 'on' : ''}" ${seen ? '' : 'disabled'} ${k === id ? 'data-first aria-current="true"' : ''}>
+        <span class="face ${seen ? '' : 'unmet'}" style="${likeness(k, climbed(save, k))}"></span><b>${seen ? cast[k].name : '· · ·'}</b><small>${seen ? 'Lv ' + fighter(save, k).level : ''}</small></button>`
+      })
+      .join('')}</nav>
+    <figure><img src="${art(id + (up ? '-bright' : '-dark'))}" alt="${p.name}"><figcaption><small>${up ? t.virtue : t.name}</small>${p.name}</figcaption></figure>
+    <section><div class="rank"><strong>${p.level}</strong><div><small class="kicker">Level</small>
+      <div class="xp"><u style="width:${part(xp, p.level) * 100}%"></u></div>
+      <small>${top ? 'As high as the stair goes' : total(p.level + 1) - xp + ' to level ' + (p.level + 1)}</small></div></div>
+      ${stat('HP', hp(p.level), hp(p.level + 1), hp(p.level) / (1480 * vigor(CAP)))}
+      ${stat('Power', power(p.level), power(p.level + 1), power(p.level) / (118 * force(CAP)))}
+      ${stat('Speed', Math.round(p.charge * 100), Math.round(p.charge * 100), p.charge / 1.22)}
+      <div class="stat slots"><span>ATB</span><b>${p.slots}</b><em></em><i>${'<u></u>'.repeat(p.slots)}${p.slots < 4 ? '<u class="shut"></u>' : ''}</i></div>
+      <h3>Roles</h3><ul>${jobs.join('')}</ul>
+      <h3>Growth</h3><ol>${steps.map(([got, when, name, tip]) => `<li class="${got ? 'got' : ''}"><em>${got ? '✓' : when}</em><span><b>${name}</b>${tip}</span></li>`).join('')}</ol>
+    </section></div>`,
+    { back, who: (el) => party(back, el.dataset.id) },
+    back,
+  )
+}
+// What a win was worth. Bars fill, then the climb goes on.
+function spoils(gains, opened, done) {
+  const rose = gains.filter((g) => g.to > g.from)
+  const news = (g) =>
+    [
+      ...perks.filter((k) => g.from < k.level && g.to >= k.level).map((k) => k.name),
+      ...(opened === g.id ? ['Fourth slot'] : []),
+    ].join(' · ')
+  show(
+    'spoils',
+    `<div class="sheet"><h2>${letter(opened ? 'A new slot opens' : rose.length ? 'Level up!' : 'Victory')}</h2>
+    ${gains
+      .map((g) => {
+        const start = g.to > g.from ? 0 : part(g.before, g.from)
+        return `<div class="gain ${g.to > g.from ? 'rose' : ''}"><span class="face" style="${likeness(g.id, climbed(save, g.id))}"></span>
+        <b>${cast[g.id].name}<small>${g.fought ? '' : 'watched'}</small></b><div class="xp"><u style="--from:${start * 100}%;width:${part(g.after, g.to) * 100}%"></u></div>
+        <em>+${g.after - g.before}</em><strong>Lv ${g.to}</strong>${news(g) ? `<p>${news(g)}</p>` : ''}</div>`
+      })
+      .join('')}
+    <div class="row"><button data-do="party">Party</button><button class="main" data-do="next" data-first>Continue</button></div></div>`,
+    { next: done, party: () => party(() => spoils(gains, opened, done)) },
+    done,
+  )
+  if (rose.length || opened) play('stagger')
+}
+function enter(s, n) {
+  const node = stops[s].nodes[n]
+  if (node.type === 'story') return prologue(s, n)
+  // The shade waits in front of the boss, once.
+  const who = stops[s].who
+  if (ACTED && node.type === 'boss' && who && !save.told[who])
+    return act(
+      who + '2',
+      () => {
+        store({ ...save, told: { ...save.told, [who]: true } })
+        prepare(s, n)
+      },
+      () => map(s),
+    )
+  if (node.type === 'gate' || field(save, s, n).ids.length === 1) return fight(s, n)
+  prepare(s, n)
+}
+// Act one tale, then carry on. Leaving early goes back without counting it as told.
+function act(id, done, back) {
+  const tale = tales[id],
+    number = +id.at(-1)
+  hum(tale.who ?? (id === 'summit' ? null : 'opening'))
+  const kicker = number ? `${cast[tale.who].name} · ${chapters[number - 1]}` : tale.kicker
+  show(
+    'novel',
+    novelHtml(tale, kicker),
+    { next: () => acting.next(), skip: () => acting.skip() },
+    back,
+  )
+  acting = perform(screen, tale, {
+    art,
+    bright: number === 3 || id === 'finale' || id === 'summit',
+    voiced: id === 'opening',
+    duck: music.duck,
+    onVow: (vow) => store({ ...save, vows: { ...save.vows, [tale.who]: vow } }),
+    onEnd: done,
+  })
+}
+function read(book, done, back) {
+  let page = 0
+  const turn = () => {
+    const last = page === book.pages.length - 1
+    show(
+      'story' + (book.wide ? ' wide' : ''),
+      `<img src="${art(book.image)}" alt=""><article><small class="kicker">${book.kicker}</small><h2>${book.title}</h2>
+      <p>${book.pages[page]}</p>
+      <div class="row"><span class="dots">${book.pages.map((_, i) => `<i class="${i <= page ? 'on' : ''}"></i>`).join('')}</span>
+      ${last ? '' : '<button data-do="skip">Skip</button>'}<button class="main" data-do="next" data-first>${last ? (book.last ?? 'Continue') : 'Next'}</button></div></article>`,
+      {
+        next: () => {
+          if (last) return done()
+          page++
+          play('page')
+          turn()
+        },
+        skip: done,
+      },
+      back,
+    )
+  }
+  turn()
+}
+function prologue(s, n) {
+  const t = stops[s],
+    node = t.nodes[n]
+  hum(t.who)
+  if (ACTED)
+    return act(
+      t.who ? t.who + '1' : 'summit',
+      () => {
+        store(advance(save, s, n))
+        map(s)
+      },
+      () => map(s),
+    )
+  const joins = t.who && t.who !== 'ash' && t.who !== 'io' && !cleared(save, s, n)
+  read(
+    {
+      title: node.title,
+      kicker: t.who ? t.name + ' · ' + cast[t.who].name : t.name,
+      image: t.who ? t.who + (climbed(save, t.who) ? '-bright' : '-dark') : 'cast-dark',
+      wide: !t.who,
+      pages: node.pages,
+      last: joins ? cast[t.who].name + ' joins the climb' : 'Continue',
+    },
+    () => {
+      store(advance(save, s, n))
+      map(s)
+    },
+    () => map(s),
+  )
+}
+
+function prepare(s, n, ids = field(save, s, n).ids) {
+  const node = stops[s].nodes[n]
+  hum(stops[s].who)
+  const { fixed, need } = field(save, s, n)
+  const known = fixed ? ids : met(save)
+  const full = ids.length === (fixed ? ids.length : 3)
+  const plan = full ? deckFor(save, ids) : null
+  const level = levelAt(s, n)
+  const max = { hp: 1480 * vigor(level) * 1.15, attack: 1.18 * force(level) * 1.15, charge: 1.22 }
+  const share = (v, top) => Math.min(1, v / top)
+  const bar = (label, v) => `<span class="stat">${label}<i><u style="width:${v * 100}%"></u></i></span>`
+  const cards = known
+    .map((id) => {
+      const p = fighter(save, id),
+        inside = ids.includes(id)
+      return `<button data-do="pick" data-id="${id}" class="fighter ${inside ? 'in' : ''}" aria-pressed="${inside}" ${fixed || (need === id && inside) ? 'data-locked' : ''}>
+        <span class="face" style="${likeness(id, climbed(save, id))}"></span>
+        <span><b>${p.name} <i class="lv">Lv ${p.level}</i>${need === id ? '<small>must go</small>' : ''}</b><span class="jobs">★ ${role(p.home)} ${role(p.second)}</span>
+        ${bar('HP', share(p.max, max.hp))}${bar('Power', share(p.attack, max.attack))}${bar('Speed', share(p.charge, max.charge))}</span></button>`
+    })
+    .join('')
+  const rows = plan
+    ? plan
+        .map(
+          (f, i) => `<div class="plan"><span><kbd>${i + 1}</kbd> ${f.name}</span>${f.roles
+            .map((r, j) => {
+              const p = fighter(save, ids[j])
+              return `<select data-row="${i}" data-col="${j}" aria-label="${f.name}, ${p.name}" style="color:${roles[r].color}">${Object.keys(
+                roles,
+              )
+                .map((k) => `<option value="${k}" ${k === r ? 'selected' : ''}>${k}${k === p.home ? ' ★' : p.fit[k] ? '' : ' −'}</option>`)
+                .join('')}</select>`
+            })
+            .join('')}</div>`,
+        )
+        .join('')
+    : `<p>Choose ${3 - ids.length} more.</p>`
+  const road = node.enemy.road
+  show(
+    'prepare',
+    `<div class="sheet"><small class="kicker">${stops[s].name} · ${node.type === 'boss' ? 'Boss' : 'Fight'} · Level ${level}</small><h2>${node.title}</h2>
+    <p>${node.brief}</p>
+    ${road ? `<p class="roadbox"><b>Road · ${road.text}</b>${road.how} The boss will not fall until this is done.</p>` : ''}
+    <div class="halves"><div><h3>${fixed ? 'Party' : 'Choose three'}</h3><div class="fighters">${cards}</div></div>
+    <div><h3>Formations</h3>${plan ? `<div class="plan head"><span></span>${ids.map((id) => `<b>${cast[id].name}</b>`).join('')}</div>` : ''}${rows}
+    <p class="fine">★ home role, their strongest. − never learned, 25% weaker.${plan ? ' <button data-do="defaults">Restore defaults</button>' : ''}</p></div></div>
+    <div class="row"><button data-do="back">Back</button><button class="main" data-do="start" data-first ${full ? '' : 'disabled'}>To the fight</button></div></div>`,
+    {
+      pick: (el) => {
+        if ('locked' in el.dataset) return
+        const id = el.dataset.id
+        const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+        if (next.length <= 3) prepare(s, n, next)
+      },
+      defaults: () => {
+        store(keepDeck(save, ids, defaultDeck(ids)))
+        prepare(s, n, ids)
+      },
+      back: () => map(s),
+      start: () => {
+        if (!fixed) store({ ...save, party: ids })
+        fight(s, n, ids)
+      },
+    },
+    () => map(s),
+  )
+  screen.querySelectorAll('select').forEach((el) => {
+    el.onchange = () => {
+      plan[+el.dataset.row].roles[+el.dataset.col] = el.value
+      el.style.color = roles[el.value].color
+      store(keepDeck(save, ids, plan))
+    }
+  })
+}
+
+function fight(s, n, ids) {
+  const t = stops[s],
+    node = t.nodes[n]
+  const gate = node.type === 'gate'
+  const alone = !gate && field(save, s, n).ids.length === 1
+  fightOn({
+    kind: gate ? 'gate' : 'climb',
+    title: node.title,
+    brief: alone ? node.brief : '',
+    scene: t.scene,
+    back: 'Back to the map',
+    fixedDeck: gate || alone,
+    make: gate ? null : () => setup(save, s, n, ids),
+    onEdit: gate || alone ? null : () => prepare(s, n, ids),
+    onLeave: () => map(s),
+    onWin: (state) => {
+      const first = !cleared(save, s, n)
+      let next = advance(save, s, n)
+      if (gate) {
+        store(next)
+        return map(first ? 1 : s)
+      }
+      const who = stops[s].who
+      const opened = first && node.type === 'boss' ? who : null
+      const won = award(save, s, n, ids ?? field(save, s, n).ids)
+      next = { ...record(next, s, n, state.time), xp: won.save.xp }
+      store(next)
+      spoils(won.gains, opened, () => {
+        if (s === stops.length - 1 && first) return ACTED ? act('finale', ending, ending) : ending()
+        if (node.after?.length && first) return after(s, node)
+        map(s)
+      })
+    },
+  })
+}
+function after(s, node) {
+  const t = stops[s]
+  if (ACTED) return act(t.who + '3', () => map(), () => map())
+  hum(t.who)
+  read(
+    {
+      title: cast[t.who].name + ' has climbed',
+      kicker: 'The road taken',
+      image: t.who + '-bright',
+      pages: node.after,
+      last: 'Up the stair',
+    },
+    () => map(),
+    () => map(),
+  )
+}
+function ending() {
+  hum('opening')
+  const total = Object.values(save.best).reduce((a, b) => a + b, 0)
+  show(
+    'ending',
+    `<img class="wash" src="${art('cast-bright')}" alt="The seven in daylight">
+    <div class="sheet"><small class="kicker">Past the machine there is weather</small><h2>The Climb Out</h2>
+    <div class="fates">${epilogue
+      .map(([id, line]) => `<figure><img src="${art(id + '-bright')}" alt=""><figcaption><b>${cast[id].name}</b>${line}${save.vows[id] ? `<em>${vows[id][save.vows[id]]}</em>` : ''}</figcaption></figure>`)
+      .join('')}</div>
+    <p class="fine">Best times, all fights: ${clock(total)}. Every terrace stays open.</p>
+    <div class="row"><button class="main" data-do="map" data-first>Back to the stair</button><button data-do="title">Title</button></div></div>`,
+    { map: () => map(), title },
+    title,
+  )
+}
+const walkKeys = [
+  ['↑ ↓ ← →', 'Walk, or WASD'],
+  ['Shift', 'Hurry'],
+  ['Space', 'Talk, open, use'],
+  ['1–4', 'Powers'],
+  ['Esc', 'Menu'],
+  ['Click', 'Walk there'],
+]
+const keyList = [
+  ['1–6', 'Shift formation'],
+  ['Space', 'Start or pause'],
+  ['Q', 'Fire early'],
+  ['G', 'Sentry'],
+  ['F', 'Focus'],
+  ['E', 'Break'],
+  ['M', 'Music on or off'],
+  ['?', 'Field guide'],
+]
+let sample = null
+function options(back, focusOn = null, walking = null) {
+  const level = (walking ?? save)?.level ?? 'standard'
+  const slider = (k, name) => `<label><span>${name}</span>
+    <input type="range" min="0" max="100" step="5" value="${settings[k]}" data-k="${k}" style="--v:${settings[k]}%">
+    <output>${settings[k] || 'Off'}</output></label>`
+  const full = !!document.fullscreenElement
+  show(
+    'options',
+    `<div class="panel"><h2>Settings</h2>
+    <section><h3>Sound</h3>${slider('music', 'Music')}${slider('sound', 'Effects')}${slider('voice', 'Voice')}</section>
+    ${walking || save ? `<section><h3>Difficulty</h3><div class="choices">${Object.entries(levels)
+      .map(([k, v]) => `<button data-do="level" data-k="${k}" aria-pressed="${k === level}"><b>${v.name}</b><small>${v.tip}</small></button>`)
+      .join('')}</div></section>` : ''}
+    ${document.fullscreenEnabled ? `<section><h3>Screen</h3><div class="choices two"><button data-do="window" aria-pressed="${!full}"><b>Window</b></button><button data-do="full" aria-pressed="${full}"><b>Full screen</b></button></div></section>` : ''}
+    <section class="controls">${walking ? `<h3>Walking</h3><dl>${walkKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}<h3>${walking ? 'Fighting' : 'Controls'}</h3><dl>${keyList.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl></section>
+    <button class="done" data-do="back">Done</button></div>`,
+    {
+      back: () => {
+        sample?.pause()
+        back()
+      },
+      level: (el) => {
+        if (walking) walking.level = el.dataset.k
+        else store({ ...save, level: el.dataset.k })
+        options(back, `[data-k="${el.dataset.k}"]`, walking)
+      },
+      full: () => document.documentElement.requestFullscreen().then(() => options(back, '[data-do=full]', walking), () => {}),
+      window: () => document.fullscreenElement && document.exitFullscreen().then(() => options(back, '[data-do=window]', walking)),
+    },
+    () => {
+      sample?.pause()
+      back()
+    },
+  )
+  screen.querySelector(focusOn ?? 'input').focus({ preventScroll: true })
+  screen.querySelectorAll('input').forEach((el) => {
+    el.oninput = () => {
+      keep(el.dataset.k, +el.value)
+      el.style.setProperty('--v', el.value + '%')
+      el.nextElementSibling.textContent = +el.value || 'Off'
+      music.level()
+      if (sample) sample.volume = settings.voice / 100
+    }
+    // Let go of a slider to hear what it sounds like now.
+    el.onchange = () => {
+      if (el.dataset.k === 'sound') play('effect')
+      if (el.dataset.k !== 'voice') return
+      const id = takeId(...tales.opening.script[0])
+      sample?.pause()
+      sample = new Audio(window.SHIFTLINE_VOICE?.[id] ?? 'voice/' + id + '.mp3')
+      sample.volume = settings.voice / 100
+      if (settings.voice) sample.play().catch(() => {})
+    }
+  })
+}
+document.addEventListener('keydown', (ev) => {
+  if (screen.hidden || screen.classList.contains('world') || ev.metaKey || ev.ctrlKey || ev.altKey) return
+  if (!started && !['Tab', 'Shift', 'Escape'].includes(ev.key)) {
+    ev.preventDefault()
+    if (!ev.repeat) screen.querySelector('.press').click()
+    return
+  }
+  if (ev.key === 'Escape' && escape) {
+    ev.preventDefault()
+    escape()
+  }
+  // Arrows walk the buttons, so the climb can be played without a mouse.
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key]
+  const sideways = ev.key === 'ArrowLeft' || ev.key === 'ArrowRight'
+  if (step && !ev.target.matches('select') && !(sideways && ev.target.matches('input'))) {
+    const all = [...screen.querySelectorAll('button:enabled, select, input')]
+    const i = all.indexOf(document.activeElement)
+    ev.preventDefault()
+    all[(i + step + all.length) % all.length]?.focus()
+  }
+})
+keepFitting(screen, document.querySelector('main'))
+title()

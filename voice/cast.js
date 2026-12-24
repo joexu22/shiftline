@@ -1,0 +1,27 @@
+// One Google voice per person, and how they always sound. A line adds its own direction.
+const v = (voice, age, style) => ({ voice, age, style })
+export const voices = {
+  virgil: v('Algenib', 'old', 'A warm, gravelly old man telling a slow campfire story. Unhurried, twinkling, a little smoke in the voice. He has all night, and he likes you.'),
+  ash: v('Orus', '50s', 'A weathered gate sergeant. Deep, quiet, worn out, sparing with words. Never raises the voice unless giving an order.'),
+  io: v('Sulafat', '30s', 'A warm, observant infirmary keeper. Soft and close, as if sitting on the edge of your bed. Notices everything.'),
+  cal: v('Schedar', '40s', 'A watch captain. Even, measured, exact, as if counting seconds. Feeling shows only as pressure under the calm.'),
+  vex: v('Puck', 'early 20s', 'A young adult courier. Fast, bright, pleased with himself, words tumbling over each other.'),
+  nia: v('Achernar', '30s', 'A gentle healer. Soft, breath-close, soothing. Says a person’s name like a hand on the shoulder.'),
+  rue: v('Kore', '40s', 'A dry, severe fortress steward. Clipped consonants, low register, deadpan. Warmth leaks out only by accident.'),
+  len: v('Enceladus', '20s', 'An adult sworn sword. Very few words, breathy, restrained, painfully shy about feeling.'),
+  roland: v('Alnilam', '30s', 'The ghost of a great knight. Resonant, noble, battle-weary, with a faint French formality.'),
+  aglauros: v('Erinome', '20s', 'The ghost of an Athenian princess turning to stone. Cool, clear, brittle, unblinking.'),
+  achilles: v('Fenrir', '30s', 'The ghost of the greatest warrior in Greece. Volatile, burning, grief just under the anger.'),
+  penelope: v('Gacrux', '40s', 'The ghost of the queen of Ithaca. Mature, wry, quick, amused. The cleverest person in the room.'),
+  timon: v('Charon', '60s', 'The ghost of a ruined Athenian. Raspy, sardonic, barking, half laughing at everyone including himself.'),
+  pentheus: v('Rasalgethi', '30s', 'The ghost of an uptight young king. Pompous, precise, prim, with panic just below it.'),
+  hippolytus: v('Umbriel', '20s', 'The ghost of a devoted hunter. Musical, remote, cool, faintly superior, lonely.'),
+  pell: v('Sadachbia', '20', 'A keen young adult recruit. Open, earnest, light country voice.'),
+  sef: v('Leda', '20s', 'A young adult chorus singer. Small, clear, self-effacing.'),
+  maren: v('Algieba', '30s', 'A celebrated tenor. Smooth, charming, theatrical even when ill.'),
+  brand: v('Pulcherrima', '40s', 'A watch sergeant. Forward, blunt, urgent, a voice used to shouting across squares.'),
+  hob: v('Zubenelgenubi', '50s', 'A miner. Plain, slow, gentle northern working man.'),
+  oss: v('Achird', '20s', 'A cheerful young adult healer. Friendly, open, always half smiling.'),
+  verra: v('Autonoe', '40s', 'A battle captain. Big-hearted, hoarse from the field, direct.'),
+  ivo: v('Sadaltager', '30s', 'A talkative clerk. Clever, fond, self-mocking, nervous when it matters.'),
+}

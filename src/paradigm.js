@@ -101,9 +101,31 @@ export function templateDeck(ids, levelOf, template = 'balanced') {
   })
 }
 
+export const COVER_ROLES = ['COM', 'RAV', 'SEN', 'MED', 'SYN', 'SAB']
+
+export function deckCoverage(deck = []) {
+  const have = new Set((deck ?? []).flatMap((formation) => formation?.roles ?? []))
+  const roles = COVER_ROLES.map((role) => ({ role, have: have.has(role) }))
+  const warnings = []
+  if (!have.has('SEN')) warnings.push('No SEN guard slot — Danger Casts will hit hard')
+  if (!have.has('MED')) warnings.push('No MED heal slot')
+  if (!have.has('RAV') && !have.has('COM')) warnings.push('No COM or RAV break slot')
+  return { roles, warnings, covered: roles.filter((row) => row.have).length, total: COVER_ROLES.length }
+}
+
+export function deckCoverageHtml(deck) {
+  const cover = deckCoverage(deck)
+  return `<div class="deck-coverage" aria-label="Role coverage">${cover.roles
+    .map((row) => `<span class="cover-pill ${row.have ? 'have' : 'miss'}">${row.have ? '✓' : '·'} ${row.role}</span>`)
+    .join('')}<span class="fine">${cover.covered}/${cover.total} roles</span></div>${
+    cover.warnings.length ? `<p class="deck-warn">${cover.warnings.join(' · ')}</p>` : ''
+  }`
+}
+
 export function deckEditorHtml(save, ids, deck, { nameOf, levelOf, roleColor }) {
   const start = deckStartOf(save, ids)
   return `<p class="fine">Up to six paradigms. Keys 1–6 shift in a fight. The starting paradigm opens the battle. Names follow the roles unless you type your own.</p>
+    ${deckCoverageHtml(deck)}
     <div class="choices">${DECK_TEMPLATES.map(([id, label]) => `<button data-do="decktemplate" data-template="${id}">${label}</button>`).join('')}</div>
     <div class="choices">${deck.map((formation, i) => `<button data-do="deckstart" data-start="${i}" aria-pressed="${start === i}">Start ${i + 1}</button>`).join('')}</div>
     ${deck

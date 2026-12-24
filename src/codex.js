@@ -11,6 +11,7 @@ import { runeCodexHtml } from './runes.js'
 import { phase2Tip } from './phase2.js'
 import { mythicSource, targetFarm } from './lore.js'
 import { hunterLog } from './records.js'
+import { pinHuntButton } from './hunt.js'
 
 export const CODEX_TABS = [
   ['uniques', 'Mythic Uniques'],
@@ -128,8 +129,8 @@ export function codexSearchHtml(save, tab = 'uniques', depth = 0, query = '') {
 export function codexHtml(save, tab = 'uniques', depth = 0) {
   const owned = ownedUniques(save)
   if (tab === 'sets') {
-    return Object.values(SETS)
-      .map((set) => `<div class="codex-row"><b>${set.name}</b><span>${set.two.tip}</span><span>${set.three.tip}</span></div>`)
+    return Object.entries(SETS)
+      .map(([id, set]) => `<div class="codex-row"><b>${set.name}</b><span>${set.two.tip}</span><span>${set.three.tip}</span>${pinHuntButton(save, 'set', id)}</div>`)
       .join('')
   }
   if (tab === 'resonance') {
@@ -164,7 +165,7 @@ export function codexHtml(save, tab = 'uniques', depth = 0) {
     .map(([id, unique]) => {
       const lore = mythicSource(id)
       const farm = targetFarm(save, id)
-      return `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? 'Owned' : 'Not yet found'} · ${unique.tip}</span><span>${lore?.lore ?? ''}</span><span>${lore?.source ?? ''}</span><span>${MYTHIC_TEMPER.tip}</span>${farm?.unlocked ? `<button data-do="targetfarm" data-stop="${farm.stop}">Target Farm</button>` : ''}</div>`
+      return `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? 'Owned' : 'Not yet found'} · ${unique.tip}</span><span>${lore?.lore ?? ''}</span><span>${lore?.source ?? ''}</span><span>${MYTHIC_TEMPER.tip}</span>${farm?.unlocked ? `<button data-do="targetfarm" data-stop="${farm.stop}">Target Farm</button>` : ''}${pinHuntButton(save, 'mythic', id)}</div>`
     })
     .join('')
 }

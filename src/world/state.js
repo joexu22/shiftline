@@ -74,6 +74,7 @@ export const fresh = () => ({
   mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false },
   bossBests: {},
   bossClears: {},
+  pinnedHunt: null,
   records: { dummyDps: 0, burst: 0, depth: 0, sovereignTime: null, gauntletWave: 0 },
   runes: {},
   grace: 12,
@@ -549,6 +550,7 @@ export function restore(text, maps = null) {
   save.mastery = validMastery(raw.mastery)
   save.bossBests = validBossBests(raw.bossBests)
   save.bossClears = validBossClears(raw.bossClears)
+  save.pinnedHunt = raw.pinnedHunt && typeof raw.pinnedHunt === 'object' && typeof raw.pinnedHunt.id === 'string' ? { kind: raw.pinnedHunt.kind === 'set' ? 'set' : 'mythic', id: raw.pinnedHunt.id } : null
   save.records = validHall(raw.records)
   save.runes = validRuneBag(raw.runes)
   for (const item of save.loot) normalizeRunes(item)

@@ -421,6 +421,8 @@ function render() {
     $('road').title = road.how
   }
   $('back').hidden = won || !(end || mode === 'paused' || (ready && chapter !== 'gate'))
+  const pauseBanner = $('pauseBanner')
+  if (pauseBanner) pauseBanner.hidden = mode !== 'paused' || !!end
   $('commit').disabled =
     !running || s.recovery > 0 || !s.team.some((p) => p.atb >= 1 && !p.delay && !p.queued)
   $('prompt').hidden = running

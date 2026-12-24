@@ -16,6 +16,7 @@ import { LOADOUT_SLOTS } from '../loadouts.js'
 import { applyComp, compsHtml, snapshotComp, validComps, COMP_NAMES } from '../comps.js'
 import { isPlaytest } from '../playtest.js'
 import { cleanDeckName, deckEditorHtml, paradigmName } from '../paradigm.js'
+import { pinHunt } from '../hunt.js'
 import { matrixHtml, partyMatrix } from '../matrix.js'
 import { runsHtml } from '../analytics.js'
 import { codexCounts, codexSearchBox, codexSearchHtml, codexTabs } from '../codex.js'
@@ -615,6 +616,12 @@ export function menu(el, ctx) {
       targetfarm: (b) => {
         ctx.farmBoss?.(+b.dataset.stop)
         return 'gone'
+      },
+      pinhunt: (b) => {
+        const next = pinHunt(save, b.dataset.kind, b.dataset.id)
+        save.pinnedHunt = next.pinnedHunt
+        ctx.changed()
+        return 'effect'
       },
       banter: () => {
         const current = nextBanter(save)

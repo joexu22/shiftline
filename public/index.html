@@ -1474,6 +1474,24 @@ main.hitstop #arena {
 main.danger-cast #cast.danger {
   animation: dangerPulse 0.55s ease-in-out infinite;
 }
+#pauseBanner {
+  position: relative;
+  z-index: 8;
+  margin: 28px 0 0;
+  padding: 8px 12px;
+  background: #ffcf65;
+  color: #281c3f;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+#pauseBanner[hidden] { display: none; }
+.deck-coverage { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.cover-pill { padding: 2px 7px; border: 1px solid #8d86a8; border-radius: 999px; font-weight: 800; background: #fff8ea; }
+.cover-pill.have { border-color: #1f7a52; color: #145c3c; }
+.cover-pill.miss { border-color: #b55232; color: #8a341c; }
+.deck-warn { color: #8a341c; margin: 0 0 8px; }
+.hunting-pill { display: inline-flex; gap: 8px; align-items: center; margin: 6px 0; padding: 4px 8px; border: 1px solid #ffcf65; background: #1c1a2e; color: #fff8ea; }
 #counterHint {
   display: inline-block;
   margin-top: 6px;
@@ -4742,6 +4760,7 @@ main.retro #tip {
 </head><body>
 <div id="screen"></div>
 <main hidden>
+<div id="pauseBanner" hidden>PAUSED · Press 1–6 to queue Shift · G to queue Surge · Space to resume</div>
 <header>
 <h1><i></i>SHIFT<span>LINE</span></h1>
 <div id="clock" title="Time until meltdown">03:00</div>
@@ -7907,9 +7926,24 @@ main.retro #tip {
       return { name: paradigmName(roles2), roles: roles2.slice(0, slots2), custom: false };
     });
   }
+  var COVER_ROLES = ["COM", "RAV", "SEN", "MED", "SYN", "SAB"];
+  function deckCoverage(deck2 = []) {
+    const have = new Set((deck2 ?? []).flatMap((formation) => formation?.roles ?? []));
+    const roles2 = COVER_ROLES.map((role3) => ({ role: role3, have: have.has(role3) }));
+    const warnings = [];
+    if (!have.has("SEN")) warnings.push("No SEN guard slot \u2014 Danger Casts will hit hard");
+    if (!have.has("MED")) warnings.push("No MED heal slot");
+    if (!have.has("RAV") && !have.has("COM")) warnings.push("No COM or RAV break slot");
+    return { roles: roles2, warnings, covered: roles2.filter((row) => row.have).length, total: COVER_ROLES.length };
+  }
+  function deckCoverageHtml(deck2) {
+    const cover = deckCoverage(deck2);
+    return `<div class="deck-coverage" aria-label="Role coverage">${cover.roles.map((row) => `<span class="cover-pill ${row.have ? "have" : "miss"}">${row.have ? "\u2713" : "\xB7"} ${row.role}</span>`).join("")}<span class="fine">${cover.covered}/${cover.total} roles</span></div>${cover.warnings.length ? `<p class="deck-warn">${cover.warnings.join(" \xB7 ")}</p>` : ""}`;
+  }
   function deckEditorHtml(save2, ids, deck2, { nameOf: nameOf2, levelOf: levelOf2, roleColor: roleColor2 }) {
     const start = deckStartOf(save2, ids);
     return `<p class="fine">Up to six paradigms. Keys 1\u20136 shift in a fight. The starting paradigm opens the battle. Names follow the roles unless you type your own.</p>
+    ${deckCoverageHtml(deck2)}
     <div class="choices">${DECK_TEMPLATES.map(([id, label]) => `<button data-do="decktemplate" data-template="${id}">${label}</button>`).join("")}</div>
     <div class="choices">${deck2.map((formation, i) => `<button data-do="deckstart" data-start="${i}" aria-pressed="${start === i}">Start ${i + 1}</button>`).join("")}</div>
     ${deck2.map((formation, i) => {
@@ -9676,6 +9710,7 @@ main.retro #tip {
     setTokens: 0,
     bossBests: {},
     bossClears: {},
+    pinnedHunt: null,
     records: { dummyDps: 0, burst: 0, depth: 0, sovereignTime: null, gauntletWave: 0 }
   });
   var before = (a, b2) => a[0] < b2[0] || a[0] === b2[0] && a[1] < b2[1];
@@ -9960,6 +9995,7 @@ main.retro #tip {
     save2.mastery = validMastery(raw.mastery);
     save2.bossBests = validBossBests(raw.bossBests);
     save2.bossClears = validBossClears(raw.bossClears);
+    save2.pinnedHunt = raw.pinnedHunt && typeof raw.pinnedHunt === "object" && typeof raw.pinnedHunt.id === "string" ? { kind: raw.pinnedHunt.kind === "set" ? "set" : "mythic", id: raw.pinnedHunt.id } : null;
     save2.records = validHall(raw.records);
     save2.runes = validRuneBag(raw.runes);
     for (const item of save2.loot) normalizeRunes(item);
@@ -10304,6 +10340,7 @@ main.retro #tip {
     mastery: { unlocked: [], depth: 0, stagger: false, dummyDps: 0, virtueBoss: false, sinBoss: false, sovereign: false },
     bossBests: {},
     bossClears: {},
+    pinnedHunt: null,
     records: { dummyDps: 0, burst: 0, depth: 0, sovereignTime: null, gauntletWave: 0 },
     runes: {},
     grace: 12,
@@ -10768,6 +10805,7 @@ main.retro #tip {
     save2.mastery = validMastery(raw.mastery);
     save2.bossBests = validBossBests(raw.bossBests);
     save2.bossClears = validBossClears(raw.bossClears);
+    save2.pinnedHunt = raw.pinnedHunt && typeof raw.pinnedHunt === "object" && typeof raw.pinnedHunt.id === "string" ? { kind: raw.pinnedHunt.kind === "set" ? "set" : "mythic", id: raw.pinnedHunt.id } : null;
     save2.records = validHall(raw.records);
     save2.runes = validRuneBag(raw.runes);
     for (const item of save2.loot) normalizeRunes(item);
@@ -11263,6 +11301,61 @@ main.retro #tip {
     return { ...source, unlocked };
   }
 
+  // src/hunt.js
+  var STOP_INDEX = { gate: 0, pride: 1, envy: 2, wrath: 3, sloth: 4, greed: 5, gluttony: 6, lust: 7, warden: 8, sovereign: 9 };
+  var SET_SOURCES = {
+    watch: { stop: "pride", source: "Pride boss" },
+    infirmary: { stop: "envy", source: "Envy boss" },
+    market: { stop: "wrath", source: "Wrath boss" },
+    cistern: { stop: "sloth", source: "Sloth boss" },
+    embercourt: { stop: "warden", source: "Cinder Warden" }
+  };
+  function validPinnedHunt(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (raw.kind === "mythic" && UNIQUES[raw.id]) return { kind: "mythic", id: raw.id };
+    if (raw.kind === "set" && SETS[raw.id]) return { kind: "set", id: raw.id };
+    return null;
+  }
+  function huntTarget(pin) {
+    const hunt = validPinnedHunt(pin);
+    if (!hunt) return null;
+    if (hunt.kind === "mythic") {
+      const source = mythicSource(hunt.id);
+      if (!source) return null;
+      return { ...hunt, name: source.name, source: source.source.replace(/ · Relic Shop Forge Undiscovered Mythic$/, ""), stop: source.stop, node: source.node };
+    }
+    const set = SETS[hunt.id];
+    const farm = SET_SOURCES[hunt.id];
+    const stop = STOP_INDEX[farm?.stop] ?? -1;
+    return {
+      ...hunt,
+      name: set.name,
+      source: farm?.source ?? "Climb boss",
+      stop,
+      node: 0
+    };
+  }
+  function pinHunt(save2, kind, id) {
+    const next = validPinnedHunt({ kind, id });
+    if (!next) return save2;
+    const current = validPinnedHunt(save2.pinnedHunt);
+    if (current && current.kind === next.kind && current.id === next.id) return { ...save2, pinnedHunt: null };
+    return { ...save2, pinnedHunt: next };
+  }
+  function clearHunt(save2) {
+    return { ...save2, pinnedHunt: null };
+  }
+  function pinHuntButton(save2, kind, id) {
+    const pin = validPinnedHunt(save2?.pinnedHunt);
+    const on = pin && pin.kind === kind && pin.id === id;
+    return `<button data-do="pinhunt" data-kind="${kind}" data-id="${id}" aria-pressed="${!!on}">${on ? "Pinned" : "Pin Hunt"}</button>`;
+  }
+  function huntingPillHtml(save2) {
+    const target = huntTarget(save2?.pinnedHunt);
+    if (!target) return "";
+    return `<div class="hunting-pill"><b>Hunting</b> ${target.name} \xB7 ${target.source} <button data-do="huntjump">Jump</button> <button data-do="huntclear">Clear</button></div>`;
+  }
+
   // src/codex.js
   var CODEX_TABS = [
     ["uniques", "Mythic Uniques"],
@@ -11364,7 +11457,7 @@ main.retro #tip {
   function codexHtml(save2, tab = "uniques", depth = 0) {
     const owned = ownedUniques(save2);
     if (tab === "sets") {
-      return Object.values(SETS).map((set) => `<div class="codex-row"><b>${set.name}</b><span>${set.two.tip}</span><span>${set.three.tip}</span></div>`).join("");
+      return Object.entries(SETS).map(([id, set]) => `<div class="codex-row"><b>${set.name}</b><span>${set.two.tip}</span><span>${set.three.tip}</span>${pinHuntButton(save2, "set", id)}</div>`).join("");
     }
     if (tab === "resonance") {
       return Object.entries(RESONANCE).map(([id, rule]) => `<div class="codex-row"><b>${id}</b><span>${rule.tip}</span></div>`).join("");
@@ -11389,7 +11482,7 @@ main.retro #tip {
     return Object.entries(UNIQUES).map(([id, unique]) => {
       const lore = mythicSource(id);
       const farm = targetFarm(save2, id);
-      return `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? "Owned" : "Not yet found"} \xB7 ${unique.tip}</span><span>${lore?.lore ?? ""}</span><span>${lore?.source ?? ""}</span><span>${MYTHIC_TEMPER.tip}</span>${farm?.unlocked ? `<button data-do="targetfarm" data-stop="${farm.stop}">Target Farm</button>` : ""}</div>`;
+      return `<div class="codex-row"><b>${unique.name}</b><span>${owned.has(id) ? "Owned" : "Not yet found"} \xB7 ${unique.tip}</span><span>${lore?.lore ?? ""}</span><span>${lore?.source ?? ""}</span><span>${MYTHIC_TEMPER.tip}</span>${farm?.unlocked ? `<button data-do="targetfarm" data-stop="${farm.stop}">Target Farm</button>` : ""}${pinHuntButton(save2, "mythic", id)}</div>`;
     }).join("");
   }
   function codexTabs(tab, counts = null) {
@@ -15206,6 +15299,8 @@ main.retro #tip {
       $("road").title = road.how;
     }
     $("back").hidden = won || !(end || mode === "paused" || ready2 && chapter !== "gate");
+    const pauseBanner = $("pauseBanner");
+    if (pauseBanner) pauseBanner.hidden = mode !== "paused" || !!end;
     $("commit").disabled = !running || s.recovery > 0 || !s.team.some((p) => p.atb >= 1 && !p.delay && !p.queued);
     $("prompt").hidden = running;
     $("prompt").classList.toggle("lesson", chapter === "gate" || ready2 && !!cfg.brief);
@@ -17563,6 +17658,7 @@ main.retro #tip {
       mastery: climb.mastery ?? rpg2.mastery,
       bossBests: climb.bossBests ?? rpg2.bossBests,
       bossClears: climb.bossClears ?? rpg2.bossClears,
+      pinnedHunt: climb.pinnedHunt ?? rpg2.pinnedHunt ?? null,
       records: climb.records ?? rpg2.records,
       runes: climb.runes ?? rpg2.runes,
       level: climb.level ?? rpg2.level,
@@ -18219,6 +18315,12 @@ main.retro #tip {
         targetfarm: (b2) => {
           ctx2.farmBoss?.(+b2.dataset.stop);
           return "gone";
+        },
+        pinhunt: (b2) => {
+          const next = pinHunt(save2, b2.dataset.kind, b2.dataset.id);
+          save2.pinnedHunt = next.pinnedHunt;
+          ctx2.changed();
+          return "effect";
         },
         banter: () => {
           const current = nextBanter(save2);
@@ -20329,6 +20431,7 @@ main.retro #tip {
       <div class="map-system"><button data-do="mute">${settings.mute ? "Unmute" : "Mute"} \xB7 ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
       </nav></header>
     ${nextMasteryHtml(save)}
+    ${huntingPillHtml(save)}
     <div class="choices map-depth"><button data-do="frontier">Next Frontier</button>${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? "disabled" : ""}>Depth ${d}</button>`).join("")}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -20371,6 +20474,14 @@ main.retro #tip {
         town: () => leaveClimbToTown(),
         depth: (el) => {
           store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }));
+          map(at2);
+        },
+        huntjump: () => {
+          const target = huntTarget(save.pinnedHunt);
+          if (target && target.stop >= 0) map(target.stop);
+        },
+        huntclear: () => {
+          store(clearHunt(save));
           map(at2);
         },
         frontier: () => map(nextFrontier(save)),
@@ -20607,7 +20718,11 @@ main.retro #tip {
           codexDepth = +el.dataset.depth;
           codex(back);
         },
-        targetfarm: (el) => map(+el.dataset.stop)
+        targetfarm: (el) => map(+el.dataset.stop),
+        pinhunt: (el) => {
+          store(pinHunt(save, el.dataset.kind, el.dataset.id));
+          codex(back);
+        }
       },
       back
     );

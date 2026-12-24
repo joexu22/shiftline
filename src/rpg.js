@@ -103,6 +103,7 @@ export function fromClimb(rpg, climb) {
     mastery: climb.mastery ?? rpg.mastery,
     bossBests: climb.bossBests ?? rpg.bossBests,
     bossClears: climb.bossClears ?? rpg.bossClears,
+    pinnedHunt: climb.pinnedHunt ?? rpg.pinnedHunt ?? null,
     records: climb.records ?? rpg.records,
     runes: climb.runes ?? rpg.runes,
     level: climb.level ?? rpg.level,

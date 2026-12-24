@@ -76,6 +76,7 @@ import { masteryHtml, masteryToast, noteMastery, masteryBonus } from './mastery.
 import { templateDeck } from './paradigm.js'
 import { addRune, autoSocketBest, autoSocketPreview, fuseRunes, rollRune, runeName, socketCount, socketRune, unsocketRune } from './runes.js'
 import { levelUpStripHtml } from './levelup.js'
+import { clearHunt, huntTarget, huntingPillHtml, pinHunt } from './hunt.js'
 import { badgeHtml, fuseAllReady, fuseReadyCount, hudBadges, temperPlan } from './forge.js'
 import { applyTrialMod, cleanSeed, noteTrial, noteTrialClear, randomSeed, rollTrial, trialLogHtml, trialScore } from './trial.js'
 import { typingInField } from './hotkeys.js'
@@ -637,6 +638,7 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
       <div class="map-system"><button data-do="mute">${settings.mute ? 'Unmute' : 'Mute'} · ${settings.sound}</button><button data-do="settings">Settings</button><button data-do="title">Title</button></div>
       </nav></header>
     ${nextMasteryHtml(save)}
+    ${huntingPillHtml(save)}
     <div class="choices map-depth"><button data-do="frontier">Next Frontier</button>${DEPTHS.map((d) => `<button data-do="depth" data-depth="${d}" aria-pressed="${(save.depth ?? 0) === d}" ${d > depthCap(save) && !isPlaytest() ? 'disabled' : ''}>Depth ${d}</button>`).join('')}</div>
     <p class="fine">${depthRewardTip(save.depth ?? 0)}</p>
     <div class="columns"><nav aria-label="The climb">${column}</nav>
@@ -679,6 +681,14 @@ function map(at = save.done ? stops.findIndex((stop) => stop.key === 'warden') :
       town: () => leaveClimbToTown(),
       depth: (el) => {
         store(setDepth(save, +el.dataset.depth, { force: isPlaytest() }))
+        map(at)
+      },
+      huntjump: () => {
+        const target = huntTarget(save.pinnedHunt)
+        if (target && target.stop >= 0) map(target.stop)
+      },
+      huntclear: () => {
+        store(clearHunt(save))
         map(at)
       },
       frontier: () => map(nextFrontier(save)),
@@ -922,6 +932,10 @@ function codex(back) {
         codex(back)
       },
       targetfarm: (el) => map(+el.dataset.stop),
+      pinhunt: (el) => {
+        store(pinHunt(save, el.dataset.kind, el.dataset.id))
+        codex(back)
+      },
     },
     back,
   )

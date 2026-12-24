@@ -1468,6 +1468,24 @@ main.hitstop #arena {
 main.danger-cast #cast.danger {
   animation: dangerPulse 0.55s ease-in-out infinite;
 }
+#pauseBanner {
+  position: relative;
+  z-index: 8;
+  margin: 28px 0 0;
+  padding: 8px 12px;
+  background: #ffcf65;
+  color: #281c3f;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+#pauseBanner[hidden] { display: none; }
+.deck-coverage { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.cover-pill { padding: 2px 7px; border: 1px solid #8d86a8; border-radius: 999px; font-weight: 800; background: #fff8ea; }
+.cover-pill.have { border-color: #1f7a52; color: #145c3c; }
+.cover-pill.miss { border-color: #b55232; color: #8a341c; }
+.deck-warn { color: #8a341c; margin: 0 0 8px; }
+.hunting-pill { display: inline-flex; gap: 8px; align-items: center; margin: 6px 0; padding: 4px 8px; border: 1px solid #ffcf65; background: #1c1a2e; color: #fff8ea; }
 #counterHint {
   display: inline-block;
   margin-top: 6px;

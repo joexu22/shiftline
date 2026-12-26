@@ -2,8 +2,10 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { hostedFiles, verifyTree } from './hosted.mjs'
 
-const root = new URL('..', import.meta.url).pathname
+const root = fileURLToPath(new URL('..', import.meta.url))
 const fail = (message) => {
   console.error(message)
   process.exit(1)
@@ -38,22 +40,12 @@ const html = await readFile(join(dist, 'index.html'), 'utf8')
 if (!html.includes('cinder-rush.mp3')) fail('dist/index.html is missing the battle theme')
 if ((await readdir(join(dist, 'art'))).filter((f) => f.endsWith('.jpg')).length < 1) fail('dist/art has no portraits')
 
-async function listFiles(dir, prefix = '') {
-  const out = []
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const rel = prefix ? prefix + '/' + entry.name : entry.name
-    if (entry.isDirectory()) out.push(...(await listFiles(join(dir, entry.name), rel)))
-    else out.push(rel)
-  }
-  return out.sort()
-}
-
 try {
-  const distFiles = await listFiles(dist)
-  const publicFiles = await listFiles(join(root, 'public'))
-  if (distFiles.join('\n') !== publicFiles.join('\n')) fail('public/ is not synced with dist/')
+  const files = await hostedFiles()
+  await verifyTree(dist, files)
+  await verifyTree(join(root, 'public'), files)
 } catch (error) {
-  fail('public/ is missing or unreadable: ' + error.message)
+  fail(error.message + '. Run npm run build before publishing.')
 }
 
 const pch = join(root, 'node_modules/.bin/pch')

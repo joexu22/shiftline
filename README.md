@@ -101,7 +101,7 @@ npx pch validate
 npx pch publish
 ```
 
-`npm run build:patch` rebuilds `dist/`, checks `patch.json`, and confirms `public/` matches `dist/`. `npm run check:patch` repeats those file checks and runs `pch validate` when the CLI can work offline. The configured release channel is public. Each Patch version publishes once, so bump both `package.json` and `patch.json` before the next upload.
+`npm run build:patch` regenerates `dist/` and `public/` from scratch. Keep personal files outside both generated directories. `npm run check:patch` checks `patch.json`, builds the expected files in memory and compares both directories byte for byte against current sources. It also runs `pch validate` when available. The configured release channel is public. Each Patch version publishes once, so bump both `package.json` and `patch.json` before the next upload.
 
 ## Spawn 7
 

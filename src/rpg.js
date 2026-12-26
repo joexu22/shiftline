@@ -4,6 +4,8 @@ import { fresh as freshWorld, restore as restoreWorld, people } from './world/st
 import { maps } from './world/maps.js'
 
 export const RPG_KEY = 'shiftline-rpg-v1'
+// Absence allows legacy migration. An explicit deletion must survive a reload.
+export const DELETED_SLOT = 'null'
 export const LEGACY_WORLD_KEY = 'shiftline-world-v1'
 export const LEGACY_CLIMB_KEY = 'shiftline-climb-v1'
 
@@ -150,7 +152,9 @@ export function loadCampaign(storage, mapTable = maps, key = RPG_KEY) {
       return null
     }
   }
-  const current = restoreRpg(read(key), mapTable)
+  const raw = read(key)
+  if (raw === DELETED_SLOT) return null
+  const current = restoreRpg(raw, mapTable)
   if (current) return current
   if (key !== RPG_KEY) return null
   const world = read(LEGACY_WORLD_KEY)

@@ -1,5 +1,6 @@
 // Title-screen save slot labels, clone, and delete. Playtest keys stay untouched.
 import { PLAYTEST_CLIMB_KEY, PLAYTEST_DECK_KEY, PLAYTEST_RPG_KEY, PLAYTEST_WORLD_KEY, readStore, slotSaveKey, writeStore } from './playtest.js'
+import { DELETED_SLOT, LEGACY_WORLD_KEY, LEGACY_CLIMB_KEY, migrateLegacy } from './rpg.js'
 
 export const LABEL_KEY = 'shiftline-rpg-slot-labels'
 const PLAYTEST_KEYS = [PLAYTEST_CLIMB_KEY, PLAYTEST_WORLD_KEY, PLAYTEST_RPG_KEY, PLAYTEST_DECK_KEY]
@@ -33,8 +34,24 @@ export function renameSlot(slot, label, storage = globalThis.localStorage) {
   return slotLabel(slot, storage)
 }
 
+// A legacy-only campaign is visible on the title screen and must not be overwritten.
+function slotData(slot, storage) {
+  const raw = storage.getItem(slotSaveKey(slot))
+  if (raw === DELETED_SLOT) return null
+  if (raw || slot !== 1) return raw
+  const world = storage.getItem(LEGACY_WORLD_KEY)
+  const climb = storage.getItem(LEGACY_CLIMB_KEY)
+  if (!world && !climb) return null
+  const migrated = migrateLegacy({ world, climb })
+  return migrated && JSON.stringify(migrated)
+}
+
 export function slotOccupied(slot, storage = globalThis.localStorage) {
-  return !!readStore(storage, slotSaveKey(slot))
+  try {
+    return !!slotData(slot, storage)
+  } catch {
+    return true // An unreadable slot is unsafe as a clone destination.
+  }
 }
 
 export function firstEmptySlot(storage = globalThis.localStorage) {
@@ -42,11 +59,18 @@ export function firstEmptySlot(storage = globalThis.localStorage) {
 }
 
 export function cloneSlot(from, storage = globalThis.localStorage) {
-  if (![1, 2, 3].includes(from) || !slotOccupied(from, storage)) return null
+  if (![1, 2, 3].includes(from)) return null
   const to = firstEmptySlot(storage)
-  if (!to) return null
-  const raw = readStore(storage, slotSaveKey(from))
-  writeStore(storage, slotSaveKey(to), raw)
+  if (!to || to === from) return null
+  try {
+    const raw = slotData(from, storage)
+    if (!raw) return null
+    const key = slotSaveKey(to)
+    storage.setItem(key, raw)
+    if (storage.getItem(key) !== raw) return null
+  } catch {
+    return null
+  }
   const labels = readLabels(storage)
   if (labels[from]) {
     labels[to] = `${labels[from]} copy`.slice(0, 24)
@@ -58,12 +82,18 @@ export function cloneSlot(from, storage = globalThis.localStorage) {
 export function deleteSlot(slot, storage = globalThis.localStorage) {
   if (![1, 2, 3].includes(slot)) return false
   try {
-    storage.removeItem(slotSaveKey(slot))
-  } catch {}
+    const key = slotSaveKey(slot)
+    // Keep the old Quick Climb save independent of Slot 1.
+    if (slot === 1) storage.setItem(key, DELETED_SLOT)
+    else storage.removeItem(key)
+    if (storage.getItem(key) !== (slot === 1 ? DELETED_SLOT : null)) return false
+  } catch {
+    return false
+  }
   const labels = readLabels(storage)
   delete labels[slot]
   writeStore(storage, LABEL_KEY, JSON.stringify(labels))
-  return !slotOccupied(slot, storage)
+  return true
 }
 
 export function playtestKeysUntouched(storage, before) {

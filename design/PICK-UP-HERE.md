@@ -2,6 +2,8 @@
 
 Written 2026-12-24. Story work is paused. The systems sprint through Milestone 42 is in `design/BUILD-SYSTEMS.md`.
 
+If `PICK-UP-HERE.local.md` is present, read it before working on the story. Keep unpublished drafts local.
+
 ## Morning briefing
 
 The climb and New journey share one RPG save. Depth 0 with empty gear and empty specs still matches the original fights. `src/combat.js` stays deterministic. Playtest writes only `shiftline-playtest-*` keys.

@@ -17855,6 +17855,7 @@ main.retro #tip {
 
   // src/rpg.js
   var RPG_KEY = "shiftline-rpg-v1";
+  var DELETED_SLOT = "null";
   var LEGACY_WORLD_KEY = "shiftline-world-v1";
   var LEGACY_CLIMB_KEY = "shiftline-climb-v1";
   function freshRpg() {
@@ -17986,7 +17987,9 @@ main.retro #tip {
         return null;
       }
     };
-    const current = restoreRpg(read2(key2), mapTable);
+    const raw = read2(key2);
+    if (raw === DELETED_SLOT) return null;
+    const current = restoreRpg(raw, mapTable);
     if (current) return current;
     if (key2 !== RPG_KEY) return null;
     const world = read2(LEGACY_WORLD_KEY);
@@ -20265,18 +20268,39 @@ main.retro #tip {
     writeStore(storage, LABEL_KEY, JSON.stringify(labels));
     return slotLabel(slot, storage);
   }
+  function slotData(slot, storage) {
+    const raw = storage.getItem(slotSaveKey(slot));
+    if (raw === DELETED_SLOT) return null;
+    if (raw || slot !== 1) return raw;
+    const world = storage.getItem(LEGACY_WORLD_KEY);
+    const climb = storage.getItem(LEGACY_CLIMB_KEY);
+    if (!world && !climb) return null;
+    const migrated = migrateLegacy({ world, climb });
+    return migrated && JSON.stringify(migrated);
+  }
   function slotOccupied(slot, storage = globalThis.localStorage) {
-    return !!readStore(storage, slotSaveKey(slot));
+    try {
+      return !!slotData(slot, storage);
+    } catch {
+      return true;
+    }
   }
   function firstEmptySlot(storage = globalThis.localStorage) {
     return [1, 2, 3].find((slot) => !slotOccupied(slot, storage)) ?? null;
   }
   function cloneSlot(from, storage = globalThis.localStorage) {
-    if (![1, 2, 3].includes(from) || !slotOccupied(from, storage)) return null;
+    if (![1, 2, 3].includes(from)) return null;
     const to = firstEmptySlot(storage);
-    if (!to) return null;
-    const raw = readStore(storage, slotSaveKey(from));
-    writeStore(storage, slotSaveKey(to), raw);
+    if (!to || to === from) return null;
+    try {
+      const raw = slotData(from, storage);
+      if (!raw) return null;
+      const key2 = slotSaveKey(to);
+      storage.setItem(key2, raw);
+      if (storage.getItem(key2) !== raw) return null;
+    } catch {
+      return null;
+    }
     const labels = readLabels(storage);
     if (labels[from]) {
       labels[to] = `${labels[from]} copy`.slice(0, 24);
@@ -20287,13 +20311,17 @@ main.retro #tip {
   function deleteSlot(slot, storage = globalThis.localStorage) {
     if (![1, 2, 3].includes(slot)) return false;
     try {
-      storage.removeItem(slotSaveKey(slot));
+      const key2 = slotSaveKey(slot);
+      if (slot === 1) storage.setItem(key2, DELETED_SLOT);
+      else storage.removeItem(key2);
+      if (storage.getItem(key2) !== (slot === 1 ? DELETED_SLOT : null)) return false;
     } catch {
+      return false;
     }
     const labels = readLabels(storage);
     delete labels[slot];
     writeStore(storage, LABEL_KEY, JSON.stringify(labels));
-    return !slotOccupied(slot, storage);
+    return true;
   }
 
   // src/app.js
@@ -20399,7 +20427,7 @@ main.retro #tip {
   var unlock = () => unlockAudio();
   addEventListener("pointerdown", unlock, { once: true });
   addEventListener("keydown", unlock, { once: true });
-  function title() {
+  function title(slotError = "") {
     unified = false;
     const place = save && (save.done ? "Finished" : stops[save.at[0]]?.name);
     const walked = rpg ?? readSave();
@@ -20410,13 +20438,14 @@ main.retro #tip {
     <div class="scan"></div>
     <div class="logo"><h1>SHIFT<span>LINE</span></h1><p>The Climb Out</p></div>
     ${started ? `<div class="menu">
+      ${typeof slotError === "string" && slotError ? `<div class="save-summary" role="alert">${esc3(slotError)}</div>` : ""}
       ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === "climb" ? "The climb" : maps[walked.map]?.name ?? "Journey"}</small></button>` : ""}
       <div class="save-slots">${[1, 2, 3].map((slot) => {
         const kept = loadCampaign(localStorage, maps, slotSaveKey(slot));
         const summary = kept ? saveSummary(kept, (id) => cast[id]?.name ?? id) : null;
         const line = summary ? `${summary.party.join(", ") || "No party"} \xB7 Depth ${summary.depth} \xB7 \u2605${summary.stars} \xB7 Mythics ${summary.mythics}${summary.sovereign ? " \xB7 Sovereign" : ""}` : "Empty Slot";
         const del = pendingDelete === slot ? "Confirm Delete" : "Delete";
-        return `<div class="save-slot"><button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>${slotLabel(slot)}</b><small>${line}</small></button>
+        return `<div class="save-slot"><button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>${esc3(slotLabel(slot))}</b><small>${esc3(line)}</small></button>
           <span class="slot-tools"><button data-do="slotrename" data-slot="${slot}" ${kept ? "" : "disabled"}>Rename</button><button data-do="slotclone" data-slot="${slot}" ${kept && firstEmptySlot() ? "" : "disabled"}>Clone</button><button data-do="slotdelete" data-slot="${slot}" ${kept ? "" : "disabled"}>${del}</button></span></div>`;
       }).join("")}</div>
       <button data-do="arrive" ${walked ? "" : "data-first"}>New journey</button>
@@ -20447,8 +20476,10 @@ main.retro #tip {
           title();
         },
         slotclone: (el) => {
+          pendingDelete = 0;
           const to = cloneSlot(+el.dataset.slot);
-          if (to) setActiveSlot(to);
+          if (!to) return title("Could not copy the save. Check available browser storage.");
+          setActiveSlot(to);
           reloadRealClimb();
           title();
         },
@@ -20459,8 +20490,8 @@ main.retro #tip {
             title();
             return;
           }
-          deleteSlot(slot);
           pendingDelete = 0;
+          if (!deleteSlot(slot)) return title("Could not delete the save. Check browser storage permissions.");
           if (activeSlot() === slot) setActiveSlot(1);
           reloadRealClimb();
           title();

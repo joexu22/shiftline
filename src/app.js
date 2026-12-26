@@ -243,7 +243,7 @@ let started = false
 const unlock = () => unlockAudio()
 addEventListener('pointerdown', unlock, { once: true })
 addEventListener('keydown', unlock, { once: true })
-function title() {
+function title(slotError = '') {
   unified = false
   const place = save && (save.done ? 'Finished' : stops[save.at[0]]?.name)
   const walked = rpg ?? readSave()
@@ -256,13 +256,14 @@ function title() {
     ${
       started
         ? `<div class="menu">
+      ${typeof slotError === 'string' && slotError ? `<div class="save-summary" role="alert">${esc(slotError)}</div>` : ''}
       ${walked ? `<button data-do="walk" data-first>Continue<small>${walked.place === 'climb' ? 'The climb' : maps[walked.map]?.name ?? 'Journey'}</small></button>` : ''}
       <div class="save-slots">${[1, 2, 3].map((slot) => {
         const kept = loadCampaign(localStorage, maps, slotSaveKey(slot))
         const summary = kept ? saveSummary(kept, (id) => cast[id]?.name ?? id) : null
         const line = summary ? `${summary.party.join(', ') || 'No party'} · Depth ${summary.depth} · ★${summary.stars} · Mythics ${summary.mythics}${summary.sovereign ? ' · Sovereign' : ''}` : 'Empty Slot'
         const del = pendingDelete === slot ? 'Confirm Delete' : 'Delete'
-        return `<div class="save-slot"><button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>${slotLabel(slot)}</b><small>${line}</small></button>
+        return `<div class="save-slot"><button data-do="slot" data-slot="${slot}" aria-pressed="${activeSlot() === slot}"><b>${esc(slotLabel(slot))}</b><small>${esc(line)}</small></button>
           <span class="slot-tools"><button data-do="slotrename" data-slot="${slot}" ${kept ? '' : 'disabled'}>Rename</button><button data-do="slotclone" data-slot="${slot}" ${kept && firstEmptySlot() ? '' : 'disabled'}>Clone</button><button data-do="slotdelete" data-slot="${slot}" ${kept ? '' : 'disabled'}>${del}</button></span></div>`
       }).join('')}</div>
       <button data-do="arrive" ${walked ? '' : 'data-first'}>New journey</button>
@@ -295,8 +296,10 @@ function title() {
         title()
       },
       slotclone: (el) => {
+        pendingDelete = 0
         const to = cloneSlot(+el.dataset.slot)
-        if (to) setActiveSlot(to)
+        if (!to) return title('Could not copy the save. Check available browser storage.')
+        setActiveSlot(to)
         reloadRealClimb()
         title()
       },
@@ -307,8 +310,8 @@ function title() {
           title()
           return
         }
-        deleteSlot(slot)
         pendingDelete = 0
+        if (!deleteSlot(slot)) return title('Could not delete the save. Check browser storage permissions.')
         if (activeSlot() === slot) setActiveSlot(1)
         reloadRealClimb()
         title()

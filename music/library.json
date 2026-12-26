@@ -1,0 +1,228 @@
+{
+  "note": "status: pick = on the soundtrack album, maybe = undecided, no = leave off. inGame = the smaller copy the game plays.",
+  "tracks": [
+    {
+      "id": "opening",
+      "for": "Opening",
+      "title": "The First Step",
+      "about": "8-bit console music with a solo cello",
+      "art": "assets/art/cast-dark.jpg",
+      "versions": [
+        {
+          "label": "Take 4",
+          "file": "music/takes/opening-4.mp3",
+          "seconds": 104.8,
+          "source": "Google Lyria 3 Pro",
+          "inGame": "assets/themes/opening.mp3",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 3",
+          "file": "music/takes/opening-3.mp3",
+          "seconds": 103.9,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 2",
+          "file": "music/takes/opening-2.mp3",
+          "seconds": 99.3,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 1",
+          "file": "music/takes/opening-1.mp3",
+          "seconds": 100.2,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        }
+      ]
+    },
+    {
+      "id": "ash",
+      "for": "Ash",
+      "title": "The Last Watch",
+      "about": "Slow cello march",
+      "art": "assets/art/ash-bright.jpg",
+      "versions": [
+        {
+          "label": "Take 1",
+          "file": "music/takes/ash-1.mp3",
+          "seconds": 101.4,
+          "source": "Google Lyria 3 Pro",
+          "inGame": "assets/themes/ash.mp3",
+          "status": "maybe"
+        }
+      ]
+    },
+    {
+      "id": "io",
+      "for": "Io",
+      "title": "The Rewritten Line",
+      "about": "Clarinet waltz",
+      "art": "assets/art/io-bright.jpg",
+      "versions": [
+        {
+          "label": "Take 2",
+          "file": "music/takes/io-2.mp3",
+          "seconds": 102.6,
+          "source": "Google Lyria 3 Pro",
+          "inGame": "assets/themes/io.mp3",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 1",
+          "file": "music/takes/io-1.mp3",
+          "seconds": 103.6,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        }
+      ]
+    },
+    {
+      "id": "cal",
+      "for": "Cal",
+      "title": "The Clean Order",
+      "about": "Muted trumpet over a ticking woodblock",
+      "art": "assets/art/cal-bright.jpg",
+      "versions": [
+        {
+          "label": "Take 2",
+          "file": "music/takes/cal-2.mp3",
+          "seconds": 105.2,
+          "source": "Google Lyria 3 Pro",
+          "inGame": "assets/themes/cal.mp3",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 1",
+          "file": "music/takes/cal-1.mp3",
+          "seconds": 104.5,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        }
+      ]
+    },
+    {
+      "id": "vex",
+      "for": "Vex",
+      "title": "The Dry Letter",
+      "about": "Galloping folk fiddle",
+      "art": "assets/art/vex-bright.jpg",
+      "versions": [
+        {
+          "label": "Take 2",
+          "file": "music/takes/vex-2.mp3",
+          "seconds": 100.9,
+          "source": "Google Lyria 3 Pro",
+          "inGame": "assets/themes/vex.mp3",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 1",
+          "file": "music/takes/vex-1.mp3",
+          "seconds": 106.7,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        }
+      ]
+    },
+    {
+      "id": "nia",
+      "for": "Nia",
+      "title": "The Second Room",
+      "about": "Oboe and guitar lullaby",
+      "art": "assets/art/nia-bright.jpg",
+      "versions": [
+        {
+          "label": "Take 2",
+          "file": "music/takes/nia-2.mp3",
+          "seconds": 102.8,
+          "source": "Google Lyria 3 Pro",
+          "inGame": "assets/themes/nia.mp3",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 1",
+          "file": "music/takes/nia-1.mp3",
+          "seconds": 103.9,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        }
+      ]
+    },
+    {
+      "id": "rue",
+      "for": "Rue",
+      "title": "The Locked Kitchen",
+      "about": "Clipped harpsichord tango",
+      "art": "assets/art/rue-bright.jpg",
+      "versions": [
+        {
+          "label": "Take 2",
+          "file": "music/takes/rue-2.mp3",
+          "seconds": 100.9,
+          "source": "Google Lyria 3 Pro",
+          "inGame": "assets/themes/rue.mp3",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 1",
+          "file": "music/takes/rue-1.mp3",
+          "seconds": 102.7,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        }
+      ]
+    },
+    {
+      "id": "len",
+      "for": "Len",
+      "title": "Three Openings",
+      "about": "Sparse night piano",
+      "art": "assets/art/len-bright.jpg",
+      "versions": [
+        {
+          "label": "Take 2",
+          "file": "music/takes/len-2.mp3",
+          "seconds": 105.6,
+          "source": "Google Lyria 3 Pro",
+          "inGame": "assets/themes/len.mp3",
+          "status": "maybe"
+        },
+        {
+          "label": "Take 1",
+          "file": "music/takes/len-1.mp3",
+          "seconds": 106.2,
+          "source": "Google Lyria 3 Pro",
+          "status": "maybe"
+        }
+      ]
+    },
+    {
+      "id": "cinder-rush",
+      "for": "Battle",
+      "title": "Cinder Rush",
+      "about": "The fight theme",
+      "art": null,
+      "versions": [
+        {
+          "label": "Main",
+          "file": "assets/cinder-rush.mp3",
+          "seconds": 120.1,
+          "source": "Google Lyria",
+          "inGame": "assets/cinder-rush.mp3",
+          "status": "maybe"
+        },
+        {
+          "label": "Alternate",
+          "file": "alternates/Cinder-Rush-Alternate.mp3",
+          "seconds": 130.1,
+          "source": "Google Lyria (assumed: same naming as the main version)",
+          "status": "maybe"
+        }
+      ]
+    }
+  ]
+}
